@@ -1,0 +1,83 @@
+namespace bloodgame
+
+/// A point or direction in world space: x right, y up, z toward the viewer.
+@derive(Copy)
+pub struct V3 { x: f32, y: f32, z: f32 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn V3.scale(a: V3, s: f32) -> V3 { V3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V3.cross(a: V3, b: V3) -> V3 {
+    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+pub fn V3.len(a: V3) -> f32 { std.f32.sqrt(a.dot(a)) }
+pub fn V3.norm(a: V3) -> V3 {
+    let l = a.len()
+    if l < 0.00001 { a } else { a.scale(1.0 / l) }
+}
+
+/// Rotates `p` by `pitch` around x, then by `yaw` around y.
+pub fn rot(p: V3, yaw: f32, pitch: f32) -> V3 {
+    let (sp, cp) = std.f32.sin_cos(pitch)
+    let y1 = p.y * cp - p.z * sp
+    let z1 = p.y * sp + p.z * cp
+    let (sy, cy) = std.f32.sin_cos(yaw)
+    V3 { x: p.x * cy + z1 * sy, y: y1, z: -p.x * sy + z1 * cy }
+}
+
+/// A projected point: screen position in logical points and camera-space depth.
+@derive(Copy)
+pub struct P2 { x: f32, y: f32, d: f32, ok: bool }
+
+/// A perspective camera with an orthonormal basis.
+@derive(Copy)
+pub struct Cam {
+    eye: V3
+    right: V3
+    up: V3
+    fwd: V3
+    focal: f32
+    cx: f32
+    cy: f32
+}
+
+pub fn Cam.look(eye: V3, target: V3, fov_y: f32, w: f32, h: f32) -> Cam {
+    let fwd = target.sub(eye).norm()
+    let right = fwd.cross(v3(0.0, 1.0, 0.0)).norm()
+    let up = right.cross(fwd)
+    let focal = (h * 0.5) / std.f32.tan(fov_y * 0.5)
+    Cam { eye, right, up, fwd, focal, cx: w * 0.5, cy: h * 0.5 }
+}
+
+pub fn Cam.project(c: Cam, p: V3) -> P2 {
+    let d = p.sub(c.eye)
+    let zc = d.dot(c.fwd)
+    if zc < 0.5 { return P2 { x: 0.0, y: 0.0, d: zc, ok: false } }
+    let inv = c.focal / zc
+    P2 { x: c.cx + d.dot(c.right) * inv, y: c.cy - d.dot(c.up) * inv, d: zc, ok: true }
+}
+
+/// Screen-space size in points of a world length `r` seen at depth `d`.
+pub fn Cam.px(c: Cam, r: f32, d: f32) -> f32 { c.focal * r / d }
+
+/// The point on the ground plane (y = 0) under screen point (sx, sy).
+pub fn Cam.ground(c: Cam, sx: f32, sy: f32) -> V3 {
+    let dir = c.fwd
+        .add(c.right.scale((sx - c.cx) / c.focal))
+        .add(c.up.scale((c.cy - sy) / c.focal))
+    if dir.y > -0.0001 { return v3(c.eye.x, 0.0, c.eye.z) }
+    let t = -c.eye.y / dir.y
+    c.eye.add(dir.scale(t))
+}
+
+test "camera projects its target to the screen centre and back" {
+    let c = Cam.look(v3(0.0, 30.0, 20.0), v3(0.0, 0.0, 0.0), 0.8, 1000.0, 600.0)
+    let p = c.project(v3(0.0, 0.0, 0.0))
+    assert p.ok
+    assert std.f32.abs(p.x - 500.0) < 0.01 && std.f32.abs(p.y - 300.0) < 0.01
+    let q = c.project(v3(3.0, 0.0, -4.0))
+    let g = c.ground(q.x, q.y)
+    assert std.f32.abs(g.x - 3.0) < 0.01 && std.f32.abs(g.z + 4.0) < 0.01
+}

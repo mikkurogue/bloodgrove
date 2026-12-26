@@ -1,0 +1,1562 @@
+namespace bloodgame
+
+// ---- colour -------------------------------------------------------------------------------
+
+/// A display colour from sRGB-ish components (squared as a cheap gamma-2 to linear).
+pub fn rgba(r: f32, g: f32, b: f32, a: f32) -> ui.Color {
+    let cr = std.f32.clamp(r, 0.0, 1.0)
+    let cg = std.f32.clamp(g, 0.0, 1.0)
+    let cb = std.f32.clamp(b, 0.0, 1.0)
+    ui.Color { r: cr * cr, g: cg * cg, b: cb * cb, a: std.f32.clamp(a, 0.0, 1.0) }
+}
+
+@derive(Copy)
+pub struct Rgb { r: f32, g: f32, b: f32 }
+
+pub fn rgb(r: f32, g: f32, b: f32) -> Rgb { Rgb { r, g, b } }
+pub fn Rgb.mul(c: Rgb, k: f32) -> Rgb { Rgb { r: c.r * k, g: c.g * k, b: c.b * k } }
+pub fn Rgb.mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
+    Rgb { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t }
+}
+pub fn Rgb.ui(c: Rgb, a: f32) -> ui.Color { rgba(c.r, c.g, c.b, a) }
+fn Rgb.add_rgb(a: Rgb, b: Rgb) -> Rgb { Rgb { r: a.r + b.r, g: a.g + b.g, b: a.b + b.b } }
+
+pub fn palette(c: u8) -> Rgb {
+    match c {
+        0 => rgb(1.0, 0.45, 0.2),
+        1 => rgb(1.0, 0.72, 0.18),
+        2 => rgb(0.72, 0.42, 1.0),
+        3 => rgb(0.55, 0.9, 1.0),
+        4 => rgb(1.0, 1.0, 1.0),
+        5 => rgb(0.82, 1.0, 0.25),
+        6 => rgb(1.0, 0.2, 0.24),
+        7 => rgb(1.0, 0.86, 0.32),
+        8 => rgb(0.66, 0.02, 0.05),
+        9 => rgb(0.4, 0.01, 0.03),
+        _ => rgb(0.8, 0.74, 0.62),
+    }
+}
+
+const WHITE: Rgb = Rgb { r: 1.0, g: 1.0, b: 1.0 }
+/// Distance haze: everything far away fades toward this.
+const FOG: Rgb = Rgb { r: 0.76, g: 0.84, b: 0.88 }
+const SKY_TOP: Rgb = Rgb { r: 0.36, g: 0.58, b: 0.86 }
+const NEAR: f32 = 0.25
+const FAR: f32 = 84.0
+
+fn fog_k(d: f32) -> f32 {
+    let t = std.f32.clamp((d - 24.0) / 56.0, 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+// ---- meshes -------------------------------------------------------------------------------
+
+const TETRA_V: [f32; 12] = [0.0, 1.0, 0.0, 0.943, -0.333, 0.0, -0.471, -0.333, 0.816, -0.471, -0.333, -0.816]
+const TETRA_F: [u8; 12] = [0u8, 1u8, 2u8, 0u8, 2u8, 3u8, 0u8, 3u8, 1u8, 1u8, 3u8, 2u8]
+
+const OCTA_V: [f32; 18] = [1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0]
+const OCTA_F: [u8; 24] = [0u8, 2u8, 4u8, 4u8, 2u8, 1u8, 1u8, 2u8, 5u8, 5u8, 2u8, 0u8, 0u8, 4u8, 3u8, 4u8, 1u8, 3u8, 1u8, 5u8, 3u8, 5u8, 0u8, 3u8]
+
+const ICO_V: [f32; 36] = [
+    -0.526, 0.851, 0.0, 0.526, 0.851, 0.0, -0.526, -0.851, 0.0, 0.526, -0.851, 0.0,
+    0.0, -0.526, 0.851, 0.0, 0.526, 0.851, 0.0, -0.526, -0.851, 0.0, 0.526, -0.851,
+    0.851, 0.0, -0.526, 0.851, 0.0, 0.526, -0.851, 0.0, -0.526, -0.851, 0.0, 0.526,
+]
+const ICO_F: [u8; 60] = [
+    0u8, 11u8, 5u8, 0u8, 5u8, 1u8, 0u8, 1u8, 7u8, 0u8, 7u8, 10u8, 0u8, 10u8, 11u8,
+    1u8, 5u8, 9u8, 5u8, 11u8, 4u8, 11u8, 10u8, 2u8, 10u8, 7u8, 6u8, 7u8, 1u8, 8u8,
+    3u8, 9u8, 4u8, 3u8, 4u8, 2u8, 3u8, 2u8, 6u8, 3u8, 6u8, 8u8, 3u8, 8u8, 9u8,
+    4u8, 9u8, 5u8, 2u8, 4u8, 11u8, 6u8, 2u8, 10u8, 8u8, 6u8, 7u8, 9u8, 8u8, 1u8,
+]
+
+// ---- frame builder ------------------------------------------------------------------------
+
+@derive(Copy)
+struct Item { key: u64, at: u32, n: u32 }
+
+/// A vertex in camera space (x right, y up, z depth) with its colour.
+@derive(Copy)
+struct CV { x: f32, y: f32, z: f32, c: ui.Color }
+
+const L_BG: u8 = 0u8
+const L_OBJ: u8 = 1u8
+const L_FG: u8 = 2u8
+
+/// Triangles for one frame: a background layer, depth-sorted objects, and a foreground layer.
+pub struct Frame {
+    cam: Cam
+    bg: Vec<ui.engine.TriInst> = []
+    obj: Vec<ui.engine.TriInst> = []
+    items: Vec<Item> = []
+    fg: Vec<ui.engine.TriInst> = []
+    ci: Vec<CV> = []
+    co: Vec<CV> = []
+    vw: Vec<V3> = []
+    vp: Vec<P2> = []
+    vc: Vec<Rgb> = []
+    /// Distance haze colour and sky colour (they redden as the waves climb).
+    fog: Rgb = FOG
+    sky: Rgb = SKY_TOP
+    open_at: u32 = 0u32
+    fog_on: bool = true
+    /// Multiplies every vertex alpha (fades things crowding the camera).
+    fade: f32 = 1.0
+    light: V3 = V3 { x: -0.42, y: 0.8, z: 0.43 }
+}
+
+fn push_layer(mut f: Frame, layer: u8, t: ui.engine.TriInst) {
+    if layer == L_BG { f.bg.push(t) } else if layer == L_OBJ { f.obj.push(t) } else { f.fg.push(t) }
+}
+
+fn tri_xy(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, col: ui.Color) {
+    out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, col, col, col, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+/// An axis-aligned screen rectangle with a vertical gradient.
+fn rect(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, w: f32, h: f32, top: ui.Color, bot: ui.Color) {
+    out.push(ui.engine.tri_inst(x, y, x + w, y, x + w, y + h, top, top, bot, 1.0, ui.engine.NO_CLIP, 0u32))
+    out.push(ui.engine.tri_inst(x, y, x + w, y + h, x, y + h, top, bot, bot, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+/// A radial-gradient disc in screen space.
+fn glow(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, r: f32, inner: ui.Color, outer: ui.Color, segs: u64) {
+    let step = TAU / segs.to_f32()
+    let px = x + r
+    let py = y
+    for k in 1..=segs {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * step)
+        let nx = x + c * r
+        let ny = y + s * r
+        out.push(ui.engine.tri_inst(x, y, px, py, nx, ny, inner, outer, outer, 1.0, ui.engine.NO_CLIP, 0u32))
+        px = nx
+        py = ny
+    }
+}
+
+fn Frame.begin(mut f: Frame) { f.open_at = f.obj.len().to_u32() }
+
+fn Frame.end(mut f: Frame, depth: f32) {
+    let n = f.obj.len().to_u32() - f.open_at
+    if n == 0u32 { return }
+    let dk = std.f32.clamp(depth * 64.0, 0.0, 4000000.0).to_u64()
+    f.items.push(Item { key: 4000000u64 - dk, at: f.open_at, n })
+}
+
+fn Frame.depth(f: Frame, p: V3) -> f32 { p.sub(f.cam.eye).dot(f.cam.fwd) }
+
+/// Whether a sphere at `p` of radius `r` may be on screen and within the fog.
+fn Frame.visible(f: Frame, p: V3, r: f32) -> bool {
+    let d = p.sub(f.cam.eye)
+    let z = d.dot(f.cam.fwd)
+    if z < -r { return false }
+    if d.dot(d) > (FAR + r) * (FAR + r) { return false }
+    let x = std.f32.abs(d.dot(f.cam.right))
+    let kx = f.cam.cx / f.cam.focal
+    x < z * kx + r * 1.5 + 1.0
+}
+
+/// Adds a world-space polygon vertex (call `emit` to draw the polygon).
+fn Frame.put(mut f: Frame, p: V3, c: Rgb, a: f32) {
+    let d = p.sub(f.cam.eye)
+    let col = if f.fog_on { c.mix(f.fog, fog_k(d.len())) } else { c }
+    f.ci.push(CV { x: d.dot(f.cam.right), y: d.dot(f.cam.up), z: d.dot(f.cam.fwd), c: col.ui(a * f.fade) })
+}
+
+fn lerp_c(a: ui.Color, b: ui.Color, t: f32) -> ui.Color {
+    ui.Color { r: a.r + (b.r - a.r) * t, g: a.g + (b.g - a.g) * t, b: a.b + (b.b - a.b) * t, a: a.a + (b.a - a.a) * t }
+}
+
+/// Clips the pending convex polygon against the near plane, projects it, and fans it into `layer`.
+fn Frame.emit(mut f: Frame, layer: u8) {
+    let n = f.ci.len()
+    if n >= 3u64 {
+        f.co.clear()
+        for i in 0..n {
+            let a = f.ci[i]
+            let b = f.ci[(i + 1u64) % n]
+            let ain = a.z >= NEAR
+            if ain { f.co.push(a) }
+            if ain != (b.z >= NEAR) {
+                let t = (NEAR - a.z) / (b.z - a.z)
+                f.co.push(CV { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: NEAR, c: lerp_c(a.c, b.c, t) })
+            }
+        }
+        let m = f.co.len()
+        if m >= 3u64 {
+            f.vp.clear()
+            for i in 0..m {
+                let v = f.co[i]
+                let inv = f.cam.focal / v.z
+                f.vp.push(P2 { x: f.cam.cx + v.x * inv, y: f.cam.cy - v.y * inv, d: v.z, ok: true })
+            }
+            for i in 1u64..m - 1u64 {
+                let a = f.vp[0]
+                let b = f.vp[i]
+                let c = f.vp[i + 1u64]
+                let t = ui.engine.tri_inst(a.x, a.y, b.x, b.y, c.x, c.y, f.co[0].c, f.co[i].c, f.co[i + 1u64].c, 1.0, ui.engine.NO_CLIP, 0u32)
+                push_layer(mut f, layer, t)
+            }
+        }
+    }
+    f.ci.clear()
+}
+
+/// Flat lighting for a face with unit normal `n`.
+fn Frame.shade(f: Frame, c: Rgb, n: V3) -> Rgb {
+    let diff = std.f32.max(n.dot(f.light), 0.0)
+    let sky = 0.5 + 0.5 * n.y
+    let k = 0.42 + 0.5 * diff + 0.12 * sky
+    Rgb { r: c.r * k, g: c.g * k, b: c.b * (k + 0.04 * (1.0 - diff)) }
+}
+
+/// One face of a box: the face centred at c + u, spanned by v and w.
+fn Frame.side(mut f: Frame, c: V3, u: V3, v: V3, w: V3, col: Rgb, flash: f32, alpha: f32) {
+    let fc = c.add(u)
+    let n = u.norm()
+    if n.dot(fc.sub(f.cam.eye)) >= 0.0 { return }
+    let lit = f.shade(col, n).mix(WHITE, flash)
+    f.put(fc.add(v).add(w), lit, alpha)
+    f.put(fc.sub(v).add(w), lit, alpha)
+    f.put(fc.sub(v).sub(w), lit, alpha)
+    f.put(fc.add(v).sub(w), lit, alpha)
+    f.emit(L_OBJ)
+}
+
+/// A box with centre `c` and half-axes `ax`, `ay`, `az`, as one depth-sorted item.
+fn Frame.box3(mut f: Frame, c: V3, ax: V3, ay: V3, az: V3, col: Rgb, flash: f32, alpha: f32) {
+    f.begin()
+    f.side(c, ax, ay, az, col, flash, alpha)
+    f.side(c, ax.scale(-1.0), ay, az, col, flash, alpha)
+    f.side(c, ay, ax, az, col, flash, alpha)
+    f.side(c, ay.scale(-1.0), ax, az, col, flash, alpha)
+    f.side(c, az, ax, ay, col, flash, alpha)
+    f.side(c, az.scale(-1.0), ax, ay, col, flash, alpha)
+    f.end(f.depth(c))
+}
+
+/// A local frame for building characters: forward, up and side unit vectors.
+@derive(Copy)
+struct Basis { fw: V3, up: V3, sd: V3 }
+
+fn basis(heading: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(heading)
+    Basis { fw: v3(c, 0.0, s), up: v3(0.0, 1.0, 0.0), sd: v3(-s, 0.0, c) }
+}
+
+/// Tilts a basis forward by `t` radians (positive leans the top forward).
+fn Basis.tilt(b: Basis, t: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(t)
+    Basis { fw: b.fw.scale(c).sub(b.up.scale(s)), up: b.up.scale(c).add(b.fw.scale(s)), sd: b.sd }
+}
+
+/// Rolls a basis sideways by `t` radians.
+fn Basis.roll(b: Basis, t: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(t)
+    Basis { fw: b.fw, up: b.up.scale(c).add(b.sd.scale(s)), sd: b.sd.scale(c).sub(b.up.scale(s)) }
+}
+
+/// A point in a basis: `o` + fw * x + up * y + sd * z.
+fn Basis.at(b: Basis, o: V3, x: f32, y: f32, z: f32) -> V3 {
+    o.add(b.fw.scale(x)).add(b.up.scale(y)).add(b.sd.scale(z))
+}
+
+/// An oriented box with half sizes `hx`, `hy`, `hz` along the basis axes.
+fn Frame.obox(mut f: Frame, c: V3, b: Basis, hx: f32, hy: f32, hz: f32, col: Rgb, flash: f32) {
+    f.box3(c, b.fw.scale(hx), b.up.scale(hy), b.sd.scale(hz), col, flash, 1.0)
+}
+
+/// Draws a convex mesh, flat shaded with backface culling, as one depth-sorted item.
+fn Frame.mesh(mut f: Frame, vs: [f32], fs: [u8], pos: V3, ax: V3, ay: V3, az: V3, col: Rgb, emit: f32, flash: f32, alpha: f32) {
+    f.vw.clear()
+    let nv = vs.len / 3u64
+    for i in 0..nv {
+        f.vw.push(pos.add(ax.scale(vs[i * 3u64])).add(ay.scale(vs[i * 3u64 + 1u64])).add(az.scale(vs[i * 3u64 + 2u64])))
+    }
+    f.begin()
+    let nf = fs.len / 3u64
+    for k in 0..nf {
+        let a = f.vw[fs[k * 3u64].to_u64()]
+        let b = f.vw[fs[k * 3u64 + 1u64].to_u64()]
+        let c = f.vw[fs[k * 3u64 + 2u64].to_u64()]
+        let n = b.sub(a).cross(c.sub(a)).norm()
+        let center = a.add(b).add(c).scale(1.0 / 3.0)
+        if n.dot(center.sub(pos)) < 0.0 { n = n.scale(-1.0) }
+        if n.dot(center.sub(f.cam.eye)) >= 0.0 { continue }
+        let lit = f.shade(col, n).mul(1.0 - emit).add_rgb(col.mul(emit)).mix(WHITE, flash)
+        f.put(a, lit, alpha)
+        f.put(b, lit, alpha)
+        f.put(c, lit, alpha)
+        f.emit(L_OBJ)
+    }
+    f.end(f.depth(pos))
+}
+
+/// A scaled, yaw-rotated mesh.
+fn Frame.mesh_s(mut f: Frame, vs: [f32], fs: [u8], pos: V3, sx: f32, sy: f32, sz: f32, yaw: f32, col: Rgb, emit: f32, flash: f32, alpha: f32) {
+    let b = basis(yaw)
+    f.mesh(vs, fs, pos, b.fw.scale(sx), b.up.scale(sy), b.sd.scale(sz), col, emit, flash, alpha)
+}
+
+/// A cone standing on `base`, as one depth-sorted item.
+fn Frame.cone(mut f: Frame, base: V3, r: f32, h: f32, sides: u64, rot: f32, col: Rgb, flash: f32) {
+    let apex = base.add(v3(0.0, h, 0.0))
+    let mid = base.add(v3(0.0, h * 0.3, 0.0))
+    f.begin()
+    for k in 0..sides {
+        let a0 = rot + k.to_f32() * TAU / sides.to_f32()
+        let a1 = rot + (k + 1u64).to_f32() * TAU / sides.to_f32()
+        let p0 = base.add(v3(std.f32.cos(a0) * r, 0.0, std.f32.sin(a0) * r))
+        let p1 = base.add(v3(std.f32.cos(a1) * r, 0.0, std.f32.sin(a1) * r))
+        let n = p1.sub(p0).cross(apex.sub(p0)).norm()
+        let center = p0.add(p1).add(apex).scale(1.0 / 3.0)
+        if n.dot(center.sub(mid)) < 0.0 { n = n.scale(-1.0) }
+        if n.dot(center.sub(f.cam.eye)) >= 0.0 { continue }
+        let lit = f.shade(col, n).mix(WHITE, flash)
+        f.put(p0, lit, 1.0)
+        f.put(p1, lit, 1.0)
+        f.put(apex, lit, 1.0)
+        f.emit(L_OBJ)
+    }
+    if f.cam.eye.y < base.y {
+        let lit = f.shade(col, v3(0.0, -1.0, 0.0))
+        for k in 0..sides {
+            let a = rot + k.to_f32() * TAU / sides.to_f32()
+            f.put(base.add(v3(std.f32.cos(a) * r, 0.0, std.f32.sin(a) * r)), lit, 1.0)
+        }
+        f.emit(L_OBJ)
+    }
+    f.end(f.depth(mid))
+}
+
+/// A flat polygon disc lying on the ground.
+fn Frame.ground_disc(mut f: Frame, layer: u8, x: f32, z: f32, y: f32, r: f32, col: Rgb, alpha: f32, segs: u64) {
+    for k in 0..segs {
+        let a = k.to_f32() * TAU / segs.to_f32()
+        f.put(v3(x + std.f32.cos(a) * r, y, z + std.f32.sin(a) * r), col, alpha)
+    }
+    f.emit(layer)
+}
+
+/// A flat ring (annulus) on the ground, fading from `a0` at the inner edge to `a1` at the outer.
+fn Frame.ground_ring(mut f: Frame, x: f32, z: f32, r0: f32, r1: f32, col: Rgb, a0: f32, a1: f32, segs: u64) {
+    for k in 0..segs {
+        let t0 = k.to_f32() * TAU / segs.to_f32()
+        let t1 = (k + 1u64).to_f32() * TAU / segs.to_f32()
+        let (s0, c0) = std.f32.sin_cos(t0)
+        let (s1, c1) = std.f32.sin_cos(t1)
+        f.put(v3(x + c0 * r0, 0.04, z + s0 * r0), col, a0)
+        f.put(v3(x + c0 * r1, 0.04, z + s0 * r1), col, a1)
+        f.put(v3(x + c1 * r1, 0.04, z + s1 * r1), col, a1)
+        f.put(v3(x + c1 * r0, 0.04, z + s1 * r0), col, a0)
+        f.emit(L_BG)
+    }
+}
+
+/// A soft glowing billboard at world point `p`, as one depth-sorted item.
+fn Frame.orb(mut f: Frame, p: V3, r: f32, c: Rgb, core: f32, halo: f32, segs: u64) {
+    let s = f.cam.project(p)
+    if !s.ok { return }
+    let rp = f.cam.px(r, s.d)
+    let fk = fog_k(s.d)
+    let cc = c.mix(f.fog, fk)
+    f.begin()
+    if halo > 0.0 { glow(mut f.obj, s.x, s.y, rp * 2.4, cc.ui(halo * (1.0 - fk)), cc.ui(0.0), segs) }
+    glow(mut f.obj, s.x, s.y, rp, cc.mix(WHITE, core).ui(1.0), cc.ui(0.85), segs)
+    f.end(s.d)
+}
+
+// ---- smooth primitives --------------------------------------------------------------------
+
+/// Soft per-vertex lighting: wrap-around diffuse, sky fill, a rim light and a highlight.
+fn Frame.vshade(f: Frame, c: Rgb, n: V3, p: V3, spec: f32) -> Rgb {
+    let l = n.dot(f.light)
+    let wrap = std.f32.max(l * 0.5 + 0.5, 0.0)
+    let diff = wrap * wrap
+    let sky = 0.5 + 0.5 * n.y
+    let k = 0.26 + 0.66 * diff + 0.14 * sky
+    let v = f.cam.eye.sub(p).norm()
+    let rim = 1.0 - std.f32.max(n.dot(v), 0.0)
+    let rim3 = rim * rim * rim * 0.3
+    let base = Rgb { r: c.r * k + rim3, g: c.g * k + rim3 * 0.88, b: c.b * (k + 0.05 * (1.0 - diff)) + rim3 * 0.84 }
+    if spec <= 0.0 { return base }
+    let h = f.light.add(v).norm()
+    let t = std.f32.max(n.dot(h), 0.0)
+    let t2 = t * t
+    let t4 = t2 * t2
+    let t8 = t4 * t4
+    let t16 = t8 * t8
+    let s = t16 * t16 * spec
+    Rgb { r: base.r + s, g: base.g + s, b: base.b + s }
+}
+
+fn Frame.lit(f: Frame, col: Rgb, n: V3, p: V3, spec: f32, emit: f32, flash: f32) -> Rgb {
+    let c = if emit >= 1.0 { col } else if emit > 0.0 { f.vshade(col, n, p, spec).mul(1.0 - emit).add_rgb(col.mul(emit)) } else { f.vshade(col, n, p, spec) }
+    if flash > 0.0 { c.mix(WHITE, flash) } else { c }
+}
+
+/// Size on screen, in points, of a radius `r` at `p`.
+fn Frame.screen_r(f: Frame, p: V3, r: f32) -> f32 { r * f.cam.focal / std.f32.max(f.depth(p), NEAR) }
+
+/// Segments around a round shape, by how big it appears.
+fn lod_for(px: f32) -> u64 {
+    if px < 5.0 { 6u64 } else if px < 14.0 { 8u64 } else if px < 40.0 { 10u64 } else if px < 110.0 { 14u64 } else { 18u64 }
+}
+
+/// A smooth ellipsoid centred on `c` with semi-axes `ax`, `ay`, `az`, as one depth-sorted item.
+fn Frame.blob_x(mut f: Frame, c: V3, ax: V3, ay: V3, az: V3, col: Rgb, flash: f32, spec: f32, emit: f32, alpha: f32) {
+    let la = ax.len()
+    let lb = ay.len()
+    let lc = az.len()
+    let r = std.f32.max(la, std.f32.max(lb, lc))
+    if r < 0.0001 || !f.visible(c, r) { return }
+    let pr = f.screen_r(c, r)
+    if pr < 0.7 { return }
+    let seg = lod_for(pr)
+    let rings = seg / 2u64
+    let na = ax.scale(1.0 / (la * la))
+    let nb = ay.scale(1.0 / (lb * lb))
+    let nc = az.scale(1.0 / (lc * lc))
+    f.vw.clear()
+    f.vc.clear()
+    for i in 0..=rings {
+        let (st, ct) = std.f32.sin_cos(i.to_f32() * PI / rings.to_f32())
+        for j in 0..seg {
+            let (sp, cp) = std.f32.sin_cos(j.to_f32() * TAU / seg.to_f32())
+            let x = st * cp
+            let z = st * sp
+            let p = c.add(ax.scale(x)).add(ay.scale(ct)).add(az.scale(z))
+            let n = na.scale(x).add(nb.scale(ct)).add(nc.scale(z)).norm()
+            f.vw.push(p)
+            f.vc.push(f.lit(col, n, p, spec, emit, flash))
+        }
+    }
+    f.begin()
+    for i in 0..rings {
+        for j in 0..seg {
+            let j1 = (j + 1u64) % seg
+            let i0 = i * seg + j
+            let i1 = i * seg + j1
+            let i2 = (i + 1u64) * seg + j1
+            let i3 = (i + 1u64) * seg + j
+            let p0 = f.vw[i0]
+            let p1 = f.vw[i1]
+            let p2 = f.vw[i2]
+            let p3 = f.vw[i3]
+            let center = p0.add(p1).add(p2).add(p3).scale(0.25)
+            let n = p2.sub(p0).cross(p3.sub(p1))
+            if n.dot(center.sub(c)) < 0.0 { n = n.scale(-1.0) }
+            if n.dot(center.sub(f.cam.eye)) >= 0.0 { continue }
+            f.put(p0, f.vc[i0], alpha)
+            f.put(p1, f.vc[i1], alpha)
+            f.put(p2, f.vc[i2], alpha)
+            f.put(p3, f.vc[i3], alpha)
+            f.emit(L_OBJ)
+        }
+    }
+    f.end(f.depth(c))
+}
+
+fn Frame.blob(mut f: Frame, c: V3, ax: V3, ay: V3, az: V3, col: Rgb, flash: f32, spec: f32) {
+    f.blob_x(c, ax, ay, az, col, flash, spec, 0.0, 1.0)
+}
+
+/// An ellipsoid aligned with basis `b`.
+fn Frame.ell(mut f: Frame, c: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, flash: f32, spec: f32) {
+    f.blob_x(c, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, flash, spec, 0.0, 1.0)
+}
+
+fn Frame.ball(mut f: Frame, c: V3, r: f32, col: Rgb, flash: f32, spec: f32) {
+    f.blob_x(c, v3(r, 0.0, 0.0), v3(0.0, r, 0.0), v3(0.0, 0.0, r), col, flash, spec, 0.0, 1.0)
+}
+
+/// A self-lit ball (eyes, embers).
+fn Frame.glowball(mut f: Frame, c: V3, r: f32, col: Rgb) {
+    f.blob_x(c, v3(r, 0.0, 0.0), v3(0.0, r, 0.0), v3(0.0, 0.0, r), col, 0.0, 0.0, 1.0, 1.0)
+}
+
+fn perp(d: V3) -> V3 {
+    let t = if std.f32.abs(d.y) < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }
+    d.cross(t).norm()
+}
+
+/// A smoothly shaded tapered cylinder from `a` (radius `ra`) to `b` (radius `rb`), capped, as one item.
+/// `sides` of 0 picks the detail from the on-screen size.
+fn Frame.tube_x(mut f: Frame, a: V3, b: V3, ra: f32, rb: f32, sides0: u64, col: Rgb, flash: f32, spec: f32, emit: f32) {
+    let axis = b.sub(a)
+    let len = axis.len()
+    if len < 0.0001 { return }
+    let d = axis.scale(1.0 / len)
+    let mid = a.add(b).scale(0.5)
+    let rmax = std.f32.max(ra, rb)
+    if !f.visible(mid, len * 0.5 + rmax) { return }
+    let pr = f.screen_r(mid, rmax)
+    if pr < 0.4 && f.screen_r(mid, len) < 1.0 { return }
+    let sides = if sides0 > 0u64 { sides0 } else { std.num.min(lod_for(pr * 1.5), 12u64) }
+    let u = perp(d)
+    let w = d.cross(u)
+    let slope = (ra - rb) / len
+    f.vw.clear()
+    f.vc.clear()
+    for k in 0..sides {
+        let (s, c) = std.f32.sin_cos(k.to_f32() * TAU / sides.to_f32())
+        let rad = u.scale(c).add(w.scale(s))
+        let n = rad.add(d.scale(slope)).norm()
+        let pa = a.add(rad.scale(ra))
+        let pb = b.add(rad.scale(rb))
+        f.vw.push(pa)
+        f.vw.push(pb)
+        f.vc.push(f.lit(col, n, pa, spec, emit, flash))
+        f.vc.push(f.lit(col, n, pb, spec, emit, flash))
+    }
+    f.begin()
+    for k in 0..sides {
+        let k1 = (k + 1u64) % sides
+        let a0 = f.vw[k * 2u64]
+        let b0 = f.vw[k * 2u64 + 1u64]
+        let a1 = f.vw[k1 * 2u64]
+        let b1 = f.vw[k1 * 2u64 + 1u64]
+        let center = a0.add(a1).add(b0).add(b1).scale(0.25)
+        let axis_pt = a.add(d.scale(center.sub(a).dot(d)))
+        let n = b1.sub(a0).cross(a1.sub(b0))
+        if n.dot(center.sub(axis_pt)) < 0.0 { n = n.scale(-1.0) }
+        if n.dot(center.sub(f.cam.eye)) >= 0.0 { continue }
+        f.put(a0, f.vc[k * 2u64], 1.0)
+        f.put(a1, f.vc[k1 * 2u64], 1.0)
+        f.put(b1, f.vc[k1 * 2u64 + 1u64], 1.0)
+        f.put(b0, f.vc[k * 2u64 + 1u64], 1.0)
+        f.emit(L_OBJ)
+    }
+    // End caps, when they face the camera.
+    if rb > 0.02 && d.dot(f.cam.eye.sub(b)) > 0.0 {
+        let cc = f.lit(col, d, b, spec, emit, flash)
+        for k in 0..sides { f.put(f.vw[k * 2u64 + 1u64], cc, 1.0) }
+        f.emit(L_OBJ)
+    }
+    if ra > 0.02 && d.dot(f.cam.eye.sub(a)) < 0.0 {
+        let cc = f.lit(col, d.scale(-1.0), a, spec, emit, flash)
+        for k in 0..sides { f.put(f.vw[(sides - 1u64 - k) * 2u64], cc, 1.0) }
+        f.emit(L_OBJ)
+    }
+    f.end(f.depth(mid))
+}
+
+fn Frame.tube(mut f: Frame, a: V3, b: V3, ra: f32, rb: f32, col: Rgb, flash: f32) {
+    f.tube_x(a, b, ra, rb, 0u64, col, flash, 0.0, 0.0)
+}
+
+/// A thick screen-space line between two projected points.
+fn seg2d(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, w: f32, ca: ui.Color, cb: ui.Color) {
+    let dx = bx - ax
+    let dy = by - ay
+    let l = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+    let nx = -dy / l * w
+    let ny = dx / l * w
+    out.push(ui.engine.tri_inst(ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ca, cb, cb, 1.0, ui.engine.NO_CLIP, 0u32))
+    out.push(ui.engine.tri_inst(ax + nx, ay + ny, bx - nx, by - ny, ax - nx, ay - ny, ca, cb, ca, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+
+// ---- world --------------------------------------------------------------------------------
+
+fn hash01(k: u64) -> f32 {
+    (std.rand.splitmix_mix(k) % 10000u64).to_f32() / 10000.0
+}
+
+const TILE: f32 = 4.0
+const TILE_OFF: f32 = 4000.0
+
+fn tile_key(ix: u64, iz: u64) -> u64 { ix * 7919u64 + iz * 104729u64 }
+
+/// Ground colour at grid corner (ix, iz).
+fn ground_col(ix: u64, iz: u64) -> Rgb {
+    let x = ix.to_f32() * TILE - TILE_OFF
+    let z = iz.to_f32() * TILE - TILE_OFF
+    let r = std.f32.sqrt(x * x + z * z)
+    let h = hash01(tile_key(ix, iz))
+    let h2 = hash01(tile_key(ix, iz) + 77u64)
+    let grass = rgb(0.42, 0.63, 0.27).mix(rgb(0.55, 0.7, 0.3), h).mix(rgb(0.33, 0.52, 0.24), h2 * 0.5)
+    if r > WORLD_R + 3.0 {
+        // The forest floor beyond the standing stones.
+        return rgb(0.27, 0.42, 0.22).mix(rgb(0.34, 0.47, 0.24), h)
+    }
+    if r > WORLD_R - 3.0 {
+        // A worn dirt path follows the ring of stones.
+        return rgb(0.6, 0.5, 0.33).mix(rgb(0.5, 0.42, 0.28), h)
+    }
+    if r < 7.0 {
+        return grass.mix(rgb(0.58, 0.52, 0.34), (1.0 - r / 7.0) * 0.6)
+    }
+    grass
+}
+
+fn draw_sky(mut f: Frame, g: Game) {
+    // The horizon is where a level ray straight ahead lands on screen.
+    let ahead = v3(f.cam.fwd.x, 0.0, f.cam.fwd.z).norm()
+    let hp = f.cam.project(f.cam.eye.add(ahead.scale(5000.0)))
+    let hy = std.f32.clamp(if hp.ok { hp.y } else { 0.0 }, -200.0, g.h + 200.0)
+    let top = std.f32.min(0.0, hy - 400.0)
+    rect(mut f.bg, 0.0, top, g.w, std.f32.max(hy, 0.0) - top, f.sky.ui(1.0), f.fog.ui(1.0))
+    rect(mut f.bg, 0.0, hy, g.w, g.h - hy + 10.0, f.fog.ui(1.0), f.fog.mix(rgb(0.35, 0.5, 0.3), 0.5).ui(1.0))
+    f.fog_on = false
+    // A low sun.
+    let sun = f.cam.project(f.cam.eye.add(v3(-0.5, 0.36, 0.78).norm().scale(4000.0)))
+    if sun.ok {
+        let m = blood_moon(g)
+        let sc = rgb(1.0, 0.96, 0.82).mix(rgb(0.95, 0.15, 0.12), m)
+        let core = rgb(1.0, 0.99, 0.94).mix(rgb(1.0, 0.35, 0.25), m)
+        glow(mut f.bg, sun.x, sun.y, 220.0 + 80.0 * m, sc.ui(0.45 + 0.2 * m), sc.ui(0.0), 24u64)
+        glow(mut f.bg, sun.x, sun.y, 34.0 + 22.0 * m, core.ui(1.0), core.ui(1.0), 20u64)
+    }
+    // Drifting clouds.
+    for k in 0..14 {
+        let ku = k
+        let a = hash01(ku * 5u64 + 1u64) * TAU + g.real * 0.004
+        let d = 160.0 + hash01(ku * 5u64 + 2u64) * 160.0
+        let cx = f.cam.eye.x + std.f32.cos(a) * d
+        let cz = f.cam.eye.z + std.f32.sin(a) * d
+        let cy = 55.0 + hash01(ku * 5u64 + 3u64) * 35.0
+        let w = 22.0 + hash01(ku * 5u64 + 4u64) * 30.0
+        for p in 0..3 {
+            let off = (p.to_f32() - 1.0) * w * 0.55
+            let rr = w * (if p == 1 { 0.6 } else { 0.42 })
+            let lift: f32 = if p == 1 { 3.0 } else { 0.0 }
+            for s in 0..10 {
+                let t = s.to_f32() * TAU / 10.0
+                f.put(v3(cx + off + std.f32.cos(t) * rr, cy + lift, cz + std.f32.sin(t) * rr * 0.6), WHITE.mix(f.fog, 0.15 + blood_moon(g) * 0.6), 0.75)
+            }
+            f.emit(L_BG)
+        }
+    }
+    // Far blue hills all around.
+    let n: u64 = 40u64
+    for k in 0..n {
+        let a0 = k.to_f32() * TAU / n.to_f32()
+        let a1 = (k + 1u64).to_f32() * TAU / n.to_f32()
+        let am = (a0 + a1) * 0.5
+        let d: f32 = 260.0
+        let h = 18.0 + hash01(k * 31u64 + 5u64) * 34.0
+        let base_c = rgb(0.5, 0.62, 0.72).mix(f.fog, 0.45)
+        let top_c = rgb(0.42, 0.55, 0.62).mix(f.fog, 0.3)
+        f.put(v3(std.f32.cos(a0) * d, -4.0, std.f32.sin(a0) * d), base_c, 1.0)
+        f.put(v3(std.f32.cos(am) * d, h, std.f32.sin(am) * d), top_c, 1.0)
+        f.put(v3(std.f32.cos(a1) * d, -4.0, std.f32.sin(a1) * d), base_c, 1.0)
+        f.emit(L_BG)
+    }
+    f.fog_on = true
+}
+
+fn draw_ground(mut f: Frame, g: Game) {
+    let cx = f.cam.eye.x
+    let cz = f.cam.eye.z
+    let i0 = std.f32.max((cx - FAR + TILE_OFF) / TILE, 0.0).to_u64()
+    let i1 = ((cx + FAR + TILE_OFF) / TILE).to_u64() + 1u64
+    let j0 = std.f32.max((cz - FAR + TILE_OFF) / TILE, 0.0).to_u64()
+    let j1 = ((cz + FAR + TILE_OFF) / TILE).to_u64() + 1u64
+    for ix in i0..i1 {
+        for iz in j0..j1 {
+            let x = ix.to_f32() * TILE - TILE_OFF
+            let z = iz.to_f32() * TILE - TILE_OFF
+            if !f.visible(v3(x + TILE * 0.5, 0.0, z + TILE * 0.5), TILE) { continue }
+            f.put(v3(x, 0.0, z), ground_col(ix, iz), 1.0)
+            f.put(v3(x + TILE, 0.0, z), ground_col(ix + 1u64, iz), 1.0)
+            f.put(v3(x + TILE, 0.0, z + TILE), ground_col(ix + 1u64, iz + 1u64), 1.0)
+            f.put(v3(x, 0.0, z + TILE), ground_col(ix, iz + 1u64), 1.0)
+            f.emit(L_BG)
+        }
+    }
+    // Blood soaks into the grass.
+    for s in g.splats { draw_splat(mut f, s) }
+    // Grass tufts and flowers near the camera.
+    let near: f32 = 30.0
+    let k0 = std.f32.max((cx - near + TILE_OFF) / TILE, 0.0).to_u64()
+    let k1 = ((cx + near + TILE_OFF) / TILE).to_u64() + 1u64
+    let l0 = std.f32.max((cz - near + TILE_OFF) / TILE, 0.0).to_u64()
+    let l1 = ((cz + near + TILE_OFF) / TILE).to_u64() + 1u64
+    for ix in k0..k1 {
+        for iz in l0..l1 {
+            let key = tile_key(ix, iz)
+            for t in 0..3 {
+                let tk = key * 3u64 + t
+                let x = ix.to_f32() * TILE - TILE_OFF + hash01(tk + 11u64) * TILE
+                let z = iz.to_f32() * TILE - TILE_OFF + hash01(tk + 13u64) * TILE
+                let r2 = x * x + z * z
+                if r2 > (WORLD_R + 20.0) * (WORLD_R + 20.0) { continue }
+                let p = v3(x, 0.0, z)
+                if !f.visible(p, 1.0) { continue }
+                let kind = hash01(tk + 17u64)
+                let sway = std.f32.sin(g.real * 1.7 + x * 0.3 + z * 0.2) * 0.07
+                if kind < 0.8 {
+                    let col = rgb(0.3, 0.5, 0.2).mix(rgb(0.45, 0.62, 0.25), hash01(tk + 19u64))
+                    for b in 0..3 {
+                        let a = b.to_f32() * 2.1 + hash01(tk) * 3.0
+                        let dx = std.f32.cos(a) * 0.12
+                        let dz = std.f32.sin(a) * 0.12
+                        f.put(v3(x - dz, 0.0, z + dx), col.mul(0.8), 1.0)
+                        f.put(v3(x + dz, 0.0, z - dx), col.mul(0.8), 1.0)
+                        f.put(v3(x + dx * 2.0 + sway, 0.42 + hash01(tk + b) * 0.25, z + dz * 2.0), col.mul(1.15), 1.0)
+                        f.emit(L_BG)
+                    }
+                } else {
+                    let petal = if kind < 0.88 { rgb(1.0, 0.98, 0.92) } else if kind < 0.95 { rgb(1.0, 0.85, 0.3) } else { rgb(0.85, 0.4, 0.75) }
+                    f.put(v3(x, 0.0, z), rgb(0.3, 0.5, 0.2), 1.0)
+                    f.put(v3(x + sway, 0.32, z), rgb(0.3, 0.5, 0.2), 1.0)
+                    f.put(v3(x + 0.03, 0.0, z), rgb(0.3, 0.5, 0.2), 1.0)
+                    f.emit(L_BG)
+                    for q in 0..5 {
+                        let a = q.to_f32() * TAU / 5.0
+                        f.put(v3(x + sway + std.f32.cos(a) * 0.12, 0.34, z + std.f32.sin(a) * 0.12), petal, 1.0)
+                    }
+                    f.emit(L_BG)
+                }
+            }
+        }
+    }
+}
+
+fn draw_splat(mut f: Frame, s: Splat) {
+    let p = v3(s.x, 0.0, s.z)
+    if !f.visible(p, s.r * 2.0) { return }
+    let age = std.f32.clamp(1.0 - s.life / 30.0, 0.0, 1.0)
+    let a = std.f32.min(1.0, s.life / 5.0)
+    let wet = rgb(0.5, 0.0, 0.03).mix(rgb(0.27, 0.01, 0.02), age)
+    let k = s.seed.to_u64()
+    let n: u64 = 9u64
+    for i in 0..n {
+        let t = s.rot + i.to_f32() * TAU / n.to_f32()
+        let rr = s.r * (0.65 + 0.5 * hash01(k + i))
+        f.put(v3(s.x + std.f32.cos(t) * rr, 0.03, s.z + std.f32.sin(t) * rr), wet, a)
+    }
+    f.emit(L_BG)
+    // A few satellite droplets.
+    for j in 0..4 {
+        let t = s.rot + hash01(k + 40u64 + j) * TAU
+        let d = s.r * (1.1 + hash01(k + 50u64 + j) * 0.9)
+        f.ground_disc(L_BG, s.x + std.f32.cos(t) * d, s.z + std.f32.sin(t) * d, 0.035, s.r * 0.16, wet, a, 5u64)
+    }
+}
+
+fn draw_obstacles(mut f: Frame, g: Game) {
+    for o in g.obst {
+        let base = v3(o.x, 0.0, o.z)
+        if !f.visible(base.add(v3(0.0, o.h * 0.5, 0.0)), o.h * 0.6 + o.r * 2.0) { continue }
+        // Scenery hugging the camera would fill the screen, so it steps aside.
+        let ex = o.x - f.cam.eye.x
+        let ez = o.z - f.cam.eye.z
+        if ex * ex + ez * ez < (o.r * 2.2 + 2.5) * (o.r * 2.2 + 2.5) { continue }
+        // Anything standing between the camera and the hero turns see-through.
+        f.fade = 1.0
+        if g.phase != .Title {
+            let sx = g.px - f.cam.eye.x
+            let sz = g.pz - f.cam.eye.z
+            let l2 = std.f32.max(sx * sx + sz * sz, 0.01)
+            let t = (ex * sx + ez * sz) / l2
+            if t > 0.0 && t < 1.05 {
+                let dx = ex - sx * t
+                let dz = ez - sz * t
+                let w = o.r * 2.4 + 1.6
+                if dx * dx + dz * dz < w * w { f.fade = 0.22 }
+            }
+        }
+        let var = hash01((o.rot * 1000.0).to_u64())
+        match o.kind {
+            0 => {
+                let s = o.scale
+                f.ground_disc(L_BG, o.x + 0.5, o.z - 0.4, 0.02, 1.6 * s, rgb(0.0, 0.0, 0.0), 0.22, 10u64)
+                let bark = rgb(0.45, 0.31, 0.2)
+                let crown = base.add(v3(0.15 * s, o.h * 0.55, -0.1 * s))
+                f.tube(base, crown, 0.3 * s, 0.17 * s, bark, 0.0)
+                f.tube(base.add(v3(0.0, o.h * 0.35, 0.0)), base.add(v3(0.7 * s, o.h * 0.55, 0.3 * s)), 0.1 * s, 0.05 * s, bark, 0.0)
+                let leaf = rgb(0.3, 0.56, 0.22).mix(rgb(0.45, 0.62, 0.2), var)
+                f.blob(v3(o.x, o.h * 0.6, o.z), v3(1.5 * s, 0.0, 0.0), v3(0.0, 1.1 * s, 0.0), v3(0.0, 0.0, 1.45 * s), leaf, 0.0, 0.0)
+                f.blob(v3(o.x + 0.45 * s, o.h * 0.85, o.z - 0.3 * s), v3(1.0 * s, 0.0, 0.0), v3(0.0, 0.85 * s, 0.0), v3(0.0, 0.0, 1.0 * s), leaf.mix(rgb(0.62, 0.76, 0.3), 0.25), 0.0, 0.0)
+                f.blob(v3(o.x - 0.6 * s, o.h * 0.72, o.z + 0.5 * s), v3(0.85 * s, 0.0, 0.0), v3(0.0, 0.7 * s, 0.0), v3(0.0, 0.0, 0.85 * s), leaf.mul(0.9), 0.0, 0.0)
+            }
+            3 => {
+                let s = o.scale
+                f.ground_disc(L_BG, o.x + 0.5, o.z - 0.4, 0.02, 1.3 * s, rgb(0.0, 0.0, 0.0), 0.2, 8u64)
+                f.tube(base, base.add(v3(0.0, o.h * 0.3, 0.0)), 0.24 * s, 0.16 * s, rgb(0.4, 0.27, 0.18), 0.0)
+                let needle = rgb(0.17, 0.4, 0.27).mix(rgb(0.24, 0.47, 0.28), var)
+                f.cone(v3(o.x, o.h * 0.16, o.z), 1.35 * s, o.h * 0.42, 7u64, o.rot, needle, 0.0)
+                f.cone(v3(o.x, o.h * 0.4, o.z), 1.05 * s, o.h * 0.36, 7u64, o.rot + 0.4, needle.mul(1.08), 0.0)
+                f.cone(v3(o.x, o.h * 0.62, o.z), 0.72 * s, o.h * 0.38, 6u64, o.rot + 0.9, needle.mul(1.16), 0.0)
+            }
+            1 => {
+                let s = o.scale
+                let stone = rgb(0.58, 0.58, 0.55).mix(rgb(0.5, 0.52, 0.5), var)
+                f.mesh_s(ICO_V[0..36], ICO_F[0..60], v3(o.x, 0.3 * s, o.z), 1.15 * s, 0.85 * s, 0.95 * s, o.rot, stone, 0.0, 0.0, 1.0)
+                f.mesh_s(ICO_V[0..36], ICO_F[0..60], v3(o.x + 0.2 * s, 0.75 * s, o.z), 0.7 * s, 0.35 * s, 0.6 * s, o.rot + 0.5, rgb(0.42, 0.58, 0.28), 0.0, 0.0, 1.0)
+            }
+            _ => {
+                let b = basis(o.rot).tilt((var - 0.5) * 0.12)
+                let stone = rgb(0.66, 0.64, 0.6).mix(rgb(0.56, 0.56, 0.58), var)
+                f.ground_disc(L_BG, o.x + 0.4, o.z - 0.3, 0.02, 1.0, rgb(0.0, 0.0, 0.0), 0.2, 6u64)
+                f.tube_x(b.at(base, 0.0, -0.1, 0.0), b.at(base, 0.0, 0.3, 0.0), 0.8, 0.72, 8u64, stone.mul(0.9), 0.0, 0.0, 0.0)
+                f.tube_x(b.at(base, 0.0, 0.3, 0.0), b.at(base, 0.0, o.h, 0.0), 0.6, 0.52, 8u64, stone, 0.0, 0.05, 0.0)
+                f.tube_x(b.at(base, 0.0, o.h, 0.0), b.at(base, 0.0, o.h + 0.26, 0.0), 0.76, 0.7, 8u64, stone.mul(0.94), 0.0, 0.05, 0.0)
+                // A glowing rune on the edge stones.
+                if o.x * o.x + o.z * o.z > (WORLD_R - 1.0) * (WORLD_R - 1.0) {
+                    let inward = v3(-o.x, 0.0, -o.z).norm()
+                    f.orb(base.add(inward.scale(0.6)).add(v3(0.0, o.h * 0.6, 0.0)), 0.16, rgb(0.95, 0.25, 0.25), 0.4, 0.5, 8u64)
+                }
+            }
+        }
+    }
+}
+
+fn draw_chests(mut f: Frame, g: Game) {
+    for c in g.chests {
+        let base = v3(c.x, 0.0, c.z)
+        if !f.visible(base, 3.0) { continue }
+        let b = basis(c.rot)
+        let wood = rgb(0.6, 0.36, 0.17)
+        let gold = rgb(0.95, 0.78, 0.3)
+        f.ground_disc(L_BG, c.x + 0.3, c.z - 0.2, 0.02, 1.0, rgb(0.0, 0.0, 0.0), 0.25, 8u64)
+        f.obox(b.at(base, 0.0, 0.36, 0.0), b, 0.45, 0.36, 0.62, wood, 0.0)
+        f.obox(b.at(base, 0.0, 0.36, 0.0), b, 0.47, 0.06, 0.64, gold, 0.0)
+        // The lid swings back on a hinge along the rear edge.
+        let lb = b.tilt(-c.open * 1.9)
+        let hinge = b.at(base, -0.45, 0.72, 0.0)
+        let lc = hinge.add(lb.fw.scale(0.45)).add(lb.up.scale(0.14))
+        f.obox(lc, lb, 0.46, 0.14, 0.63, wood.mul(1.1), 0.0)
+        f.obox(lc.add(lb.up.scale(0.02)), lb, 0.1, 0.15, 0.64, gold, 0.0)
+        if !c.opened {
+            // A beam of light so treasure can be spotted from afar.
+            let p0 = f.cam.project(base.add(v3(0.0, 0.8, 0.0)))
+            let p1 = f.cam.project(base.add(v3(0.0, 16.0, 0.0)))
+            if p0.ok && p1.ok {
+                let w = f.cam.px(0.5 + 0.08 * std.f32.sin(g.real * 3.0), p0.d)
+                let w1 = f.cam.px(0.2, p1.d)
+                let lo = rgba(1.0, 0.88, 0.45, 0.55)
+                let hi = rgba(1.0, 0.9, 0.5, 0.0)
+                f.begin()
+                f.obj.push(ui.engine.tri_inst(p0.x - w, p0.y, p0.x + w, p0.y, p1.x + w1, p1.y, lo, lo, hi, 1.0, ui.engine.NO_CLIP, 0u32))
+                f.obj.push(ui.engine.tri_inst(p0.x - w, p0.y, p1.x + w1, p1.y, p1.x - w1, p1.y, lo, hi, hi, 1.0, ui.engine.NO_CLIP, 0u32))
+                f.end(p0.d + 0.5)
+            }
+        }
+    }
+}
+
+
+// ---- characters ---------------------------------------------------------------------------
+
+const SKIN: Rgb = Rgb { r: 0.96, g: 0.76, b: 0.62 }
+const CLOAK: Rgb = Rgb { r: 0.66, g: 0.07, b: 0.11 }
+const TUNIC: Rgb = Rgb { r: 0.93, g: 0.88, b: 0.77 }
+const BOOT: Rgb = Rgb { r: 0.3, g: 0.2, b: 0.15 }
+const DARK: Rgb = Rgb { r: 0.06, g: 0.04, b: 0.05 }
+const BONE: Rgb = Rgb { r: 0.95, g: 0.91, b: 0.82 }
+const GOLD: Rgb = Rgb { r: 0.98, g: 0.78, b: 0.3 }
+const WOOD: Rgb = Rgb { r: 0.42, g: 0.27, b: 0.16 }
+
+/// The hero: a stout blood-mage in a crimson robe and a crooked wizard hat, carrying a blood-orb staff.
+fn draw_hero(mut f: Frame, x: f32, y: f32, z: f32, heading: f32, run: f32, speed: f32, cast: f32, flash: f32, t: f32) {
+    let foot = v3(x, y, z)
+    let amp = std.f32.clamp(speed / 9.0, 0.0, 1.0)
+    let air = y > 0.05
+    let sw = std.f32.sin(run) * amp
+    let bob = std.f32.abs(std.f32.cos(run)) * 0.08 * amp
+    let breathe = std.f32.sin(t * 2.2) * 0.015
+    let b = basis(heading)
+    let lean = b.tilt(0.14 * amp)
+    let hip = foot.add(v3(0.0, 0.64 + bob, 0.0))
+    // Legs and boots.
+    for side in 0..2 {
+        let sgn: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let swing = if air { 0.3 * sgn } else { sw * sgn }
+        let phase: f32 = if side == 0 { 0.0 } else { PI }
+        let lift = if air { 0.2 } else { std.f32.max(0.0, std.f32.sin(run + phase)) * 0.18 * amp }
+        let hj = b.at(hip, 0.0, -0.05, 0.15 * sgn)
+        let ank = b.at(hip, swing * 0.42, -0.5 + lift, 0.16 * sgn)
+        f.tube(hj, ank, 0.11, 0.085, rgb(0.28, 0.2, 0.22), flash)
+        f.ell(b.at(ank, 0.07, -0.05, 0.0), b.tilt(-swing * 0.4), 0.17, 0.09, 0.1, BOOT, flash, 0.15)
+    }
+    // Robe: a flared skirt, a cream tunic and a leather belt.
+    f.tube_x(lean.at(hip, -0.02, -0.3, 0.0), lean.at(hip, 0.0, 0.22, 0.0), 0.4, 0.27, 0u64, CLOAK, flash, 0.1, 0.0)
+    f.ell(lean.at(hip, 0.0, 0.46 + breathe, 0.0), lean, 0.25, 0.34, 0.29, TUNIC, flash, 0.05)
+    f.tube_x(lean.at(hip, 0.0, 0.14, 0.0), lean.at(hip, 0.0, 0.24, 0.0), 0.3, 0.29, 0u64, rgb(0.4, 0.24, 0.13), flash, 0.2, 0.0)
+    f.ell(lean.at(hip, 0.27, 0.19, 0.0), lean, 0.04, 0.06, 0.07, GOLD, flash, 0.8)
+    // A cape streaming behind.
+    let cb = b.tilt(0.35 * amp + 0.1)
+    let flap = std.f32.sin(t * 7.0 + run) * 0.06 * (0.3 + amp)
+    let c0 = lean.at(hip, -0.18, 0.76, 0.3)
+    let c1 = lean.at(hip, -0.18, 0.76, -0.3)
+    let c2 = cb.at(hip, -0.42 - 0.25 * amp, -0.42 + 0.3 * amp + flap, -0.42)
+    let c3 = cb.at(hip, -0.42 - 0.25 * amp, -0.42 + 0.3 * amp - flap, 0.42)
+    let cn = c1.sub(c0).cross(c3.sub(c0)).norm()
+    let ccol = if cn.dot(f.cam.eye.sub(c0)) > 0.0 { f.lit(CLOAK.mul(0.9), cn, c0, 0.0, 0.0, flash) } else { f.lit(CLOAK.mul(0.6), cn.scale(-1.0), c0, 0.0, 0.0, flash) }
+    f.begin()
+    f.put(c0, ccol, 1.0)
+    f.put(c1, ccol, 1.0)
+    f.put(c2, ccol.mul(0.8), 1.0)
+    f.put(c3, ccol.mul(0.8), 1.0)
+    f.emit(L_OBJ)
+    f.end(f.depth(c0.add(c2).scale(0.5)) + 0.15)
+    // Fur collar.
+    f.ell(lean.at(hip, 0.0, 0.76, 0.0), lean, 0.29, 0.1, 0.35, rgb(0.9, 0.86, 0.78), flash, 0.0)
+    // Arms: the right hand holds the staff and thrusts it forward to cast.
+    let hand_r = lean.at(hip, 0.26 + cast * 0.32, 0.32 + cast * 0.12, 0.42)
+    let hand_l = lean.at(hip, -sw * 0.3 + 0.05, 0.22, -0.42)
+    for side in 0..2 {
+        let sgn: f32 = if side == 0 { 1.0 } else { -1.0 }
+        let sh = lean.at(hip, 0.0, 0.68, 0.33 * sgn)
+        let hand = if side == 0 { hand_r } else { hand_l }
+        let elbow = sh.add(hand).scale(0.5).add(lean.up.scale(-0.08)).add(lean.sd.scale(0.06 * sgn))
+        f.tube(sh, elbow, 0.11, 0.1, CLOAK.mul(0.95), flash)
+        f.tube_x(elbow, hand, 0.1, 0.13, 0u64, CLOAK.mul(1.05), flash, 0.0, 0.0)
+        f.ball(hand, 0.08, SKIN, flash, 0.1)
+    }
+    // The staff: a crooked branch with a curl and a pulsing blood orb.
+    let sb = lean.tilt(0.12 + cast * 0.5)
+    let top = sb.at(hand_r, 0.0, 1.1, 0.0)
+    f.tube(sb.at(hand_r, 0.0, -0.6, 0.0), top, 0.04, 0.05, WOOD, flash)
+    let k1 = sb.at(top, 0.1, 0.16, 0.0)
+    let k2 = sb.at(top, 0.22, 0.08, 0.0)
+    f.tube(top, k1, 0.05, 0.04, WOOD, flash)
+    f.tube(k1, k2, 0.04, 0.025, WOOD, flash)
+    let orb = sb.at(top, 0.06, 0.14, 0.0)
+    f.orb(orb, 0.17 + cast * 0.06, rgb(0.95, 0.08, 0.13), 0.3 + cast * 0.4, 0.5 + cast * 0.4, 12u64)
+    // Head: round face, big nose, dark eyes and a white beard.
+    let head = lean.at(hip, 0.03, 1.06 + breathe, 0.0)
+    f.ball(head, 0.24, SKIN, flash, 0.12)
+    f.ell(lean.at(head, 0.23, -0.02, 0.0), lean, 0.07, 0.065, 0.06, SKIN.mul(0.95), flash, 0.1)
+    f.ell(lean.at(head, 0.2, 0.05, 0.09), lean, 0.03, 0.05, 0.035, DARK, 0.0, 0.6)
+    f.ell(lean.at(head, 0.2, 0.05, -0.09), lean, 0.03, 0.05, 0.035, DARK, 0.0, 0.6)
+    let beard = lean.tilt(0.35)
+    f.ell(beard.at(head, 0.12, -0.18, 0.0), beard, 0.13, 0.2, 0.19, rgb(0.93, 0.92, 0.88), flash, 0.0)
+    // The hat: wide brim, gold band and a crooked crimson cone that flops as he runs.
+    let hb = lean.at(head, -0.02, 0.15, 0.0)
+    f.tube_x(hb, hb.add(lean.up.scale(0.05)), 0.5, 0.46, 0u64, CLOAK.mul(0.85), flash, 0.15, 0.0)
+    let h1 = hb.add(lean.up.scale(0.05))
+    let h2 = lean.at(head, -0.1, 0.55, 0.0)
+    f.tube_x(h1, h1.add(lean.up.scale(0.09)), 0.29, 0.28, 0u64, GOLD, flash, 0.6, 0.0)
+    f.tube_x(h1, h2, 0.29, 0.17, 0u64, CLOAK, flash, 0.15, 0.0)
+    let droop = 0.12 + 0.12 * amp + std.f32.sin(t * 3.0 + run * 0.5) * 0.04
+    let h3 = h2.add(lean.up.scale(0.28)).add(b.fw.scale(-0.2 - droop))
+    f.tube_x(h2, h3, 0.17, 0.04, 0u64, CLOAK.mul(1.05), flash, 0.15, 0.0)
+    f.ball(h3, 0.05, GOLD, flash, 0.7)
+}
+
+fn draw_player(mut f: Frame, g: Game) {
+    let blink = g.iframes > 0.0 && g.hurt > 0.0 && std.f32.rem_euclid(g.iframes, 0.16) < 0.06
+    // Shadow under the hero shrinks with height; a ring marks the hero's footprint.
+    let sh = 1.0 / (1.0 + g.py * 0.4)
+    f.ground_disc(L_BG, g.px, g.pz, 0.03, 0.6 * sh, rgb(0.0, 0.0, 0.0), 0.42, 14u64)
+    f.ground_ring(g.px, g.pz, 0.88, 1.0, rgb(1.0, 0.95, 0.8), 0.0, 0.5, 32u64)
+    draw_aura(mut f, g)
+    let sp = std.f32.sqrt(g.pvx * g.pvx + g.pvz * g.pvz)
+    if !blink {
+        draw_hero(mut f, g.px, g.py, g.pz, g.heading, g.run_t, sp, g.cast_t, g.hurt * 0.7, g.real)
+    }
+    if g.shield_up {
+        f.blob_x(v3(g.px, g.py + 1.0, g.pz), v3(1.35, 0.0, 0.0), v3(0.0, 1.35, 0.0), v3(0.0, 0.0, 1.35), rgb(0.9, 0.25, 0.3), 0.0, 1.0, 0.5, 0.16)
+    }
+    // Orbiting fangs: curved bone teeth.
+    let n = stack_u(g, UP_ORBIT).to_u64()
+    for k in 0..n {
+        let a = g.orbit_ang + k.to_f32() * TAU / n.to_f32()
+        let r = stat_orbit_radius(g)
+        let bp = v3(g.px + std.f32.cos(a) * r, g.py + 1.0, g.pz + std.f32.sin(a) * r)
+        let fb = basis(a + PI * 0.5)
+        let tip = fb.at(bp, 0.45, -0.1, -0.12)
+        f.tube_x(fb.at(bp, -0.35, 0.05, 0.0), bp, 0.05, 0.13, 0u64, BONE, 0.0, 0.5, 0.15)
+        f.tube_x(bp, tip, 0.13, 0.01, 0u64, BONE, 0.0, 0.5, 0.15)
+    }
+    // Point the way to the nearest unopened chest.
+    if g.phase == .Playing {
+        let best: f32 = 1000000.0
+        let tx: f32 = 0.0
+        let tz: f32 = 0.0
+        for c in g.chests {
+            if c.opened { continue }
+            let d = (c.x - g.px) * (c.x - g.px) + (c.z - g.pz) * (c.z - g.pz)
+            if d < best {
+                best = d
+                tx = c.x
+                tz = c.z
+            }
+        }
+        if best < 1000000.0 && best > 36.0 {
+            let (s, c) = std.f32.sin_cos(std.f32.atan2(tz - g.pz, tx - g.px))
+            let r: f32 = 1.5
+            f.put(v3(g.px + c * (r + 0.45), 0.05, g.pz + s * (r + 0.45)), rgb(1.0, 0.85, 0.3), 0.9)
+            f.put(v3(g.px + c * r - s * 0.22, 0.05, g.pz + s * r + c * 0.22), rgb(1.0, 0.85, 0.3), 0.9)
+            f.put(v3(g.px + c * r + s * 0.22, 0.05, g.pz + s * r - c * 0.22), rgb(1.0, 0.85, 0.3), 0.9)
+            f.emit(L_BG)
+        }
+    }
+}
+
+/// The crimson halo: a burning ring of runes on the ground around the hero.
+fn draw_aura(mut f: Frame, g: Game) {
+    if stack(g, UP_AURA) <= 0.0 { return }
+    let r = stat_aura_radius(g)
+    let pulse = 0.5 + 0.5 * std.f32.sin(g.real * 5.0)
+    f.ground_disc(L_BG, g.px, g.pz, 0.035, r, rgb(0.6, 0.02, 0.06), 0.1 + 0.05 * pulse, 28u64)
+    f.ground_ring(g.px, g.pz, r * 0.86, r, rgb(0.9, 0.08, 0.12), 0.0, 0.55 + 0.25 * pulse, 40u64)
+    let runes: u64 = 8u64
+    for k in 0..runes {
+        let a = g.real * 0.8 + k.to_f32() * TAU / runes.to_f32()
+        let (s, c) = std.f32.sin_cos(a)
+        let cx = g.px + c * r * 0.93
+        let cz = g.pz + s * r * 0.93
+        let w: f32 = 0.18
+        let col = rgb(1.0, 0.35, 0.3)
+        f.put(v3(cx + c * w * 1.6, 0.05, cz + s * w * 1.6), col, 0.85)
+        f.put(v3(cx - s * w, 0.05, cz + c * w), col, 0.85)
+        f.put(v3(cx - c * w * 1.6, 0.05, cz - s * w * 1.6), col, 0.85)
+        f.put(v3(cx + s * w, 0.05, cz - c * w), col, 0.85)
+        f.emit(L_BG)
+    }
+}
+
+fn draw_enemy(mut f: Frame, g: Game, e: Enemy) {
+    let base = v3(e.x, 0.0, e.z)
+    if !f.visible(base.add(v3(0.0, e.r, 0.0)), e.r * 3.0) { return }
+    let fl = e.flash * 0.8
+    let grow = std.f32.clamp(1.0 - e.spawn / 0.6, 0.0, 1.0)
+    if e.spawn > 0.0 {
+        // A blood rune opens on the ground before the foe climbs out.
+        let t = std.f32.clamp(e.spawn / 1.0, 0.0, 1.0)
+        f.ground_ring(e.x, e.z, e.r * (0.8 + t * 1.8), e.r * (0.8 + t * 1.8) + 0.18, rgb(0.6, 0.02, 0.05), 0.85, 0.85, 18u64)
+        f.ground_disc(L_BG, e.x, e.z, 0.035, e.r * (1.0 - t * 0.6), rgb(0.35, 0.01, 0.03), 0.7, 10u64)
+        if grow <= 0.0 { return }
+    }
+    let s = e.r * (0.25 + 0.75 * grow)
+    f.ground_disc(L_BG, e.x, e.z, 0.025, s * 0.85, rgb(0.0, 0.0, 0.0), 0.35, 10u64)
+    let b = basis(e.face)
+    // A bleeding foe drips and darkens.
+    let wound = if e.bleed_t > 0.0 { 0.25 } else { 0.0 }
+    match e.kind {
+        0 => {
+            // Slime: a glossy jelly that squashes and stretches as it hops.
+            let hop = std.f32.rem_euclid(e.age * 1.6 + e.phase, 1.0)
+            let h = if hop < 0.55 { std.f32.sin(hop / 0.55 * PI) * 0.7 } else { 0.0 }
+            let sq = if hop < 0.55 { 1.12 } else { 0.82 + 0.08 * std.f32.sin(hop * 20.0) }
+            let wide = 1.0 / std.f32.sqrt(sq)
+            let body = base.add(v3(0.0, h + s * 0.6 * sq, 0.0))
+            let col = rgb(0.42, 0.82, 0.3).mix(rgb(0.6, 0.05, 0.08), wound)
+            f.blob(body, b.fw.scale(s * wide), b.up.scale(s * 0.7 * sq), b.sd.scale(s * wide), col, fl, 0.9)
+            f.ell(b.at(body, -s * 0.1, -s * 0.15, 0.0), b, s * 0.5, s * 0.3, s * 0.5, col.mul(0.75), fl, 0.0)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                let ep = b.at(body, s * 0.78 * wide, s * 0.18, s * 0.3 * sgn)
+                f.ball(ep, s * 0.17, rgb(0.98, 0.98, 0.95), 0.0, 0.6)
+                f.ball(b.at(ep, s * 0.11, 0.0, 0.0), s * 0.09, DARK, 0.0, 0.8)
+            }
+        }
+        1 => {
+            // Wisp: a ghostly violet flame with a trailing tail and glowing eyes.
+            let body = base.add(v3(0.0, 1.7 + std.f32.sin(e.age * 2.0 + e.phase) * 0.25, 0.0))
+            let col = rgb(0.6, 0.38, 0.95).mix(rgb(1.0, 0.3, 0.35), if e.state == 1u8 { 0.5 } else { 0.0 })
+            f.orb(body, s * 1.0, col, 0.1, 0.35, 12u64)
+            f.blob_x(body, b.fw.scale(s * 0.62), b.up.scale(s * 0.7), b.sd.scale(s * 0.62), col.mix(WHITE, 0.2), fl, 0.6, 0.35, 1.0)
+            let wag = std.f32.sin(e.age * 6.0) * 0.25
+            let t1 = b.at(body, -s * 0.9, -s * 0.15, wag * s)
+            let t2 = b.at(body, -s * 1.6, -s * 0.05, -wag * s * 1.4)
+            f.tube_x(b.at(body, -s * 0.3, 0.0, 0.0), t1, s * 0.5, s * 0.3, 0u64, col, fl, 0.0, 0.4)
+            f.tube_x(t1, t2, s * 0.3, 0.02, 0u64, col.mul(0.9), fl, 0.0, 0.5)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                f.glowball(b.at(body, s * 0.55, s * 0.12, s * 0.22 * sgn), s * 0.11, rgb(1.0, 0.95, 0.8))
+            }
+        }
+        2 => {
+            // Puffcap: a waddling toadstool that swells before it lurches.
+            let charge = std.f32.clamp(1.0 - e.cd / 2.8, 0.0, 1.0)
+            let puff = 1.0 + 0.2 * charge * charge
+            let wb = b.roll(std.f32.sin(e.age * 6.0) * 0.1)
+            let stem_c = rgb(0.95, 0.9, 0.8)
+            f.tube_x(base, wb.at(base, 0.0, s * 0.95, 0.0), s * 0.42, s * 0.3, 0u64, stem_c, fl, 0.1, 0.0)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                f.ell(wb.at(base, s * 0.33, s * 0.55, s * 0.13 * sgn), wb, s * 0.05, s * 0.1, s * 0.06, DARK, 0.0, 0.6)
+            }
+            let cap = wb.at(base, 0.0, s * 1.0, 0.0)
+            let capc = rgb(0.82, 0.12, 0.12).mix(rgb(1.0, 0.45, 0.25), charge * 0.5)
+            f.ell(wb.at(cap, 0.0, -s * 0.05, 0.0), wb, s * 1.05 * puff, s * 0.12, s * 1.05 * puff, rgb(0.85, 0.75, 0.62), fl, 0.0)
+            f.ell(cap, wb, s * 1.12 * puff, s * 0.62 * puff, s * 1.12 * puff, capc, fl, 0.5)
+            for k in 0..5 {
+                let a = k.to_f32() * TAU / 5.0 + 0.4
+                let el: f32 = if k == 0 { 0.95 } else { 0.55 }
+                let (sa, ca) = std.f32.sin_cos(a)
+                let sp = wb.at(cap, ca * s * 1.12 * puff * std.f32.sqrt(1.0 - el * el), s * 0.62 * puff * el, sa * s * 1.12 * puff * std.f32.sqrt(1.0 - el * el))
+                f.ball(sp, s * 0.16, rgb(1.0, 0.97, 0.92), 0.0, 0.2)
+            }
+        }
+        3 => {
+            // Boar: tusked and bristly; its eyes burn red as it winds up a charge.
+            let gait = if e.state == 2u8 { e.age * 22.0 } else { e.age * 10.0 }
+            let tilt: f32 = if e.state == 1u8 { 0.12 } else if e.state == 2u8 { -0.1 } else { 0.0 }
+            let bb = b.tilt(tilt)
+            let hide = rgb(0.48, 0.31, 0.2).mix(rgb(0.5, 0.05, 0.06), wound)
+            let body = bb.at(base, 0.0, s * 0.85, 0.0)
+            for k in 0..4 {
+                let fx: f32 = if k < 2 { 0.48 } else { -0.48 }
+                let fz: f32 = if k % 2 == 0 { 0.3 } else { -0.3 }
+                let sw = std.f32.sin(gait + k.to_f32() * 1.6) * 0.3
+                let top = b.at(base, fx * s, s * 0.6, fz * s)
+                let toe = b.at(base, fx * s + sw * s * 0.4, 0.02, fz * s)
+                f.tube(top, toe, s * 0.13, s * 0.08, hide.mul(0.6), fl)
+            }
+            f.ell(body, bb, s * 0.9, s * 0.48, s * 0.5, hide, fl, 0.1)
+            // The bristly mane.
+            for k in 0..4 {
+                let p0 = bb.at(body, s * (0.4 - k.to_f32() * 0.3), s * 0.38, 0.0)
+                f.tube(p0, bb.at(p0, -s * 0.2, s * 0.3, 0.0), s * 0.12, 0.01, hide.mul(0.45), fl)
+            }
+            let head = bb.at(body, s * 0.9, -s * 0.02, 0.0)
+            f.ell(head, bb, s * 0.38, s * 0.34, s * 0.34, hide.mul(0.85), fl, 0.1)
+            let snout = bb.at(head, s * 0.3, -s * 0.08, 0.0)
+            f.tube_x(snout, bb.at(snout, s * 0.22, -s * 0.02, 0.0), s * 0.17, s * 0.15, 0u64, rgb(0.85, 0.55, 0.5), fl, 0.2, 0.0)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                let tb = bb.at(head, s * 0.4, -s * 0.15, s * 0.18 * sgn)
+                f.tube_x(tb, bb.at(tb, s * 0.14, s * 0.28, s * 0.06 * sgn), s * 0.055, 0.01, 0u64, BONE, 0.0, 0.5, 0.1)
+                f.ell(bb.at(head, -s * 0.1, s * 0.34, s * 0.2 * sgn), bb.roll(0.4 * sgn), s * 0.1, s * 0.16, s * 0.04, hide.mul(0.7), fl, 0.0)
+                let eye = if e.state == 1u8 { rgb(1.0, 0.15, 0.1) } else { DARK }
+                if e.state == 1u8 { f.glowball(bb.at(head, s * 0.3, s * 0.13, s * 0.18 * sgn), s * 0.07, eye) } else { f.ball(bb.at(head, s * 0.3, s * 0.13, s * 0.18 * sgn), s * 0.06, eye, 0.0, 0.7) }
+            }
+        }
+        4 => {
+            // Golem: craggy boulders bound by moss, with burning eyes and a glowing heart.
+            let stone = rgb(0.6, 0.59, 0.57)
+            let stomp = std.f32.sin(e.age * 4.0)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                f.mesh_s(ICO_V[0..36], ICO_F[0..60], b.at(base, stomp * sgn * s * 0.15, s * 0.32, s * 0.32 * sgn), s * 0.28, s * 0.36, s * 0.26, e.face + k.to_f32(), stone.mul(0.82), 0.0, fl, 1.0)
+            }
+            let torso = b.at(base, 0.0, s * 1.15, 0.0)
+            f.mesh(ICO_V[0..36], ICO_F[0..60], torso, b.fw.scale(s * 0.55), b.up.scale(s * 0.55), b.sd.scale(s * 0.72), stone, 0.0, fl, 1.0)
+            f.ell(b.at(torso, -s * 0.05, s * 0.42, 0.0), b, s * 0.45, s * 0.16, s * 0.6, rgb(0.36, 0.55, 0.25), fl, 0.0)
+            f.orb(b.at(torso, s * 0.5, s * 0.05, 0.0), s * 0.14, rgb(1.0, 0.55, 0.15), 0.5, 0.6, 10u64)
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                let ab = b.tilt(-stomp * sgn * 0.3)
+                let shoulder = b.at(torso, 0.0, s * 0.25, s * 0.85 * sgn)
+                f.mesh(ICO_V[0..36], ICO_F[0..60], shoulder, ab.fw.scale(s * 0.3), ab.up.scale(s * 0.3), ab.sd.scale(s * 0.3), stone.mul(0.95), 0.0, fl, 1.0)
+                f.mesh(ICO_V[0..36], ICO_F[0..60], ab.at(shoulder, 0.0, -s * 0.7, s * 0.05 * sgn), ab.fw.scale(s * 0.32), ab.up.scale(s * 0.38), ab.sd.scale(s * 0.3), stone.mul(0.88), 0.0, fl, 1.0)
+            }
+            let head = b.at(torso, s * 0.15, s * 0.72, 0.0)
+            f.mesh(ICO_V[0..36], ICO_F[0..60], head, b.fw.scale(s * 0.32), b.up.scale(s * 0.28), b.sd.scale(s * 0.32), stone.mul(1.05), 0.0, fl, 1.0)
+            f.orb(b.at(head, s * 0.3, s * 0.03, s * 0.12), 0.09, rgb(1.0, 0.8, 0.3), 0.6, 0.7, 8u64)
+            f.orb(b.at(head, s * 0.3, s * 0.03, -s * 0.12), 0.09, rgb(1.0, 0.8, 0.3), 0.6, 0.7, 8u64)
+        }
+        _ => {
+            // The Elder Totem: a carved, winged trunk crowned by a great bloodshot eye.
+            let spin = e.age * 0.4
+            let tb = basis(spin)
+            for k in 0..3 {
+                let y0 = s * (0.05 + k.to_f32() * 0.78)
+                let wood = if k == 1 { rgb(0.46, 0.29, 0.18) } else { rgb(0.56, 0.36, 0.21) }
+                f.tube_x(tb.at(base, 0.0, y0, 0.0), tb.at(base, 0.0, y0 + s * 0.74, 0.0), s * 0.6, s * 0.54, 14u64, wood, fl, 0.1, 0.0)
+                let c = tb.at(base, 0.0, y0 + s * 0.4, 0.0)
+                for side in 0..3 {
+                    let fb = basis(spin + side.to_f32() * TAU / 3.0)
+                    f.glowball(fb.at(c, s * 0.55, s * 0.1, s * 0.2), s * 0.08, rgb(1.0, 0.5, 0.2))
+                    f.glowball(fb.at(c, s * 0.55, s * 0.1, -s * 0.2), s * 0.08, rgb(1.0, 0.5, 0.2))
+                    f.ell(fb.at(c, s * 0.5, -s * 0.18, 0.0), fb, s * 0.08, s * 0.07, s * 0.24, DARK, 0.0, 0.0)
+                }
+            }
+            // Wings spread from the top section and beat slowly.
+            let beat = std.f32.sin(e.age * 2.5) * 0.25
+            for k in 0..2 {
+                let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+                let wb = tb.roll(sgn * (0.5 + beat))
+                let root = tb.at(base, 0.0, s * 1.85, s * 0.5 * sgn)
+                f.ell(wb.at(root, 0.0, 0.0, s * 0.8 * sgn), wb, s * 0.3, s * 0.08, s * 0.9, rgb(0.72, 0.18, 0.16), fl, 0.2)
+            }
+            for k in 0..5 {
+                let a = spin + k.to_f32() * TAU / 5.0
+                let (sa, ca) = std.f32.sin_cos(a)
+                let r0 = base.add(v3(ca * s * 0.45, s * 2.3, sa * s * 0.45))
+                f.tube_x(r0, r0.add(v3(ca * s * 0.25, s * 0.55, sa * s * 0.25)), s * 0.12, 0.01, 0u64, BONE, fl, 0.4, 0.0)
+            }
+            let eye = base.add(v3(0.0, s * 2.75, 0.0))
+            let pulse = 1.0 + 0.06 * std.f32.sin(g.real * 6.0)
+            let toward = v3(g.px - e.x, (g.py + 1.0) - eye.y, g.pz - e.z).norm()
+            f.ball(eye, s * 0.58 * pulse, rgb(0.96, 0.9, 0.86), fl, 0.9)
+            f.blob_x(eye.add(toward.scale(s * 0.42)), toward.scale(s * 0.12), perp(toward).scale(s * 0.3), toward.cross(perp(toward)).scale(s * 0.3), rgb(0.85, 0.05, 0.1), 0.0, 0.5, 0.4, 1.0)
+            f.ball(eye.add(toward.scale(s * 0.52)), s * 0.12, DARK, 0.0, 1.0)
+        }
+    }
+    if e.bleed_t > 0.0 && s > 0.5 && e.kind != K_TOTEM {
+        // Open wounds weep down the body.
+        f.ball(base.add(v3(0.0, s * 1.2, 0.0)).add(b.fw.scale(s * 0.6)), s * 0.12, rgb(0.6, 0.0, 0.04), 0.0, 0.8)
+    }
+    if e.kind == K_GOLEM && e.hp < e.maxhp {
+        let top = f.cam.project(base.add(v3(0.0, e.r * 2.6, 0.0)))
+        if top.ok {
+            let w: f32 = 60.0
+            rect(mut f.fg, top.x - w * 0.5, top.y, w, 6.0, rgba(0.1, 0.02, 0.02, 0.8), rgba(0.1, 0.02, 0.02, 0.8))
+            rect(mut f.fg, top.x - w * 0.5, top.y, w * std.f32.max(e.hp / e.maxhp, 0.0), 6.0, rgba(0.9, 0.15, 0.15, 1.0), rgba(0.6, 0.05, 0.08, 1.0))
+        }
+    }
+}
+
+// ---- projectiles, pickups, effects --------------------------------------------------------
+
+fn draw_shots(mut f: Frame, g: Game) {
+    for s in g.shots {
+        let sp = std.f32.sqrt(s.vx * s.vx + s.vz * s.vz)
+        if sp < 0.001 { continue }
+        if s.kind == S_LANCE {
+            // A spinning bone spear.
+            let d = v3(s.vx / sp, 0.0, s.vz / sp)
+            let p = v3(s.x, s.y, s.z)
+            f.tube_x(p.sub(d.scale(1.3)), p, 0.06, 0.1, 0u64, BONE, 0.0, 0.6, 0.15)
+            f.tube_x(p, p.add(d.scale(0.7)), 0.13, 0.01, 0u64, BONE.mul(1.05), 0.0, 0.8, 0.2)
+            f.orb(p.sub(d.scale(1.4)), 0.12, rgb(0.9, 0.1, 0.12), 0.2, 0.5, 8u64)
+            continue
+        }
+        let shard = s.kind == S_SHARD
+        let len: f32 = if shard { 0.7 } else { 1.4 }
+        let a = f.cam.project(v3(s.x, s.y, s.z))
+        let b = f.cam.project(v3(s.x - s.vx / sp * len, s.y, s.z - s.vz / sp * len))
+        if !(a.ok && b.ok) { continue }
+        let dx = a.x - b.x
+        let dy = a.y - b.y
+        let dl = std.f32.sqrt(dx * dx + dy * dy)
+        if dl < 0.001 { continue }
+        let wpx = std.f32.max(f.cam.px(if shard { 0.1 } else { 0.15 }, a.d), 1.5)
+        let nx = -dy / dl * wpx
+        let ny = dx / dl * wpx
+        let hc = if shard { rgba(0.98, 0.95, 0.86, 1.0) } else { rgba(1.0, 0.92, 0.88, 1.0) }
+        let tc = rgba(0.85, 0.05, 0.12, 0.0)
+        let mc = rgba(0.95, 0.15, 0.2, 0.9)
+        f.begin()
+        glow(mut f.obj, a.x, a.y, wpx * 2.6, rgba(1.0, 0.25, 0.3, 0.45), rgba(1.0, 0.2, 0.25, 0.0), 8u64)
+        tri_xy(mut f.obj, a.x + dx / dl * wpx * 1.5, a.y + dy / dl * wpx * 1.5, a.x + nx, a.y + ny, a.x - nx, a.y - ny, hc)
+        f.obj.push(ui.engine.tri_inst(a.x + nx, a.y + ny, a.x - nx, a.y - ny, b.x, b.y, mc, mc, tc, 1.0, ui.engine.NO_CLIP, 0u32))
+        f.end(a.d)
+    }
+}
+
+fn draw_gems(mut f: Frame, g: Game) {
+    let many = g.gems.len() > 150u64
+    for gm in g.gems {
+        let big = gm.val >= 6u32
+        let r: f32 = if big { 0.4 } else { 0.26 }
+        let p = v3(gm.x, 0.5 + std.f32.sin(gm.age * 4.0 + gm.x) * 0.12, gm.z)
+        if !f.visible(p, 1.0) { continue }
+        let c = if big { rgb(1.0, 0.8, 0.3) } else { rgb(0.9, 0.08, 0.18) }
+        if many {
+            f.orb(p, r * 0.9, c, 0.3, 0.3, 6u64)
+        } else {
+            let gb = basis(gm.age * 3.0)
+            f.mesh(OCTA_V[0..18], OCTA_F[0..24], p, gb.fw.scale(r), gb.up.scale(r * 1.5), gb.sd.scale(r), c, 0.45, 0.0, 1.0)
+        }
+    }
+}
+
+/// The scythe's crescent: a blood-red ribbon sweeping around the hero.
+fn draw_slash(mut f: Frame, g: Game, s: Slash) {
+    let t = 1.0 - s.life / s.dur
+    let lead = s.ang + t * TAU * 1.15
+    let span: f32 = 2.8
+    let n: u64 = 20u64
+    let fade = 1.0 - t * t
+    for k in 0..n {
+        let u0 = k.to_f32() / n.to_f32()
+        let u1 = (k + 1u64).to_f32() / n.to_f32()
+        let a0 = lead - span * (1.0 - u0)
+        let a1 = lead - span * (1.0 - u1)
+        let (s0, c0) = std.f32.sin_cos(a0)
+        let (s1, c1) = std.f32.sin_cos(a1)
+        let ri0 = s.r * (0.82 - 0.3 * u0)
+        let ri1 = s.r * (0.82 - 0.3 * u1)
+        let y0 = g.py + 0.7 + 0.35 * u0
+        let y1 = g.py + 0.7 + 0.35 * u1
+        let col0 = rgb(0.45, 0.0, 0.04).mix(rgb(1.0, 0.25, 0.25), u0 * u0).mix(WHITE, std.f32.max(u0 - 0.85, 0.0) * 4.0)
+        let col1 = rgb(0.45, 0.0, 0.04).mix(rgb(1.0, 0.25, 0.25), u1 * u1).mix(WHITE, std.f32.max(u1 - 0.85, 0.0) * 4.0)
+        let al0 = u0 * fade * 0.9
+        let al1 = u1 * fade * 0.9
+        let mid = v3(g.px + (c0 + c1) * 0.5 * s.r * 0.8, y0, g.pz + (s0 + s1) * 0.5 * s.r * 0.8)
+        f.begin()
+        f.put(v3(g.px + c0 * ri0, y0, g.pz + s0 * ri0), col0, 0.0)
+        f.put(v3(g.px + c0 * s.r, y0, g.pz + s0 * s.r), col0, al0)
+        f.put(v3(g.px + c1 * s.r, y1, g.pz + s1 * s.r), col1, al1)
+        f.put(v3(g.px + c1 * ri1, y1, g.pz + s1 * ri1), col1, 0.0)
+        f.emit(L_OBJ)
+        f.end(f.depth(mid))
+    }
+}
+
+/// Vein lightning: a jagged crimson-white bolt.
+fn draw_zap(mut f: Frame, z: Zap) {
+    let a = v3(z.ax, z.ay, z.az)
+    let b = v3(z.bx, 1.0, z.bz)
+    let k = std.f32.clamp(z.life / 0.22, 0.0, 1.0)
+    let n: u64 = 7u64
+    let seed = z.seed.to_u64()
+    let side = perp(b.sub(a).norm())
+    let prev = f.cam.project(a)
+    let dmin: f32 = 100000.0
+    f.begin()
+    for i in 1..=n {
+        let t = i.to_f32() / n.to_f32()
+        let j = if i == n { 0.0 } else { (hash01(seed + i * 7u64) - 0.5) * 1.1 }
+        let jy = if i == n { 0.0 } else { (hash01(seed + i * 13u64) - 0.5) * 0.8 }
+        let p = a.add(b.sub(a).scale(t)).add(side.scale(j)).add(v3(0.0, jy, 0.0))
+        let q = f.cam.project(p)
+        if prev.ok && q.ok {
+            let w = std.f32.max(f.cam.px(0.07, q.d), 1.2)
+            seg2d(mut f.obj, prev.x, prev.y, q.x, q.y, w * 4.0, rgba(1.0, 0.15, 0.2, 0.35 * k), rgba(1.0, 0.15, 0.2, 0.35 * k))
+            seg2d(mut f.obj, prev.x, prev.y, q.x, q.y, w, rgba(1.0, 0.92, 0.9, k), rgba(1.0, 0.92, 0.9, k))
+            dmin = std.f32.min(dmin, q.d)
+        }
+        prev = q
+    }
+    f.end(dmin - 0.5)
+}
+
+/// A falling blood meteor and the warning circle where it will land.
+fn draw_meteor(mut f: Frame, m: Meteor) {
+    let k = std.f32.clamp(m.t / m.dur, 0.0, 1.0)
+    f.ground_ring(m.x, m.z, m.r * 0.9, m.r, rgb(0.85, 0.05, 0.1), 0.7, 0.7, 30u64)
+    f.ground_disc(L_BG, m.x, m.z, 0.036, m.r * (1.0 - k), rgb(0.6, 0.0, 0.05), 0.3, 24u64)
+    let p = v3(m.x + k * 7.0, 0.4 + k * k * 22.0, m.z + k * 3.5)
+    for i in 1..5 {
+        let tk = std.f32.min(k + i.to_f32() * 0.05, 1.0)
+        let q = v3(m.x + tk * 7.0, 0.4 + tk * tk * 22.0, m.z + tk * 3.5)
+        f.orb(q, 0.55 - i.to_f32() * 0.1, rgb(0.85, 0.1, 0.1), 0.2, 0.3, 8u64)
+    }
+    f.ball(p, 0.65, rgb(0.55, 0.02, 0.06), 0.0, 1.0)
+    f.orb(p, 0.75, rgb(1.0, 0.25, 0.2), 0.1, 0.6, 12u64)
+}
+
+fn draw_fx(mut f: Frame, g: Game) {
+    for p in g.parts {
+        let s = f.cam.project(v3(p.x, p.y, p.z))
+        if !s.ok || s.d > FAR { continue }
+        let a = std.f32.clamp(p.life / p.max, 0.0, 1.0)
+        let c = palette(p.col).mix(f.fog, fog_k(s.d))
+        let rp = std.f32.max(f.cam.px(p.size, s.d), 1.2)
+        f.begin()
+        if p.kind == P_SPARK {
+            glow(mut f.obj, s.x, s.y, rp * (1.0 + (1.0 - a)), c.ui(a), c.ui(0.0), 6u64)
+        } else if p.kind == P_DUST {
+            glow(mut f.obj, s.x, s.y, rp * (1.0 + 1.5 * (1.0 - a)), c.ui(0.55 * a), c.ui(0.0), 8u64)
+        } else if p.kind == P_DROP {
+            // A droplet streaked along its flight.
+            let q = f.cam.project(v3(p.x - p.vx * 0.03, p.y - p.vy * 0.03, p.z - p.vz * 0.03))
+            if q.ok {
+                let dx = s.x - q.x
+                let dy = s.y - q.y
+                let dl = std.f32.max(std.f32.sqrt(dx * dx + dy * dy), 0.001)
+                tri_xy(mut f.obj, s.x - dy / dl * rp, s.y + dx / dl * rp, s.x + dy / dl * rp, s.y - dx / dl * rp, q.x, q.y, c.mul(0.8).ui(1.0))
+            }
+            glow(mut f.obj, s.x, s.y, rp, c.ui(1.0), c.ui(1.0), 6u64)
+            glow(mut f.obj, s.x - rp * 0.3, s.y - rp * 0.3, rp * 0.35, rgba(1.0, 0.7, 0.7, 0.6), rgba(1.0, 0.7, 0.7, 0.0), 5u64)
+        } else {
+            let ang = p.spin * p.life
+            let (s0, c0) = std.f32.sin_cos(ang)
+            let (s1, c1) = std.f32.sin_cos(ang + 2.3)
+            let (s2, c2) = std.f32.sin_cos(ang + 4.1)
+            let lc = c.mul(1.15).ui(std.f32.min(1.0, a * 2.0))
+            let dc = c.mul(0.6).ui(std.f32.min(1.0, a * 2.0))
+            f.obj.push(ui.engine.tri_inst(s.x + c0 * rp, s.y + s0 * rp, s.x + c1 * rp * 0.7, s.y + s1 * rp * 0.7, s.x + c2 * rp, s.y + s2 * rp, lc, c.ui(std.f32.min(1.0, a * 2.0)), dc, 1.0, ui.engine.NO_CLIP, 0u32))
+        }
+        f.end(s.d)
+    }
+    for r in g.rings {
+        let t = 1.0 - r.life / r.dur
+        let rad = r.max * (1.0 - (1.0 - t) * (1.0 - t))
+        f.ground_ring(r.x, r.z, std.f32.max(rad - 0.6, 0.0), rad, palette(r.col), 0.0, 0.8 * (1.0 - t), 40u64)
+    }
+    for s in g.slashes { draw_slash(mut f, g, s) }
+    for z in g.zaps { draw_zap(mut f, z) }
+    for m in g.meteors { draw_meteor(mut f, m) }
+}
+
+/// How far the sky has turned to blood: deeper waves bring a blood moon.
+fn blood_moon(g: Game) -> f32 {
+    if g.phase == .Title { return 0.0 }
+    std.f32.clamp((g.wave.to_f32() - 1.0) / 12.0, 0.0, 0.8)
+}
+
+/// Builds every triangle for this frame in painter's order.
+pub fn build_scene(g: Game) -> Vec<ui.engine.TriInst> {
+    let f = Frame { cam: game_cam(g) }
+    let moon = blood_moon(g)
+    f.fog = FOG.mix(rgb(0.6, 0.33, 0.34), moon)
+    f.sky = SKY_TOP.mix(rgb(0.22, 0.06, 0.1), moon)
+    draw_sky(mut f, g)
+    draw_ground(mut f, g)
+    draw_obstacles(mut f, g)
+    f.fade = 1.0
+    draw_chests(mut f, g)
+    if g.phase == .Title {
+        draw_title_props(mut f, g)
+    } else {
+        for e in g.enemies {
+            // Foes right in front of the lens turn see-through.
+            let ex = e.x - f.cam.eye.x
+            let ez = e.z - f.cam.eye.z
+            let d = std.f32.sqrt(ex * ex + ez * ez) - e.r
+            f.fade = std.f32.clamp((d - 1.5) / 4.0, 0.2, 1.0)
+            draw_enemy(mut f, g, e)
+        }
+        f.fade = 1.0
+        draw_gems(mut f, g)
+        draw_shots(mut f, g)
+        if g.phase != .Dying && g.phase != .Over { draw_player(mut f, g) }
+    }
+    draw_fx(mut f, g)
+    draw_hud_shapes(mut f, g)
+    f.items.sort_by_key { it => it.key }
+    let out: Vec<ui.engine.TriInst> = std.Vec.with_capacity(f.bg.len() + f.obj.len() + f.fg.len())
+    for t in f.bg { out.push(t) }
+    for it in f.items {
+        let a = it.at.to_u64()
+        for i in a..a + it.n.to_u64() { out.push(f.obj[i]) }
+    }
+    for t in f.fg { out.push(t) }
+    out
+}
+
+/// The hero and a ring of foes posing in the clearing for the title screen.
+fn draw_title_props(mut f: Frame, g: Game) {
+    f.ground_disc(L_BG, 0.0, 0.0, 0.03, 0.6, rgb(0.0, 0.0, 0.0), 0.42, 14u64)
+    let cam_dir = std.f32.atan2(f.cam.eye.z, f.cam.eye.x)
+    draw_hero(mut f, 0.0, 0.0, 0.0, cam_dir, 0.0, 0.0, 0.5 + 0.5 * std.f32.sin(g.real * 2.0), 0.0, g.real)
+    for k in 0..5 {
+        let kind = k.to_u8()
+        let a = k.to_f32() * TAU / 5.0 + 0.3
+        let r: f32 = if kind == K_GOLEM { 1.6 } else { 0.9 }
+        let ex = std.f32.cos(a) * 7.0
+        let ez = std.f32.sin(a) * 7.0
+        let e = Enemy {
+            id: 0u64, kind, x: ex, z: ez, hp: 1.0, maxhp: 1.0, r
+            age: g.real + k.to_f32(), spawn: 0.0, cd: 1.5, face: std.f32.atan2(-ez, -ex)
+        }
+        draw_enemy(mut f, g, e)
+    }
+}
+
+// ---- HUD shapes ---------------------------------------------------------------------------
+
+fn heart(mut out: Vec<ui.engine.TriInst>, x: f32, y: f32, r: f32, top: ui.Color, bot: ui.Color) {
+    glow(mut out, x - r * 0.5, y - r * 0.25, r * 0.55, top, top, 10u64)
+    glow(mut out, x + r * 0.5, y - r * 0.25, r * 0.55, top, top, 10u64)
+    out.push(ui.engine.tri_inst(x - r * 1.04, y - r * 0.1, x + r * 1.04, y - r * 0.1, x, y + r * 0.95, top, top, bot, 1.0, ui.engine.NO_CLIP, 0u32))
+}
+
+/// Blood splattered over the screen when the hero is hurt; it drips and fades.
+fn blood_screen(mut f: Frame, g: Game) {
+    let k = std.f32.clamp(g.hurt, 0.0, 1.0)
+    if k <= 0.0 { return }
+    let seed = g.hurt_seed.to_u64()
+    let drip = (1.0 - k) * 140.0
+    for i in 0..9 {
+        let iu = i
+        let side = hash01(seed + iu * 3u64)
+        let along = hash01(seed + iu * 3u64 + 1u64)
+        let inset = hash01(seed + iu * 7u64)
+        let x = if side < 0.35 { along * g.w } else if side < 0.6 { inset * 90.0 } else if side < 0.85 { g.w - inset * 90.0 } else { along * g.w }
+        let y = if side < 0.35 { inset * 60.0 } else if side < 0.85 { along * g.h } else { g.h - inset * 50.0 }
+        let r = 30.0 + hash01(seed + iu * 5u64) * 70.0
+        let a = 0.85 * k
+        let wet = rgba(0.55, 0.0, 0.03, a)
+        let dark = rgba(0.32, 0.0, 0.02, a)
+        // An irregular blob.
+        let n: u64 = 11u64
+        let px = x + r * (0.6 + 0.55 * hash01(seed + iu * 31u64 + n))
+        let py = y
+        for j in 1..=n {
+            let t = j.to_f32() * TAU / n.to_f32()
+            let rr = r * (0.6 + 0.55 * hash01(seed + iu * 31u64 + j))
+            let nx = x + std.f32.cos(t) * rr
+            let ny = y + std.f32.sin(t) * rr
+            f.fg.push(ui.engine.tri_inst(x, y, px, py, nx, ny, wet, dark, dark, 1.0, ui.engine.NO_CLIP, 0u32))
+            px = nx
+            py = ny
+        }
+        // Drips running down from it.
+        for d in 0..3 {
+            let du = d
+            let dx = x + (hash01(seed + iu * 13u64 + du) - 0.5) * r * 1.2
+            let w = 4.0 + hash01(seed + iu * 17u64 + du) * 7.0
+            let len = r * 0.4 + drip * (0.4 + hash01(seed + iu * 19u64 + du))
+            rect(mut f.fg, dx - w * 0.5, y, w, len, dark, wet)
+            glow(mut f.fg, dx, y + len, w * 0.75, wet, wet, 8u64)
+        }
+    }
+}
+
+fn draw_hud_shapes(mut f: Frame, g: Game) {
+    blood_screen(mut f, g)
+    // Low health: the screen edges pulse dark red.
+    if g.phase == .Playing && g.hp == 1u32 {
+        let v = 0.32 + 0.16 * std.f32.sin(g.real * 6.0)
+        let e = rgba(0.45, 0.0, 0.03, v)
+        let z = rgba(0.45, 0.0, 0.03, 0.0)
+        let bw = g.w * 0.16
+        let bh = g.h * 0.2
+        rect(mut f.fg, 0.0, 0.0, g.w, bh, e, z)
+        rect(mut f.fg, 0.0, g.h - bh, g.w, bh, z, e)
+        f.fg.push(ui.engine.tri_inst(0.0, 0.0, bw, 0.0, bw, g.h, e, z, z, 1.0, ui.engine.NO_CLIP, 0u32))
+        f.fg.push(ui.engine.tri_inst(0.0, 0.0, bw, g.h, 0.0, g.h, e, z, e, 1.0, ui.engine.NO_CLIP, 0u32))
+        f.fg.push(ui.engine.tri_inst(g.w, 0.0, g.w - bw, 0.0, g.w - bw, g.h, e, z, z, 1.0, ui.engine.NO_CLIP, 0u32))
+        f.fg.push(ui.engine.tri_inst(g.w, 0.0, g.w - bw, g.h, g.w, g.h, e, z, e, 1.0, ui.engine.NO_CLIP, 0u32))
+    }
+    if g.wave_flash > 0.0 && g.phase == .Playing {
+        // A new wave washes the screen red.
+        let a = g.wave_flash * 0.35
+        let e = rgba(0.6, 0.0, 0.04, a)
+        let z = rgba(0.6, 0.0, 0.04, 0.0)
+        rect(mut f.fg, 0.0, 0.0, g.w, g.h * 0.3, e, z)
+        rect(mut f.fg, 0.0, g.h * 0.7, g.w, g.h * 0.3, z, e)
+    }
+    if g.phase == .Dying {
+        let k = std.f32.clamp(g.dying_t / 2.4, 0.0, 1.0)
+        rect(mut f.fg, 0.0, 0.0, g.w, g.h, rgba(0.35, 0.0, 0.02, k * 0.5), rgba(0.15, 0.0, 0.01, k * 0.7))
+    }
+    if g.phase == .Title { return }
+    if g.phase == .Playing || g.phase == .LevelUp || g.phase == .Paused {
+        // XP bar along the top edge, filled with blood.
+        let frac = std.f32.clamp(g.xp.to_f32() / g.xp_next.to_f32(), 0.0, 1.0)
+        rect(mut f.fg, 0.0, 0.0, g.w, 12.0, rgba(0.08, 0.03, 0.03, 0.8), rgba(0.08, 0.03, 0.03, 0.8))
+        rect(mut f.fg, 0.0, 0.0, g.w * frac, 12.0, rgba(0.95, 0.2, 0.22, 1.0), rgba(0.55, 0.02, 0.06, 1.0))
+        // Wave progress, a thin line under it.
+        let wp = std.f32.clamp(1.0 - g.wave_t / WAVE_LEN, 0.0, 1.0)
+        rect(mut f.fg, 0.0, 12.0, g.w, 4.0, rgba(0.05, 0.02, 0.02, 0.7), rgba(0.05, 0.02, 0.02, 0.7))
+        rect(mut f.fg, 0.0, 12.0, g.w * wp, 4.0, rgba(1.0, 0.85, 0.5, 0.9), rgba(0.9, 0.6, 0.3, 0.9))
+        // HP hearts.
+        let maxhp = stat_maxhp(g)
+        for i in 0..maxhp.to_u64() {
+            let x = 36.0 + i.to_f32() * 34.0
+            let y = g.h - 78.0
+            if i < g.hp.to_u64() {
+                heart(mut f.fg, x, y, 13.0, rgba(0.95, 0.15, 0.2, 1.0), rgba(0.6, 0.02, 0.08, 1.0))
+            } else {
+                heart(mut f.fg, x, y, 13.0, rgba(0.2, 0.08, 0.08, 0.75), rgba(0.12, 0.04, 0.04, 0.75))
+            }
+        }
+        // Bombs and the kill-charged thunder meter.
+        for i in 0..g.bombs.to_u64() {
+            let x = 36.0 + i.to_f32() * 28.0
+            glow(mut f.fg, x, g.h - 38.0, 10.0, rgba(1.0, 0.95, 0.7, 1.0), rgba(0.95, 0.65, 0.15, 1.0), 10u64)
+            rect(mut f.fg, x - 3.0, g.h - 54.0, 6.0, 7.0, rgba(0.5, 0.35, 0.2, 1.0), rgba(0.5, 0.35, 0.2, 1.0))
+        }
+        let mx = 36.0 + std.num.max(g.bombs, 1u32).to_f32() * 28.0 + 4.0
+        rect(mut f.fg, mx, g.h - 42.0, 90.0, 8.0, rgba(0.1, 0.06, 0.04, 0.8), rgba(0.1, 0.06, 0.04, 0.8))
+        rect(mut f.fg, mx, g.h - 42.0, 90.0 * std.f32.clamp(g.bomb_charge, 0.0, 1.0), 8.0, rgba(1.0, 0.85, 0.35, 1.0), rgba(0.95, 0.55, 0.15, 1.0))
+        // Dash readiness.
+        let dash = 1.0 - std.f32.clamp(g.dash_cd / 1.1, 0.0, 1.0)
+        rect(mut f.fg, mx, g.h - 28.0, 90.0, 5.0, rgba(0.1, 0.06, 0.04, 0.8), rgba(0.1, 0.06, 0.04, 0.8))
+        rect(mut f.fg, mx, g.h - 28.0, 90.0 * dash, 5.0, rgba(0.85, 0.95, 1.0, 1.0), rgba(0.6, 0.8, 0.95, 1.0))
+        // Boss bar.
+        for e in g.enemies {
+            if e.kind == K_TOTEM && e.spawn <= 0.0 {
+                let w = g.w * 0.5
+                let x = (g.w - w) * 0.5
+                rect(mut f.fg, x - 3.0, 64.0, w + 6.0, 18.0, rgba(0.1, 0.03, 0.02, 0.9), rgba(0.1, 0.03, 0.02, 0.9))
+                rect(mut f.fg, x, 67.0, w * std.f32.max(e.hp / e.maxhp, 0.0), 12.0, rgba(0.95, 0.2, 0.2, 1.0), rgba(0.55, 0.02, 0.06, 1.0))
+            }
+        }
+    }
+    if g.phase == .LevelUp || g.phase == .Paused || g.phase == .Over {
+        rect(mut f.fg, 0.0, 0.0, g.w, g.h, rgba(0.08, 0.03, 0.04, 0.62), rgba(0.12, 0.02, 0.03, 0.78))
+    }
+}

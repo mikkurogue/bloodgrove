@@ -1,0 +1,9 @@
+Package {
+    name: "bloodgame"
+    version: "0.1.0"
+    entry: "bloodgame.main"
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+    ]
+}

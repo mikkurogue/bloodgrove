@@ -1,0 +1,246 @@
+namespace bloodgame
+
+fn shell(_g: Game, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
+    sh.window(ui.app.MAIN, "BLOODGROVE", 1280.0, 800.0)
+    sh.every("tick", std.time.millis(16), Msg.Tick)
+    sh.on_change { info => Msg.Resize { w: info.w, h: info.h, focused: info.focused } }
+    sh.on_close(Msg.Quit)
+}
+
+fn new_seed() -> u64 { std.rand.splitmix_mix(std.perf.now_ns()) }
+
+fn begin(mut g: Game) {
+    start_run(mut g, new_seed())
+}
+
+/// Removes the last character of `s`.
+fn drop_last(s: str) -> str {
+    let n: u64 = 0u64
+    for _ in s.chars() { n += 1u64 }
+    let out = ""
+    let i: u64 = 0u64
+    for c in s.chars() {
+        if i + 1u64 < n { out.push_scalar(c) }
+        i += 1u64
+    }
+    out
+}
+
+fn name_len(s: str) -> u64 {
+    let n: u64 = 0u64
+    for _ in s.chars() { n += 1u64 }
+    n
+}
+
+/// A key went down: `code` is the logical key, `typed` the printable character (0 if none).
+fn on_key(mut g: Game, code: u32, typed: u32) {
+    g.held = g.held | key_bit(code)
+    match g.phase {
+        .Title => { if code == KC_ENTER || code == KC_SPACE { begin(mut g) } }
+        .Playing => {
+            if code == KC_SPACE { try_jump(mut g) }
+            if code == 102u32 { use_bomb(mut g) }
+            if code == KC_ESC || code == 112u32 {
+                g.phase = .Paused
+                g.held = 0u64
+            }
+        }
+        .LevelUp => {
+            if code >= 49u32 && code <= 51u32 { pick_offer(mut g, (code - 49u32).to_u64()) }
+            if code == 114u32 { reroll(mut g) }
+        }
+        .Paused => { if code == KC_ESC || code == KC_SPACE || code == KC_ENTER || code == 112u32 { g.phase = .Playing } }
+        .Over => {
+            if g.entering {
+                if typed >= 32u32 && typed < 127u32 && name_len(g.name) < 14u64 {
+                    // Upper-case ASCII letters for an arcade feel.
+                    g.name.push_scalar(if typed >= 97u32 && typed <= 122u32 { typed - 32u32 } else { typed })
+                }
+                if code == KC_ENTER { submit_name(mut g) }
+                if code == KC_BACK { g.name = drop_last(g.name) }
+                if code == KC_ESC { g.entering = false }
+            } else {
+                if code == KC_ENTER || code == KC_SPACE { begin(mut g) }
+                if code == KC_ESC { g.phase = .Title }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn on_press(mut g: Game, right: bool, _x: f32) {
+    match g.phase {
+        .Title => begin(mut g),
+        .Playing => {
+            if right { use_bomb(mut g) }
+        }
+        .Paused => g.phase = .Playing,
+        .Over => { if !g.entering && !right { begin(mut g) } }
+        _ => {}
+    }
+}
+
+/// One frame of autopilot, used by `--autopilot` for demos and headless screenshots.
+fn autopilot(mut g: Game) {
+    if g.phase == .Title { begin(mut g) }
+    if g.phase == .LevelUp { pick_offer(mut g, 0u64) }
+    if g.phase == .Playing {
+        let crowd = g.enemies.count { e => dist2(e.x, e.z, g.px, g.pz) < 25.0 }
+        if g.bombs > 0u32 && crowd > 14u64 { use_bomb(mut g) }
+        // Hop over anything about to touch.
+        for e in g.enemies {
+            if dist2(e.x, e.z, g.px, g.pz) < 6.0 && g.py <= 0.0 {
+                try_jump(mut g)
+                break
+            }
+        }
+        // Keep the camera behind the hero's direction of travel.
+        let want = g.heading
+        let d = std.f32.rem_euclid(want - g.cam_yaw + PI, TAU) - PI
+        g.cam_yaw += d * 0.02
+
+    }
+    if g.stress && g.phase == .Playing {
+        while g.enemies.len() < 140u64 { spawn_enemy(mut g, (g.enemies.len() % 5u64).to_u8()) }
+    }
+}
+
+pub fn update(mut g: Game, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+    match move msg {
+        Msg.Tick => {
+            let now = std.perf.now_ns()
+            let dt: f32 = if g.last_ns == 0u64 || now < g.last_ns { 1.0 / 60.0 } else { (now - g.last_ns).to_f32() / 1000000000.0 }
+            g.last_ns = now
+            let dt = std.f32.clamp(dt, 0.0, 0.05)
+            if dt > 0.0 { g.fps += (1.0 / dt - g.fps) * 0.05 }
+            g.real += dt
+            g.ticks += 1u64
+            if g.bench > 0.0 && g.real > g.bench { cmds.quit() }
+            if g.autopilot { autopilot(mut g) }
+            // Grab keyboard focus for the game surface so keys work without a click first.
+            if !g.focus_asked && !g.no_input {
+                g.focus_asked = true
+                cmds.focus(ui.key("root"))
+            }
+            step(mut g, dt)
+        }
+        Msg.Move { x, y, w, h } => {
+            g.mouse_in = !g.no_input
+            // Without a pointer lock, cursor travel itself turns the camera.
+            if !g.locked && !g.no_input && !g.autopilot && g.last_mx >= 0.0 && x >= 0.0 {
+                mouse_look(mut g, x - g.last_mx, 0.0)
+            }
+            g.last_mx = if x >= 0.0 { x } else { -1.0 }
+            g.mx = x
+            g.my = y
+            if w > 100.0 && h > 100.0 {
+                g.w = w
+                g.h = h
+            }
+        }
+        Msg.Press { right, x } => { if !g.no_input { on_press(mut g, right, x) } }
+        Msg.Release => {}
+        Msg.Leave => {
+            g.mouse_in = false
+            g.last_mx = -1.0
+        }
+        Msg.KeyDown { code, typed } => { if !g.no_input { on_key(mut g, code, typed) } }
+        Msg.KeyUp { code } => g.held = g.held & ~key_bit(code),
+        Msg.Shift { down } => { if down && !g.no_input { try_dash(mut g) } }
+        Msg.Blur => {
+            g.held = 0u64
+            g.focus_asked = false
+        }
+        Msg.Pick { i } => pick_offer(mut g, i),
+        Msg.Resize { w, h, focused } => {
+            if w > 100.0 && h > 100.0 {
+                g.w = w
+                g.h = h
+            }
+            if !focused {
+                g.held = 0u64
+                g.mouse_in = false
+            } else if !g.focus_asked && !g.no_input {
+                g.focus_asked = true
+                cmds.focus(ui.key("root"))
+            }
+        }
+        Msg.Quit => cmds.quit(),
+    }
+}
+
+fn arg_value(args: [str], flag: str) -> Option<str> {
+    let i: u64 = 0u64
+    while i + 1u64 < args.len {
+        if args[i] == flag { return .Some(args[i + 1u64].clone()) }
+        i += 1u64
+    }
+    .None
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let g = Game {}
+        g.board = load_board()
+        g.rng = std.rand.seeded(new_seed())
+        // The title screen shows a freshly grown glade behind the menu.
+        build_world(mut g)
+        g.autopilot = args.contains("--autopilot")
+        g.god = args.contains("--god")
+        g.stress = args.contains("--stress")
+        g.no_input = args.contains("--no-input")
+        if arg_value(args.view_of(), "--name") is .Some(n) { g.name = n }
+        // --warp N fast-forwards N seconds of autopiloted play before the window opens.
+        if arg_value(args.view_of(), "--warp") is .Some(w) {
+            let secs = std.num.parse_u64(w) ?? 0u64
+            begin(mut g)
+            let frames = secs * 60u64
+            for _ in 0..frames {
+                g.real += 1.0 / 60.0
+                autopilot(mut g)
+                step(mut g, 1.0 / 60.0)
+            }
+        }
+        if arg_value(args.view_of(), "--bench") is .Some(b) {
+            g.bench = g.real + (std.num.parse_u64(b) ?? 5u64).to_f32()
+            g.ticks = 0u64
+            g.time_bench0 = g.real
+        }
+        if arg_value(args.view_of(), "--phase") is .Some(p) {
+            if p == "levelup" && g.phase == .Playing {
+                g.offers = roll_offers(mut g.rng, g.stacks.view_of(), false)
+                g.phase = .LevelUp
+            }
+            if p == "over" { g.phase = .Over; g.entering = true; g.rank = 0u64 }
+            if p == "board" { g.phase = .Over; g.entering = false; g.rank = 0u64 }
+            if p == "pause" { g.phase = .Paused }
+            if p != "title" { g.autopilot = false }
+        }
+        provide { ui.WindowHost, ui.PointerLock } {
+            let r = ui.app.Runner.open<ui.app.Main, Msg>()
+            defer r.close()
+            while r.next(mut g, shell, draw, update) {
+                // Capture the mouse for mouse-look while playing; free it for menus.
+                let want = g.phase == .Playing && !g.no_input && !g.autopilot && g.lock_ok
+                if want != g.lock_want {
+                    g.lock_want = want
+                    let ok = ui.PointerLock.set_pointer_lock(if want { 1u64 } else { 0u64 }) == 1u64
+                    if want && !ok { g.lock_ok = false }
+                }
+                let motion: [f32; 2] = [0.0, 0.0]
+                g.locked = ui.PointerLock.take_pointer_motion(mut motion[0..2]) == 1u64
+                if g.locked { mouse_look(mut g, motion[0], motion[1]) }
+                if g.save_req {
+                    g.save_req = false
+                    g.board_note = if save_board(g.board.view_of()) { "Saved to ${board_dir()}/leaderboard.tsv" } else { "Could not write the leaderboard file" }
+                }
+            }
+        }
+        if g.bench > 0.0 {
+            let fps = g.ticks.to_f32() / (g.real - g.time_bench0)
+            std.sys.Stdio.write_out("bench: ${g.ticks} ticks in ${g.real.to_u64()}s, ~${fps.to_u64()} fps, ${g.enemies.len()} enemies\n") ?? ()
+        }
+    }
+    0u8
+}

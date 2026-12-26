@@ -1,0 +1,1774 @@
+namespace bloodgame
+
+/// Radius of the playable world, in world units (about a metre each).
+pub const WORLD_R: f32 = 52.0
+pub const TAU: f32 = 6.2831853
+pub const PI: f32 = 3.14159265
+
+pub const GRAVITY: f32 = 30.0
+/// Seconds between wave checkpoints.
+pub const WAVE_LEN: f32 = 60.0
+
+// Enemy kinds.
+pub const K_SLIME: u8 = 0u8
+pub const K_WISP: u8 = 1u8
+pub const K_SHROOM: u8 = 2u8
+pub const K_BOAR: u8 = 3u8
+pub const K_GOLEM: u8 = 4u8
+pub const K_TOTEM: u8 = 5u8
+
+// Palette ids (see `palette`).
+pub const C_EMBER: u8 = 0u8
+pub const C_AMBER: u8 = 1u8
+pub const C_VIOLET: u8 = 2u8
+pub const C_CYAN: u8 = 3u8
+pub const C_WHITE: u8 = 4u8
+pub const C_LEAF: u8 = 5u8
+pub const C_RED: u8 = 6u8
+pub const C_GOLD: u8 = 7u8
+pub const C_BLOOD: u8 = 8u8
+pub const C_GORE: u8 = 9u8
+pub const C_DUST: u8 = 10u8
+pub const C_BONE: u8 = 11u8
+
+// Obstacle kinds.
+pub const O_TREE: u8 = 0u8
+pub const O_ROCK: u8 = 1u8
+pub const O_PILLAR: u8 = 2u8
+pub const O_PINE: u8 = 3u8
+
+// Particle kinds.
+pub const P_CHUNK: u8 = 0u8
+pub const P_SPARK: u8 = 1u8
+pub const P_DUST: u8 = 2u8
+pub const P_DROP: u8 = 3u8
+
+// Shot kinds.
+pub const S_BOLT: u8 = 0u8
+pub const S_SHARD: u8 = 1u8
+pub const S_LANCE: u8 = 2u8
+
+const MAX_ENEMIES: u64 = 140u64
+const MAX_PARTS: u64 = 1200u64
+const MAX_SPLATS: u64 = 320u64
+
+@derive(Copy, Eq) pub enum Phase { Title, Playing, LevelUp, Paused, Dying, Over }
+
+/// Logical key codes: lower-case ASCII for printable keys, these for named keys.
+pub const KC_ESC: u32 = 256u32
+pub const KC_ENTER: u32 = 257u32
+pub const KC_BACK: u32 = 258u32
+pub const KC_SPACE: u32 = 259u32
+pub const KC_UP: u32 = 260u32
+pub const KC_DOWN: u32 = 261u32
+pub const KC_LEFT: u32 = 262u32
+pub const KC_RIGHT: u32 = 263u32
+
+@derive(Copy, Eq) pub enum Msg {
+    Tick
+    Move { x: f32, y: f32, w: f32, h: f32 }
+    Leave
+    Press { right: bool, x: f32 }
+    Release
+    KeyDown { code: u32, typed: u32 }
+    KeyUp { code: u32 }
+    Shift { down: bool }
+    Blur
+    Pick { i: u64 }
+    Resize { w: f32, h: f32, focused: bool }
+    Quit
+}
+
+@derive(Copy)
+pub struct Enemy {
+    id: u64
+    kind: u8
+    x: f32
+    z: f32
+    vx: f32 = 0.0
+    vz: f32 = 0.0
+    hp: f32
+    maxhp: f32
+    r: f32
+    age: f32 = 0.0
+    cd: f32 = 1.0
+    cd2: f32 = 2.0
+    phase: f32 = 0.0
+    state: u8 = 0u8
+    face: f32 = 0.0
+    flash: f32 = 0.0
+    spawn: f32 = 0.9
+    bleed: f32 = 0.0
+    bleed_t: f32 = 0.0
+    dead: bool = false
+}
+
+@derive(Copy)
+pub struct Shot {
+    x: f32
+    y: f32 = 1.3
+    z: f32
+    vx: f32
+    vz: f32
+    dmg: f32
+    pierce: u32
+    life: f32
+    last_hit: u64 = 0u64
+    kind: u8 = 0u8
+    dead: bool = false
+}
+
+@derive(Copy)
+pub struct Gem { x: f32, z: f32, val: u32, age: f32 = 0.0, pull: bool = false, dead: bool = false }
+
+/// A short-lived visual: see the `P_*` kinds.
+@derive(Copy)
+pub struct Part {
+    x: f32
+    y: f32
+    z: f32
+    vx: f32
+    vy: f32
+    vz: f32
+    life: f32
+    max: f32
+    col: u8
+    size: f32
+    kind: u8 = 0u8
+    spin: f32 = 0.0
+}
+
+/// An expanding shockwave ring on the ground.
+@derive(Copy)
+pub struct Ring { x: f32, z: f32, max: f32, life: f32, dur: f32, col: u8 }
+
+/// A blood stain on the ground that dries and fades.
+@derive(Copy)
+pub struct Splat { x: f32, z: f32, r: f32, rot: f32, life: f32, seed: u32 }
+
+/// A scythe sweep around the hero.
+@derive(Copy)
+pub struct Slash { r: f32, ang: f32, life: f32, dur: f32 }
+
+/// One jagged segment of vein lightning.
+@derive(Copy)
+pub struct Zap { ax: f32, az: f32, ay: f32, bx: f32, bz: f32, life: f32, seed: u32 }
+
+/// A falling clot of blood that bursts where it lands.
+@derive(Copy)
+pub struct Meteor { x: f32, z: f32, t: f32, dur: f32, r: f32, dmg: f32 }
+
+/// Scenery that blocks movement.
+@derive(Copy)
+pub struct Obst { x: f32, z: f32, r: f32, h: f32, kind: u8, scale: f32, rot: f32, solid: bool = true }
+
+/// A treasure chest: walk into it for a lucky boon.
+@derive(Copy)
+pub struct Chest { x: f32, z: f32, rot: f32, open: f32 = 0.0, opened: bool = false }
+
+pub struct Game {
+    phase: Phase = .Title
+    w: f32 = 1280.0
+    h: f32 = 800.0
+    mx: f32 = 640.0
+    my: f32 = 400.0
+    mouse_in: bool = false
+    rng: std.rand.Rng = std.rand.seeded(1u64)
+    seed: u64 = 1u64
+    last_ns: u64 = 0u64
+    real: f32 = 0.0
+    time: f32 = 0.0
+    fps: f32 = 60.0
+    autopilot: bool = false
+    god: bool = false
+    bench: f32 = 0.0
+    stress: bool = false
+    no_input: bool = false
+    time_bench0: f32 = 0.0
+    ticks: u64 = 0u64
+    focus_asked: bool = false
+
+    // input and camera
+    held: u64 = 0u64
+    steer: f32 = 0.0
+    /// Camera tilt: negative looks up (camera lower), positive looks down.
+    cam_pitch: f32 = 0.0
+    /// Mouse-look sensitivity in radians per point of mouse travel.
+    sens: f32 = 0.0045
+    /// Whether the window holds a pointer lock (hidden cursor, raw motion).
+    locked: bool = false
+    lock_want: bool = false
+    lock_ok: bool = true
+    last_mx: f32 = -1.0
+    cam_yaw: f32 = -1.5707963
+    cam_x: f32 = 0.0
+    cam_z: f32 = 0.0
+
+    // hero
+    px: f32 = 0.0
+    py: f32 = 0.0
+    pz: f32 = 0.0
+    pvx: f32 = 0.0
+    pvy: f32 = 0.0
+    pvz: f32 = 0.0
+    heading: f32 = -1.5707963
+    run_t: f32 = 0.0
+    air_jumps: u32 = 0u32
+    dash_t: f32 = 0.0
+    dash_cd: f32 = 0.0
+    dash_x: f32 = 0.0
+    dash_z: f32 = 0.0
+    hp: u32 = 4u32
+    iframes: f32 = 0.0
+    bombs: u32 = 2u32
+    bomb_charge: f32 = 0.0
+    shield_up: bool = false
+    shield_cd: f32 = 0.0
+    fire_cd: f32 = 0.0
+    nova_cd: f32 = 3.0
+    scythe_cd: f32 = 1.0
+    zap_cd: f32 = 1.0
+    meteor_cd: f32 = 1.5
+    lance_cd: f32 = 0.5
+    orbit_ang: f32 = 0.0
+    cast_t: f32 = 0.0
+
+    // progression
+    xp: u32 = 0u32
+    xp_frac: f32 = 0.0
+    xp_next: u32 = 5u32
+    level: u32 = 1u32
+    kills: u64 = 0u64
+    kills_since_heal: u64 = 0u64
+    combo: u64 = 0u64
+    combo_t: f32 = 0.0
+    best_combo: u64 = 0u64
+    chests_opened: u32 = 0u32
+    stacks: Vec<u32> = []
+    offers: Vec<u64> = []
+    pending: u32 = 0u32
+    lucky: u32 = 0u32
+    rerolls: u32 = 1u32
+    starting: bool = false
+
+    // waves
+    wave: u32 = 1u32
+    wave_t: f32 = 60.0
+    surge: u8 = 0u8
+    wave_flash: f32 = 0.0
+
+    // world
+    obst: Vec<Obst> = []
+    chests: Vec<Chest> = []
+    enemies: Vec<Enemy> = []
+    shots: Vec<Shot> = []
+    gems: Vec<Gem> = []
+    parts: Vec<Part> = []
+    rings: Vec<Ring> = []
+    splats: Vec<Splat> = []
+    slashes: Vec<Slash> = []
+    zaps: Vec<Zap> = []
+    meteors: Vec<Meteor> = []
+    splat_next: u64 = 0u64
+    next_id: u64 = 1u64
+    budget: f32 = 0.0
+    boss_count: u32 = 0u32
+    strain: u8 = 0u8
+
+    // feedback
+    shake: f32 = 0.0
+    hurt: f32 = 0.0
+    hurt_seed: u32 = 0u32
+    banner: str = ""
+    banner_sub: str = ""
+    banner_t: f32 = 0.0
+    dying_t: f32 = 0.0
+
+    // leaderboard
+    board: Vec<Score> = []
+    name: str = "HERO"
+    entering: bool = false
+    rank: u64 = 10u64
+    save_req: bool = false
+    board_note: str = ""
+}
+
+pub fn strain_name(s: u8) -> str {
+    match s {
+        0 => "SLIME TIDE",
+        1 => "WISP STORM",
+        2 => "SPORE BLOOM",
+        _ => "BOAR STAMPEDE",
+    }
+}
+
+pub fn strain_desc(s: u8) -> str {
+    match s {
+        0 => "Slimes breed fast and swarm in waves",
+        1 => "Swooping wisps haunt the glade",
+        2 => "Puffcaps carpet the field and split when slain",
+        _ => "Boars charge in packs",
+    }
+}
+
+fn stack(g: Game, id: u64) -> f32 {
+    if id < g.stacks.len() { g.stacks[id].to_f32() } else { 0.0 }
+}
+
+pub fn stack_u(g: Game, id: u64) -> u32 {
+    if id < g.stacks.len() { g.stacks[id] } else { 0u32 }
+}
+
+// ---- input ----------------------------------------------------------------------------------
+
+/// Bit for a held key, or 0 for keys the game does not track.
+pub fn key_bit(code: u32) -> u64 {
+    if code >= 97u32 && code <= 122u32 { return 1u64 << (code - 97u32).to_u64() }
+    if code >= 48u32 && code <= 57u32 { return 1u64 << (26u32 + code - 48u32).to_u64() }
+    if code >= KC_ESC && code <= KC_RIGHT { return 1u64 << (36u32 + code - KC_ESC).to_u64() }
+    0u64
+}
+
+pub fn is_held(g: Game, code: u32) -> bool { (g.held & key_bit(code)) != 0u64 }
+
+// ---- derived stats --------------------------------------------------------------------------
+
+/// Scales every weapon: the damage upgrade plus a little growth per level.
+pub fn dmg_mult(g: Game) -> f32 { (1.0 + 0.2 * stack(g, UP_DAMAGE)) * (1.0 + 0.025 * (g.level.to_f32() - 1.0)) }
+pub fn area_mult(g: Game) -> f32 { 1.0 + 0.15 * stack(g, UP_AREA) }
+pub fn cooldown_mult(g: Game) -> f32 { std.f32.pow(0.92, stack(g, UP_HASTE)) }
+pub fn stat_damage(g: Game) -> f32 { 2.4 * dmg_mult(g) }
+pub fn stat_fire_interval(g: Game) -> f32 { std.f32.max(0.2 / (1.0 + 0.15 * stack(g, UP_FIRERATE)), 0.035) }
+pub fn stat_shot_speed(g: Game) -> f32 { 30.0 * (1.0 + 0.25 * stack(g, UP_VELOCITY)) }
+pub fn stat_shot_life(g: Game) -> f32 { 0.8 * (1.0 + 0.15 * stack(g, UP_VELOCITY)) }
+pub fn stat_speed(g: Game) -> f32 { 9.0 * (1.0 + 0.1 * stack(g, UP_SPEED)) }
+pub fn stat_maxhp(g: Game) -> u32 { 4u32 + stack_u(g, UP_MAXHP) }
+pub fn stat_hitbox(g: Game) -> f32 { 0.42 * std.f32.pow(0.9, stack(g, UP_HITBOX)) }
+pub fn stat_magnet(g: Game) -> f32 { 3.5 * (1.0 + 0.4 * stack(g, UP_MAGNET)) }
+pub fn stat_bomb_radius(g: Game) -> f32 { (16.0 + 4.0 * stack(g, UP_BOMB)) * area_mult(g) }
+pub fn stat_orbit_radius(_g: Game) -> f32 { 2.4 }
+pub fn stat_jump(g: Game) -> f32 { 11.0 * (1.0 + 0.08 * stack(g, UP_JUMP)) }
+pub fn stat_aura_radius(g: Game) -> f32 { 2.4 * area_mult(g) * (1.0 + 0.1 * stack(g, UP_AURA)) }
+
+// ---- difficulty -----------------------------------------------------------------------------
+
+fn wave_index(g: Game) -> f32 { g.wave.to_f32() - 1.0 }
+fn wave_progress(g: Game) -> f32 { std.f32.clamp(1.0 - g.wave_t / WAVE_LEN, 0.0, 1.0) }
+
+/// Enemy health multiplier: grows every wave without a ceiling.
+pub fn hp_mult(g: Game) -> f32 {
+    let w = wave_index(g)
+    let late = std.f32.pow(1.09, std.f32.max(w - 8.0, 0.0))
+    (1.0 + 0.35 * w + 0.08 * w * w) * late * (1.0 + 0.12 * wave_progress(g))
+}
+
+fn speed_scale(g: Game) -> f32 { 0.8 + std.f32.min(0.06 * wave_index(g) + 0.05 * wave_progress(g), 1.1) }
+
+/// Hearts lost per touch: late waves hit harder.
+pub fn contact_damage(g: Game) -> u32 { std.num.min(1u32 + (g.wave - 1u32) / 4u32, 6u32) }
+
+// ---- small helpers --------------------------------------------------------------------------
+
+fn dist2(ax: f32, az: f32, bx: f32, bz: f32) -> f32 {
+    let dx = ax - bx
+    let dz = az - bz
+    dx * dx + dz * dz
+}
+
+fn angle_to(ax: f32, az: f32, bx: f32, bz: f32) -> f32 { std.f32.atan2(bz - az, bx - ax) }
+
+pub fn banner(mut g: Game, title: str, sub: str) {
+    g.banner = title.clone()
+    g.banner_sub = sub.clone()
+    g.banner_t = 3.0
+}
+
+fn spark(mut g: Game, x: f32, y: f32, z: f32, col: u8, n: u64, speed: f32, size: f32, kind: u8) {
+    for _ in 0..n {
+        if g.parts.len() >= MAX_PARTS { return }
+        let a = g.rng.range_f32(0.0, TAU)
+        let sp = g.rng.range_f32(0.3, 1.0) * speed
+        let life = g.rng.range_f32(0.35, 0.9)
+        g.parts.push(Part {
+            x, y, z
+            vx: std.f32.cos(a) * sp
+            vy: g.rng.range_f32(0.3, 1.0) * speed * 0.9
+            vz: std.f32.sin(a) * sp
+            life, max: life, col, size: size * g.rng.range_f32(0.6, 1.3), kind
+            spin: g.rng.range_f32(-12.0, 12.0)
+        })
+    }
+}
+
+/// Sprays `n` blood droplets from (x, y, z), biased along `dir` (radians) by `bias` (0 = all around).
+pub fn bleed(mut g: Game, x: f32, y: f32, z: f32, n: u64, speed: f32, dir: f32, bias: f32) {
+    for _ in 0..n {
+        if g.parts.len() >= MAX_PARTS { return }
+        let a = dir + g.rng.range_f32(-PI, PI) * (1.0 - bias)
+        let sp = g.rng.range_f32(0.35, 1.0) * speed
+        let life = g.rng.range_f32(1.2, 2.0)
+        let col = if g.rng.below(3u64) == 0u64 { C_GORE } else { C_BLOOD }
+        g.parts.push(Part {
+            x, y, z
+            vx: std.f32.cos(a) * sp
+            vy: g.rng.range_f32(0.4, 1.3) * speed * 0.8
+            vz: std.f32.sin(a) * sp
+            life, max: life, col, size: g.rng.range_f32(0.07, 0.16), kind: P_DROP
+        })
+    }
+}
+
+/// Leaves a blood stain on the ground.
+pub fn splat(mut g: Game, x: f32, z: f32, r: f32) {
+    if x * x + z * z > (WORLD_R + 6.0) * (WORLD_R + 6.0) { return }
+    let s = Splat { x, z, r, rot: g.rng.range_f32(0.0, TAU), life: 30.0, seed: (g.rng.next() >> 33u64).to_u32() }
+    if g.splats.len() >= MAX_SPLATS {
+        // Full: overwrite the oldest slot (a ring buffer).
+        g.splats[g.splat_next % MAX_SPLATS] = s
+        g.splat_next += 1u64
+    } else {
+        g.splats.push(s)
+    }
+}
+
+fn ring(mut g: Game, x: f32, z: f32, max: f32, dur: f32, col: u8) {
+    g.rings.push(Ring { x, z, max, life: dur, dur, col })
+}
+
+// ---- world generation -----------------------------------------------------------------------
+
+fn clear_of(g: Game, x: f32, z: f32, r: f32) -> bool {
+    if x * x + z * z < 36.0 { return false }
+    for o in g.obst {
+        if o.solid && dist2(x, z, o.x, o.z) < (o.r + r + 1.5) * (o.r + r + 1.5) { return false }
+    }
+    true
+}
+
+fn random_spot(mut g: Game, min_r: f32, max_r: f32, clearance: f32) -> (f32, f32) {
+    for _ in 0..60 {
+        let a = g.rng.range_f32(0.0, TAU)
+        let d = std.f32.sqrt(g.rng.range_f32(min_r * min_r, max_r * max_r))
+        let x = std.f32.cos(a) * d
+        let z = std.f32.sin(a) * d
+        if clear_of(g, x, z, clearance) { return (x, z) }
+    }
+    (0.0, max_r * 0.5)
+}
+
+/// Scatters this run's trees, rocks and ruins, rings the world in stones and pines, and hides chests.
+pub fn build_world(mut g: Game) {
+    g.obst.clear()
+    g.chests.clear()
+    g.splats.clear()
+    let n_pillars: u64 = 44u64
+    for k in 0..n_pillars {
+        let a = k.to_f32() * TAU / n_pillars.to_f32()
+        g.obst.push(Obst { x: std.f32.cos(a) * (WORLD_R + 1.2), z: std.f32.sin(a) * (WORLD_R + 1.2), r: 0.9, h: 3.2 + g.rng.range_f32(0.0, 1.6), kind: O_PILLAR, scale: 1.0, rot: a })
+    }
+    for _ in 0..90 {
+        let a = g.rng.range_f32(0.0, TAU)
+        let d = g.rng.range_f32(WORLD_R + 4.0, WORLD_R + 26.0)
+        let s = g.rng.range_f32(1.1, 2.0)
+        g.obst.push(Obst { x: std.f32.cos(a) * d, z: std.f32.sin(a) * d, r: 0.8 * s, h: 6.0 * s, kind: O_PINE, scale: s, rot: g.rng.range_f32(0.0, TAU), solid: false })
+    }
+    for _ in 0..34 {
+        let s = g.rng.range_f32(0.9, 1.5)
+        let (x, z) = random_spot(mut g, 8.0, WORLD_R - 3.0, 0.8 * s)
+        let kind = if g.rng.below(3u64) == 0u64 { O_PINE } else { O_TREE }
+        g.obst.push(Obst { x, z, r: 0.55 * s, h: 5.0 * s, kind, scale: s, rot: g.rng.range_f32(0.0, TAU) })
+    }
+    for _ in 0..22 {
+        let s = g.rng.range_f32(0.8, 1.9)
+        let (x, z) = random_spot(mut g, 7.0, WORLD_R - 3.0, 1.0 * s)
+        g.obst.push(Obst { x, z, r: 1.0 * s, h: 1.4 * s, kind: O_ROCK, scale: s, rot: g.rng.range_f32(0.0, TAU) })
+    }
+    for _ in 0..10 {
+        let (x, z) = random_spot(mut g, 10.0, WORLD_R - 4.0, 1.0)
+        g.obst.push(Obst { x, z, r: 0.75, h: g.rng.range_f32(1.6, 3.6), kind: O_PILLAR, scale: 1.0, rot: g.rng.range_f32(0.0, TAU) })
+    }
+    for _ in 0..4 { spawn_chest(mut g) }
+}
+
+fn spawn_chest(mut g: Game) {
+    let (x, z) = random_spot(mut g, 10.0, WORLD_R - 4.0, 1.2)
+    g.chests.push(Chest { x, z, rot: g.rng.range_f32(0.0, TAU) })
+}
+
+/// Pushes a circle of radius `r` at (x, z) out of solid scenery and back inside the world.
+fn collide_world(g: Game, x: f32, z: f32, r: f32) -> (f32, f32) {
+    let nx = x
+    let nz = z
+    for o in g.obst {
+        if !o.solid { continue }
+        let d2 = dist2(nx, nz, o.x, o.z)
+        let rr = o.r + r
+        if d2 < rr * rr && d2 > 0.000001 {
+            let d = std.f32.sqrt(d2)
+            nx = o.x + (nx - o.x) / d * rr
+            nz = o.z + (nz - o.z) / d * rr
+        }
+    }
+    let d = std.f32.sqrt(nx * nx + nz * nz)
+    let lim = WORLD_R - r
+    if d > lim {
+        nx = nx / d * lim
+        nz = nz / d * lim
+    }
+    (nx, nz)
+}
+
+// ---- run lifecycle --------------------------------------------------------------------------
+
+/// Resets every per-run field and starts a fresh run from `seed`.
+pub fn start_run(mut g: Game, seed: u64) {
+    g.seed = seed
+    g.rng = std.rand.seeded(seed)
+    g.time = 0.0
+    g.px = 0.0
+    g.py = 0.0
+    g.pz = 0.0
+    g.pvx = 0.0
+    g.pvy = 0.0
+    g.pvz = 0.0
+    g.heading = -PI * 0.5
+    g.cam_yaw = -PI * 0.5
+    g.cam_pitch = 0.0
+    g.cam_x = 0.0
+    g.cam_z = 0.0
+    g.dash_t = 0.0
+    g.dash_cd = 0.0
+    g.hp = 4u32
+    g.iframes = 2.0
+    g.bombs = 2u32
+    g.bomb_charge = 0.0
+    g.shield_up = false
+    g.shield_cd = 0.0
+    g.fire_cd = 0.0
+    g.nova_cd = 3.0
+    g.scythe_cd = 1.0
+    g.zap_cd = 1.0
+    g.meteor_cd = 1.5
+    g.lance_cd = 0.5
+    g.xp = 0u32
+    g.xp_frac = 0.0
+    g.level = 1u32
+    g.xp_next = xp_for(1u32)
+    g.kills = 0u64
+    g.kills_since_heal = 0u64
+    g.combo = 0u64
+    g.combo_t = 0.0
+    g.best_combo = 0u64
+    g.chests_opened = 0u32
+    g.stacks.clear()
+    for _ in 0..UPGRADE_COUNT { g.stacks.push(0u32) }
+    g.pending = 0u32
+    g.lucky = 0u32
+    g.rerolls = 1u32
+    g.wave = 1u32
+    g.wave_t = WAVE_LEN
+    g.wave_flash = 0.0
+    g.enemies.clear()
+    g.shots.clear()
+    g.gems.clear()
+    g.parts.clear()
+    g.rings.clear()
+    g.slashes.clear()
+    g.zaps.clear()
+    g.meteors.clear()
+    g.budget = 0.0
+    g.boss_count = 0u32
+    g.strain = ((g.rng.next() >> 40u64) % 4u64).to_u8()
+    g.surge = g.strain
+    g.shake = 0.0
+    g.hurt = 0.0
+    g.dying_t = 0.0
+    g.entering = false
+    g.rank = BOARD_SIZE
+    g.board_note = ""
+    build_world(mut g)
+    banner(mut g, "WAVE 1  -  ${strain_name(g.strain)}", strain_desc(g.strain))
+    // The run opens with a choice of weapon.
+    g.starting = true
+    g.offers = roll_start_offers(mut g.rng)
+    g.phase = .LevelUp
+}
+
+pub fn xp_for(level: u32) -> u32 { 5u32 + level * 4u32 + (level * level) / 3u32 }
+
+/// Applies offer `i` of the current level-up screen.
+pub fn pick_offer(mut g: Game, i: u64) {
+    if g.phase != .LevelUp || i >= g.offers.len() { return }
+    let id = g.offers[i]
+    g.stacks[id] = g.stacks[id] + 1u32
+    if id == UP_MAXHP { g.hp = stat_maxhp(g) }
+    if id == UP_BOMB { g.bombs = std.num.min(g.bombs + 1u32, 9u32) }
+    if id == UP_SHIELD { g.shield_up = true }
+    if g.starting {
+        g.starting = false
+    } else if g.lucky > 0u32 {
+        g.lucky -= 1u32
+    } else if g.pending > 0u32 {
+        g.pending -= 1u32
+    }
+    if g.lucky > 0u32 || g.pending > 0u32 {
+        g.offers = roll_offers(mut g.rng, g.stacks.view_of(), g.lucky > 0u32)
+    } else {
+        g.offers.clear()
+        g.phase = .Playing
+        g.iframes = std.f32.max(g.iframes, 0.6)
+    }
+}
+
+pub fn reroll(mut g: Game) {
+    if g.phase != .LevelUp || g.rerolls == 0u32 || g.starting { return }
+    g.rerolls -= 1u32
+    g.offers = roll_offers(mut g.rng, g.stacks.view_of(), g.lucky > 0u32)
+}
+
+fn gain_xp(mut g: Game, v: u32) {
+    let exact = v.to_f32() * (1.0 + 0.2 * stack(g, UP_GREED)) + g.xp_frac
+    let whole = exact.to_u64()
+    g.xp_frac = exact - whole.to_f32()
+    g.xp += whole.to_u32()
+    while g.xp >= g.xp_next {
+        g.xp -= g.xp_next
+        g.level += 1u32
+        g.xp_next = xp_for(g.level)
+        g.pending += 1u32
+        ring(mut g, g.px, g.pz, 5.0, 0.6, C_GOLD)
+        spark(mut g, g.px, 1.2, g.pz, C_GOLD, 24u64, 7.0, 0.25, P_SPARK)
+    }
+}
+
+pub fn use_bomb(mut g: Game) {
+    if g.phase != .Playing || g.bombs == 0u32 { return }
+    g.bombs -= 1u32
+    let rad = stat_bomb_radius(g)
+    let dmg = 40.0 * dmg_mult(g)
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if !e.dead && e.spawn <= 0.0 && dist2(e.x, e.z, g.px, g.pz) < (rad + e.r) * (rad + e.r) {
+            // Bombs carve a fixed share out of the big ones too.
+            let extra = if e.kind >= K_GOLEM { e.maxhp * 0.08 } else { 0.0 }
+            hurt_enemy(mut g, i, dmg + extra, angle_to(g.px, g.pz, e.x, e.z))
+        }
+    }
+    ring(mut g, g.px, g.pz, rad, 0.7, C_WHITE)
+    ring(mut g, g.px, g.pz, rad * 0.7, 0.5, C_GOLD)
+    g.iframes = std.f32.max(g.iframes, 1.2)
+    g.shake = std.f32.max(g.shake, 0.9)
+}
+
+pub fn try_jump(mut g: Game) {
+    if g.phase != .Playing { return }
+    if g.py <= 0.001 {
+        g.pvy = stat_jump(g)
+        g.air_jumps = stack_u(g, UP_JUMP)
+        spark(mut g, g.px, 0.1, g.pz, C_DUST, 6u64, 3.0, 0.35, P_DUST)
+    } else if g.air_jumps > 0u32 {
+        g.air_jumps -= 1u32
+        g.pvy = stat_jump(g) * 0.9
+        ring(mut g, g.px, g.pz, 1.6, 0.25, C_CYAN)
+    }
+}
+
+pub fn try_dash(mut g: Game) {
+    if g.phase != .Playing || g.dash_cd > 0.0 { return }
+    let (dx, dz) = move_dir(g)
+    let (ddx, ddz) = if dx * dx + dz * dz > 0.01 { (dx, dz) } else { (std.f32.cos(g.heading), std.f32.sin(g.heading)) }
+    g.dash_x = ddx
+    g.dash_z = ddz
+    g.dash_t = 0.2
+    g.dash_cd = 1.1
+    g.iframes = std.f32.max(g.iframes, 0.3)
+    spark(mut g, g.px, 0.3, g.pz, C_DUST, 8u64, 4.0, 0.4, P_DUST)
+}
+
+// ---- spawning and waves ---------------------------------------------------------------------
+
+fn enemy_base(kind: u8) -> (f32, f32) {
+    // (hp, radius)
+    match kind {
+        0 => (3.0, 0.7),
+        1 => (12.0, 0.8),
+        2 => (20.0, 1.0),
+        3 => (8.0, 0.9),
+        4 => (170.0, 1.6),
+        _ => (1100.0, 2.6),
+    }
+}
+
+pub fn spawn_enemy(mut g: Game, kind: u8) {
+    if g.enemies.len() >= MAX_ENEMIES && kind < K_GOLEM { return }
+    let (hp0, r) = enemy_base(kind)
+    let x: f32 = 0.0
+    let z: f32 = 0.0
+    let tries: u32 = 0u32
+    loop {
+        let a = g.rng.range_f32(0.0, TAU)
+        let d = if kind == K_TOTEM { 16.0 } else { g.rng.range_f32(14.0, 30.0) }
+        x = g.px + std.f32.cos(a) * d
+        z = g.pz + std.f32.sin(a) * d
+        tries += 1u32
+        if (x * x + z * z < (WORLD_R - 2.0) * (WORLD_R - 2.0) && clear_of(g, x, z, r) && dist2(x, z, g.px, g.pz) > 100.0) || tries > 30u32 { break }
+    }
+    let (cx, cz) = collide_world(g, x, z, r)
+    // Bosses scale a little softer so a strong build can still fell them.
+    let hp = if kind == K_TOTEM { hp0 * std.f32.pow(hp_mult(g), 0.8) } else { hp0 * hp_mult(g) }
+    let id = g.next_id
+    g.next_id += 1u64
+    g.enemies.push(Enemy {
+        id, kind, x: cx, z: cz, hp, maxhp: hp, r
+        cd: g.rng.range_f32(0.8, 2.4)
+        cd2: g.rng.range_f32(1.5, 3.0)
+        phase: g.rng.range_f32(0.0, TAU)
+        face: angle_to(cx, cz, g.px, g.pz)
+        spawn: if kind >= K_GOLEM { 1.6 } else { 0.9 }
+    })
+}
+
+fn pick_kind(mut g: Game) -> u8 {
+    let t = g.time
+    let ww: [u64; 4] = [
+        10u64,
+        if t > 15.0 { 3u64 + g.wave.to_u64() } else { 0u64 },
+        if t > 40.0 { 2u64 + g.wave.to_u64() } else { 0u64 },
+        if t > 25.0 { 3u64 + g.wave.to_u64() } else { 0u64 },
+    ]
+    // The run's strain is always common; this wave's surge comes in force.
+    let s = g.strain.to_u64()
+    ww[s] = ww[s] * 2u64 + 3u64
+    let u = g.surge.to_u64()
+    ww[u] = ww[u] * 2u64 + 6u64
+    let total = ww[0] + ww[1] + ww[2] + ww[3]
+    let p = g.rng.below(total)
+    let acc: u64 = 0u64
+    for k in 0..4 {
+        acc += ww[k]
+        if p < acc { return k.to_u8() }
+    }
+    0u8
+}
+
+fn surge_name(k: u8) -> str {
+    match k {
+        0 => "Slime flood",
+        1 => "Wisp swarm",
+        2 => "Puffcap bloom",
+        _ => "Boar stampede",
+    }
+}
+
+/// A checkpoint: everything gets tougher, a reward is handed out, and the big ones arrive.
+fn next_wave(mut g: Game) {
+    g.wave += 1u32
+    g.wave_t = WAVE_LEN
+    g.surge = g.rng.below(4u64).to_u8()
+    g.wave_flash = 1.0
+    g.shake = std.f32.max(g.shake, 0.4)
+    if g.hp < stat_maxhp(g) { g.hp += 1u32 }
+    if g.wave % 3u32 == 0u32 { g.rerolls += 1u32 }
+    spawn_chest(mut g)
+    let w = g.wave
+    let boss = w % 5u32 == 0u32
+    if boss {
+        let n = 1u32 + w / 15u32
+        for _ in 0..n { spawn_enemy(mut g, K_TOTEM) }
+        banner(mut g, "WAVE $w  -  THE ELDER TOTEM", "The glade itself rises against you. +1 HP")
+    } else {
+        let extra = if w % 3u32 == 0u32 { "  +1 reroll" } else { "" }
+        banner(mut g, "WAVE $w  -  ${surge_name(g.surge)}", "Foes grow stronger. +1 HP$extra")
+    }
+    let golems = (w - 1u32) / 2u32
+    for _ in 0..golems { spawn_enemy(mut g, K_GOLEM) }
+}
+
+fn director(mut g: Game, dt: f32) {
+    g.wave_t -= dt
+    if g.wave_t <= 0.0 { next_wave(mut g) }
+    let boss_alive = g.enemies.any { e => e.kind == K_TOTEM }
+    let w = wave_index(g)
+    let rate = (0.6 + 0.7 * w + 0.03 * w * w + 0.6 * wave_progress(g)) * (if boss_alive { 0.4 } else { 1.0 })
+    g.budget += rate * dt
+    let cap = std.num.min(16u64 + 10u64 * (g.wave - 1u32).to_u64() + (wave_progress(g) * 6.0).to_u64(), MAX_ENEMIES)
+    while g.budget >= 1.0 {
+        g.budget -= 1.0
+        if g.enemies.len() < cap {
+            let k = pick_kind(mut g)
+            spawn_enemy(mut g, k)
+            if k == K_SLIME {
+                let extra = if g.surge == K_SLIME { 2u64 } else { 1u64 }
+                for _ in 0..extra { spawn_enemy(mut g, K_SLIME) }
+            }
+            if k == K_BOAR && g.surge == K_BOAR { spawn_enemy(mut g, K_BOAR) }
+        }
+    }
+}
+
+// ---- enemies --------------------------------------------------------------------------------
+
+/// Walk toward the hero, wind up, then dash in a straight line: shared by boars, wisps, golems and the totem.
+fn charge_ai(mut g: Game, mut e: Enemy, dt: f32, to_p: f32, dp: f32, walk: f32, range: f32, windup: f32, dash: f32, dash_t: f32, rest: f32) {
+    if e.state == 0u8 {
+        e.vx = std.f32.cos(to_p) * walk
+        e.vz = std.f32.sin(to_p) * walk
+        e.cd -= dt
+        if e.cd <= 0.0 && dp < range {
+            e.state = 1u8
+            e.cd = windup
+            e.phase = to_p
+        }
+    } else if e.state == 1u8 {
+        // Telegraph: stop, face the hero and flash.
+        e.vx = 0.0
+        e.vz = 0.0
+        e.phase = to_p
+        e.cd -= dt
+        e.flash = 0.3 + 0.3 * std.f32.sin(e.age * 40.0)
+        if e.cd <= 0.0 {
+            e.state = 2u8
+            e.cd = dash_t
+            e.cd2 = 0.0
+        }
+    } else {
+        e.vx = std.f32.cos(e.phase) * dash
+        e.vz = std.f32.sin(e.phase) * dash
+        e.cd -= dt
+        e.cd2 -= dt
+        if e.cd2 <= 0.0 && g.parts.len() < MAX_PARTS {
+            e.cd2 = 0.05
+            g.parts.push(Part { x: e.x, y: 0.2, z: e.z, vx: 0.0, vy: 1.0, vz: 0.0, life: 0.5, max: 0.5, col: C_DUST, size: e.r * 0.5, kind: P_DUST })
+        }
+        if e.cd <= 0.0 {
+            e.state = 0u8
+            e.cd = rest * g.rng.range_f32(0.8, 1.3)
+        }
+    }
+}
+
+fn update_enemies(mut g: Game, dt: f32) {
+    let n = g.enemies.len()
+    let ss = speed_scale(g)
+    let aura = if stack(g, UP_AURA) > 0.0 { stat_aura_radius(g) } else { 0.0 }
+    for i in 0..n {
+        let e = g.enemies[i]
+        if e.dead { continue }
+        e.flash = std.f32.max(e.flash - dt * 6.0, 0.0)
+        if e.spawn > 0.0 {
+            e.spawn -= dt
+            g.enemies[i] = e
+            continue
+        }
+        e.age += dt
+        // Open wounds keep bleeding.
+        if e.bleed_t > 0.0 {
+            e.bleed_t -= dt
+            e.hp -= e.bleed * dt
+            if g.rng.unit_f32() < dt * 8.0 && g.parts.len() < MAX_PARTS {
+                g.parts.push(Part { x: e.x, y: e.r * 0.8, z: e.z, vx: g.rng.range_f32(-1.0, 1.0), vy: 1.0, vz: g.rng.range_f32(-1.0, 1.0), life: 1.0, max: 1.0, col: C_BLOOD, size: 0.09, kind: P_DROP })
+            }
+            if e.hp <= 0.0 {
+                g.enemies[i] = e
+                kill_enemy(mut g, i, e.face + PI)
+                continue
+            }
+        }
+        let to_p = angle_to(e.x, e.z, g.px, g.pz)
+        let dp = std.f32.sqrt(dist2(e.x, e.z, g.px, g.pz))
+        match e.kind {
+            0 => {
+                // Slimes hop: fast while airborne, still between hops.
+                let hop = std.f32.rem_euclid(e.age * 1.6 + e.phase, 1.0)
+                let sp = 4.4 * ss * (if hop < 0.55 { 1.6 } else { 0.25 })
+                e.vx = std.f32.cos(to_p) * sp
+                e.vz = std.f32.sin(to_p) * sp
+            }
+            1 => charge_ai(mut g, mut e, dt, to_p, dp, 3.4 * ss, 9.0, 0.55, 15.0 * ss, 0.45, 1.6),
+            2 => {
+                // Puffcaps plod forward and lurch when their cap swells.
+                e.cd -= dt
+                let sp: f32 = if e.cd < 0.4 { 7.0 } else { 2.2 }
+                e.vx = std.f32.cos(to_p) * sp * ss
+                e.vz = std.f32.sin(to_p) * sp * ss
+                if e.cd <= 0.0 { e.cd = 2.8 }
+            }
+            3 => {
+                let walk: f32 = if dp > 8.0 { 6.0 } else { 2.0 }
+                charge_ai(mut g, mut e, dt, to_p, dp, walk * ss, 15.0, 0.7, 21.0 * ss, 0.6, 1.8)
+            }
+            4 => charge_ai(mut g, mut e, dt, to_p, dp, 3.0 * ss, 11.0, 0.8, 13.0, 0.7, 2.6),
+            _ => totem_ai(mut g, mut e, dt, to_p, dp, ss),
+        }
+        // The crimson halo drags at anything inside it.
+        let slow: f32 = if aura > 0.0 && dp < aura + e.r { 0.6 } else { 1.0 }
+        let sp2 = e.vx * e.vx + e.vz * e.vz
+        if e.kind != K_SLIME && e.kind != K_SHROOM && e.state != 0u8 {
+            e.face = e.phase
+        } else if sp2 > 0.05 {
+            let want = std.f32.atan2(e.vz, e.vx)
+            let d = std.f32.rem_euclid(want - e.face + PI, TAU) - PI
+            e.face += d * std.f32.min(1.0, dt * 10.0)
+        }
+        let wantx = e.x + e.vx * dt * slow
+        let wantz = e.z + e.vz * dt * slow
+        let (nx, nz) = collide_world(g, wantx, wantz, e.r * 0.8)
+        if e.state == 2u8 && dist2(nx, nz, wantx, wantz) > 0.0001 {
+            // Chargers stop when they slam into scenery.
+            e.cd = 0.0
+            g.shake = std.f32.max(g.shake, 0.15)
+        }
+        e.x = nx
+        e.z = nz
+        // Contact damage: touching a foe hurts (jumping over small ones works).
+        let reach = e.r * 0.8 + stat_hitbox(g)
+        let tall: f32 = if e.kind == K_SLIME { 1.0 } else if e.kind == K_BOAR { 1.2 } else { 2.5 }
+        let touching = g.py < tall && dist2(e.x, e.z, g.px, g.pz) < reach * reach
+        g.enemies[i] = e
+        if touching {
+            hit_player(mut g)
+            let thorns = stack(g, UP_HITBOX)
+            if thorns > 0.0 { hurt_enemy(mut g, i, 30.0 * thorns * dmg_mult(g) * dt, to_p + PI) }
+        }
+    }
+    // Light separation so crowds spread out instead of stacking.
+    for i in 0..n {
+        let a = g.enemies[i]
+        if a.dead || a.spawn > 0.0 { continue }
+        let j = i + 1u64
+        while j < n {
+            let b = g.enemies[j]
+            if !b.dead && b.spawn <= 0.0 {
+                let rr = (a.r + b.r) * 0.8
+                let d2 = dist2(a.x, a.z, b.x, b.z)
+                if d2 < rr * rr && d2 > 0.0001 {
+                    let d = std.f32.sqrt(d2)
+                    let push = (rr - d) * 0.5
+                    let ux = (a.x - b.x) / d
+                    let uz = (a.z - b.z) / d
+                    g.enemies[i].x += ux * push
+                    g.enemies[i].z += uz * push
+                    g.enemies[j].x -= ux * push
+                    g.enemies[j].z -= uz * push
+                }
+            }
+            j += 1u64
+        }
+    }
+}
+
+fn totem_ai(mut g: Game, mut e: Enemy, dt: f32, to_p: f32, dp: f32, ss: f32) {
+    let rage: f32 = if e.hp < e.maxhp * 0.5 { 1.4 } else { 1.0 }
+    charge_ai(mut g, mut e, dt * rage, to_p, dp, 3.6 * ss, 18.0, 0.9, 17.0, 0.9, 3.2)
+    e.cd2 -= dt
+    if e.state == 0u8 && e.cd2 <= 0.0 {
+        e.cd2 = 3.0 / rage
+        for _ in 0..3 { spawn_enemy(mut g, K_SLIME) }
+        ring(mut g, e.x, e.z, 5.0, 0.5, C_BLOOD)
+    }
+}
+
+/// Damages enemy `i`; `dir` is the direction the blow travels (for blood spray).
+fn hurt_enemy(mut g: Game, i: u64, dmg0: f32, dir: f32) {
+    let e = g.enemies[i]
+    if e.dead { return }
+    let big = e.kind >= K_GOLEM
+    let giant = stack(g, UP_GIANT)
+    let dmg = if big && giant > 0.0 { dmg0 * (1.0 + 0.4 * giant) + e.maxhp * 0.0015 * giant } else { dmg0 }
+    e.hp -= dmg
+    e.flash = std.f32.max(e.flash, std.f32.min(1.0, 0.4 + dmg / e.maxhp * 4.0))
+    let wounds = stack(g, UP_BLEED)
+    if wounds > 0.0 && dmg >= 0.5 {
+        e.bleed = std.f32.max(e.bleed, dmg * 0.1 * wounds)
+        e.bleed_t = 3.0
+    }
+    // Reaper's Mark: the weak are finished off.
+    let reap = stack(g, UP_EXECUTE)
+    let executed = reap > 0.0 && !big && e.hp > 0.0 && e.hp < e.maxhp * (0.04 + 0.04 * reap)
+    if executed { e.hp = 0.0 }
+    g.enemies[i] = e
+    if e.hp <= 0.0 {
+        if executed {
+            bleed(mut g, e.x, e.r + 0.5, e.z, 14u64, 9.0, 0.0, 0.0)
+            ring(mut g, e.x, e.z, 2.0, 0.3, C_BLOOD)
+        }
+        kill_enemy(mut g, i, dir)
+    } else if dmg >= 1.0 {
+        bleed(mut g, e.x, e.r + 0.3, e.z, 3u64, 5.0, dir, 0.7)
+    }
+}
+
+fn kill_enemy(mut g: Game, i: u64, dir: f32) {
+    let e = g.enemies[i]
+    if e.dead { return }
+    g.enemies[i].dead = true
+    g.kills += 1u64
+    g.kills_since_heal += 1u64
+    g.combo += 1u64
+    g.combo_t = 1.5
+    if g.combo > g.best_combo { g.best_combo = g.combo }
+    let col = enemy_color_id(e.kind)
+    let big = e.kind >= K_GOLEM
+    // Gore: a burst of blood, chunks of the creature, and a stain where it fell.
+    bleed(mut g, e.x, e.r + 0.4, e.z, if big { 70u64 } else { 16u64 }, if big { 13.0 } else { 8.0 }, dir, 0.35)
+    spark(mut g, e.x, e.r, e.z, col, if big { 26u64 } else { 5u64 }, if big { 10.0 } else { 6.0 }, if big { 0.5 } else { 0.28 }, P_CHUNK)
+    spark(mut g, e.x, e.r, e.z, C_GORE, if big { 14u64 } else { 3u64 }, 6.0, 0.22, P_CHUNK)
+    splat(mut g, e.x, e.z, if big { 2.2 } else { e.r * 0.8 + 0.15 })
+    if big { g.shake = std.f32.max(g.shake, 0.4) }
+    // Crystal drops.
+    let (val, count): (u32, u64) = match e.kind {
+        0 => (1u32, 1u64),
+        1 => (3u32, 1u64),
+        2 => (4u32, 1u64),
+        3 => (2u32, 1u64),
+        4 => (6u32, 8u64),
+        _ => (14u32, 16u64),
+    }
+    for k in 0..count {
+        let a = k.to_f32() * TAU / count.to_f32()
+        let off: f32 = if count > 1u64 { 1.6 } else { 0.0 }
+        g.gems.push(Gem { x: e.x + std.f32.cos(a) * off, z: e.z + std.f32.sin(a) * off, val })
+    }
+    if e.kind == K_GOLEM {
+        g.hp = std.num.min(g.hp + 1u32, stat_maxhp(g))
+    }
+    if e.kind == K_SHROOM {
+        // Puffcaps burst into a pair of slimes.
+        for k in 0..2 {
+            let a = k.to_f32() * PI + dir
+            let (hp0, r) = enemy_base(K_SLIME)
+            let hp = hp0 * hp_mult(g)
+            let id = g.next_id
+            g.next_id += 1u64
+            g.enemies.push(Enemy { id, kind: K_SLIME, x: e.x + std.f32.cos(a) * 0.8, z: e.z + std.f32.sin(a) * 0.8, hp, maxhp: hp, r, spawn: 0.0, phase: g.rng.range_f32(0.0, TAU) })
+        }
+    }
+    if e.kind == K_TOTEM {
+        g.boss_count += 1u32
+        g.rerolls += 1u32
+        g.lucky += 1u32
+        g.bombs = std.num.min(g.bombs + 1u32, 9u32)
+        g.hp = stat_maxhp(g)
+        g.shake = 1.2
+        banner(mut g, "ELDER TOTEM TOPPLED", "Full heal  +1 bomb  +1 reroll  +1 lucky boon")
+    }
+    // Every kill fills the thunder meter a little.
+    g.bomb_charge += if big { 0.5 } else { 0.02 }
+    let chain = stack(g, UP_CHAIN)
+    if chain > 0.0 && g.rng.unit_f32() < 0.25 {
+        let n: u64 = 6u64 + (chain - 1.0).to_u64() * 2u64
+        let base = g.rng.range_f32(0.0, TAU)
+        for k in 0..n {
+            let a = base + k.to_f32() * TAU / n.to_f32()
+            add_shot(mut g, e.x, 1.0, e.z, a, stat_damage(g) * 0.8, 0u32, S_SHARD)
+        }
+    }
+    let leech = stack_u(g, UP_LEECH)
+    if leech > 0u32 {
+        let need: u64 = 60u64 - 12u64 * (leech - 1u32).to_u64()
+        if g.kills_since_heal >= need {
+            g.kills_since_heal = 0u64
+            if g.hp < stat_maxhp(g) {
+                g.hp += 1u32
+                spark(mut g, g.px, 1.0, g.pz, C_RED, 14u64, 5.0, 0.3, P_SPARK)
+            }
+        }
+    }
+}
+
+pub fn enemy_color_id(kind: u8) -> u8 {
+    match kind {
+        0 => C_LEAF,
+        1 => C_VIOLET,
+        2 => C_RED,
+        3 => C_AMBER,
+        4 => C_DUST,
+        _ => C_EMBER,
+    }
+}
+
+// ---- hero -----------------------------------------------------------------------------------
+
+fn hit_player(mut g: Game) {
+    if g.iframes > 0.0 || g.phase != .Playing { return }
+    if g.shield_up {
+        g.shield_up = false
+        g.shield_cd = 25.0 - 5.0 * (stack(g, UP_SHIELD) - 1.0)
+        g.iframes = 1.0
+        shove(mut g, 4.5)
+        ring(mut g, g.px, g.pz, 4.5, 0.4, C_RED)
+        return
+    }
+    if g.god { g.iframes = 1.0; return }
+    let d = contact_damage(g)
+    g.hp = if g.hp > d { g.hp - d } else { 0u32 }
+    g.iframes = 1.8
+    g.hurt = 1.0
+    g.hurt_seed = (g.rng.next() >> 33u64).to_u32()
+    g.shake = std.f32.max(g.shake, 0.7)
+    g.combo = 0u64
+    shove(mut g, 5.5)
+    bleed(mut g, g.px, g.py + 1.1, g.pz, 26u64, 7.0, 0.0, 0.0)
+    splat(mut g, g.px, g.pz, 1.3)
+    ring(mut g, g.px, g.pz, 5.5, 0.4, C_RED)
+    if g.hp == 0u32 {
+        g.phase = .Dying
+        g.dying_t = 0.0
+        bleed(mut g, g.px, g.py + 1.0, g.pz, 90u64, 12.0, 0.0, 0.0)
+        spark(mut g, g.px, 1.0, g.pz, C_GORE, 20u64, 8.0, 0.3, P_CHUNK)
+        splat(mut g, g.px, g.pz, 3.5)
+    }
+}
+
+/// Shoves nearby foes away from the hero so a hit is not followed by another.
+fn shove(mut g: Game, rad: f32) {
+    for e in mut g.enemies {
+        if e.dead || e.kind == K_TOTEM { continue }
+        let d2 = dist2(e.x, e.z, g.px, g.pz)
+        if d2 < rad * rad {
+            let d = std.f32.max(std.f32.sqrt(d2), 0.01)
+            let k = (rad - d) * (if e.kind == K_GOLEM { 0.3 } else { 1.0 })
+            e.x += (e.x - g.px) / d * k
+            e.z += (e.z - g.pz) / d * k
+            if e.state == 2u8 { e.cd = 0.0 }
+        }
+    }
+}
+
+fn add_shot(mut g: Game, x: f32, y: f32, z: f32, a: f32, dmg: f32, pierce: u32, kind: u8) {
+    if g.shots.len() > 700u64 { return }
+    let lance = kind == S_LANCE
+    let sp = if lance { 26.0 } else { stat_shot_speed(g) }
+    let life = if lance { 1.2 } else if kind == S_SHARD { stat_shot_life(g) * 0.6 } else { stat_shot_life(g) }
+    let (s, c) = std.f32.sin_cos(a)
+    g.shots.push(Shot { x, y, z, vx: c * sp, vz: s * sp, dmg, pierce, life, kind })
+}
+
+fn nearest_enemy(g: Game, x: f32, z: f32, range: f32) -> Option<u64> {
+    let best = range * range
+    let at: Option<u64> = .None
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.dead || e.spawn > 0.0 { continue }
+        let d = dist2(x, z, e.x, e.z)
+        if d < best {
+            best = d
+            at = .Some(i)
+        }
+    }
+    at
+}
+
+/// A random living foe within `range` of (x, z), skipping ids in `skip`.
+fn random_enemy(mut g: Game, x: f32, z: f32, range: f32, skip: Vec<u64>) -> Option<u64> {
+    let seen: u64 = 0u64
+    let at: Option<u64> = .None
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.dead || e.spawn > 0.0 || skip.contains(e.id) { continue }
+        if dist2(x, z, e.x, e.z) < range * range {
+            // Reservoir sampling: each candidate wins with equal chance.
+            seen += 1u64
+            if g.rng.below(seen) == 0u64 { at = .Some(i) }
+        }
+    }
+    at
+}
+
+/// The world-space direction the held movement keys ask for, relative to the camera.
+pub fn move_dir(g: Game) -> (f32, f32) {
+    if g.autopilot {
+        // Wander a loop, but steer away from anything close.
+        let a = g.real * 0.45
+        let dx = std.f32.cos(a) * 14.0 - g.px
+        let dz = std.f32.sin(a * 1.3) * 12.0 - g.pz
+        let d = std.f32.max(std.f32.sqrt(dx * dx + dz * dz), 0.5)
+        let ax = dx / d
+        let az = dz / d
+        for e in g.enemies {
+            if e.spawn > 0.0 { continue }
+            let ex = g.px - e.x
+            let ez = g.pz - e.z
+            let d2 = ex * ex + ez * ez
+            let reach = 5.0 + e.r * 2.0
+            if d2 < reach * reach && d2 > 0.01 {
+                let k = 3.0 / d2
+                ax += ex * k
+                az += ez * k
+            }
+        }
+        let l = std.f32.sqrt(ax * ax + az * az)
+        return if l > 0.05 { (ax / l, az / l) } else { (0.0, 0.0) }
+    }
+    let f: f32 = (if is_held(g, 119u32) || is_held(g, KC_UP) { 1.0 } else { 0.0 }) - (if is_held(g, 115u32) || is_held(g, KC_DOWN) { 1.0 } else { 0.0 })
+    let r: f32 = (if is_held(g, 100u32) || is_held(g, KC_RIGHT) { 1.0 } else { 0.0 }) - (if is_held(g, 97u32) || is_held(g, KC_LEFT) { 1.0 } else { 0.0 })
+    if f == 0.0 && r == 0.0 { return (0.0, 0.0) }
+    let (s, c) = std.f32.sin_cos(g.cam_yaw)
+    // forward = (cos, sin); right = (-sin, cos)
+    let x = c * f - s * r
+    let z = s * f + c * r
+    let l = std.f32.sqrt(x * x + z * z)
+    (x / l, z / l)
+}
+
+/// Mouse-look: turns and tilts the camera by a mouse movement of (dx, dy) points.
+pub fn mouse_look(mut g: Game, dx: f32, dy: f32) {
+    if g.phase != .Playing { return }
+    g.cam_yaw += dx * g.sens
+    g.cam_pitch = std.f32.clamp(g.cam_pitch + dy * g.sens * 0.7, -0.45, 0.55)
+}
+
+/// Without a pointer lock the cursor stops at the window edge, so resting it near an edge keeps turning.
+pub fn steer_amount(g: Game) -> f32 {
+    if g.locked || !g.mouse_in || g.autopilot || g.w < 1.0 { return 0.0 }
+    let band = g.w * 0.06
+    if g.mx < band { return -(1.0 - g.mx / band) }
+    if g.mx > g.w - band { return (g.mx - (g.w - band)) / band }
+    0.0
+}
+
+fn update_player(mut g: Game, dt: f32) {
+    g.steer = steer_amount(g)
+    g.cam_yaw += g.steer * 2.6 * dt
+    let (mx, mz) = move_dir(g)
+    let speed = stat_speed(g)
+    let k = std.f32.min(1.0, dt * (if g.py > 0.0 { 6.0 } else { 14.0 }))
+    g.pvx += (mx * speed - g.pvx) * k
+    g.pvz += (mz * speed - g.pvz) * k
+    let vx = g.pvx
+    let vz = g.pvz
+    if g.dash_t > 0.0 {
+        g.dash_t -= dt
+        vx = g.dash_x * speed * 3.2
+        vz = g.dash_z * speed * 3.2
+        if g.parts.len() < MAX_PARTS {
+            g.parts.push(Part { x: g.px, y: g.py + 0.9, z: g.pz, vx: 0.0, vy: 0.5, vz: 0.0, life: 0.3, max: 0.3, col: C_RED, size: 0.5, kind: P_SPARK })
+        }
+    }
+    g.dash_cd = std.f32.max(g.dash_cd - dt, 0.0)
+    let (nx, nz) = collide_world(g, g.px + vx * dt, g.pz + vz * dt, 0.45)
+    g.px = nx
+    g.pz = nz
+    if g.py > 0.0 || g.pvy > 0.0 {
+        g.pvy -= GRAVITY * dt
+        g.py += g.pvy * dt
+        if g.py <= 0.0 {
+            g.py = 0.0
+            g.pvy = 0.0
+            spark(mut g, g.px, 0.1, g.pz, C_DUST, 4u64, 2.5, 0.3, P_DUST)
+        }
+    }
+    let sp = std.f32.sqrt(vx * vx + vz * vz)
+    if sp > 0.5 {
+        g.run_t += dt * sp * 1.25
+        let want = std.f32.atan2(vz, vx)
+        let d = std.f32.rem_euclid(want - g.heading + PI, TAU) - PI
+        g.heading += d * std.f32.min(1.0, dt * 14.0)
+    }
+    let ck = std.f32.min(1.0, dt * 10.0)
+    g.cam_x += (g.px - g.cam_x) * ck
+    g.cam_z += (g.pz - g.cam_z) * ck
+
+    g.iframes = std.f32.max(g.iframes - dt, 0.0)
+    g.hurt = std.f32.max(g.hurt - dt * 1.2, 0.0)
+    g.cast_t = std.f32.max(g.cast_t - dt * 5.0, 0.0)
+    g.combo_t -= dt
+    if g.combo_t <= 0.0 { g.combo = 0u64 }
+    if !g.shield_up && stack(g, UP_SHIELD) > 0.0 {
+        g.shield_cd -= dt
+        if g.shield_cd <= 0.0 { g.shield_up = true }
+    }
+    if g.bomb_charge >= 1.0 {
+        g.bomb_charge -= 1.0
+        if g.bombs < 9u32 {
+            g.bombs += 1u32
+            banner(mut g, "BOMB CHARGED", "The slaughter filled the thunder meter")
+            g.banner_t = 1.6
+        }
+    }
+    for ci in 0..g.chests.len() {
+        let c = g.chests[ci]
+        if c.opened {
+            g.chests[ci].open = std.f32.min(c.open + dt * 2.0, 1.0)
+            continue
+        }
+        if dist2(c.x, c.z, g.px, g.pz) < 2.2 * 2.2 {
+            g.chests[ci].opened = true
+            g.chests_opened += 1u32
+            g.lucky += 1u32
+            spark(mut g, c.x, 1.0, c.z, C_GOLD, 30u64, 8.0, 0.3, P_SPARK)
+            ring(mut g, c.x, c.z, 4.0, 0.5, C_GOLD)
+            banner(mut g, "TREASURE!", "A lucky boon: rare and epic odds up")
+            g.banner_t = 1.8
+        }
+    }
+
+    // The staff fires at the nearest foe by itself.
+    let target = nearest_enemy(g, g.px, g.pz, 26.0)
+    g.fire_cd -= dt
+    if target is .Some(ti) && g.fire_cd <= 0.0 {
+        g.fire_cd += stat_fire_interval(g)
+        if g.fire_cd < 0.0 { g.fire_cd = 0.0 }
+        g.cast_t = 1.0
+        let a = angle_to(g.px, g.pz, g.enemies[ti].x, g.enemies[ti].z)
+        let n = 1u64 + stack_u(g, UP_MULTI).to_u64()
+        let dmg = stat_damage(g)
+        let pierce = stack_u(g, UP_PIERCE)
+        let sy = g.py + 1.5
+        for k in 0..n {
+            let off = (k.to_f32() - (n.to_f32() - 1.0) * 0.5) * 0.1
+            add_shot(mut g, g.px, sy, g.pz, a + off, dmg, pierce, S_BOLT)
+        }
+        let rear = stack_u(g, UP_REAR).to_u64()
+        for k in 0..rear {
+            let off = (k.to_f32() - (rear.to_f32() - 1.0) * 0.5) * 0.14
+            add_shot(mut g, g.px, sy, g.pz, a + PI + off, dmg * 0.8, pierce, S_BOLT)
+        }
+    }
+    g.orbit_ang += dt * 3.4
+}
+
+/// Every weapon besides the staff.
+fn update_weapons(mut g: Game, dt: f32) {
+    let cdm = cooldown_mult(g)
+    let area = area_mult(g)
+    let dm = dmg_mult(g)
+    // Heartbeat Nova: a ring of bolts.
+    let nova = stack(g, UP_NOVA)
+    if nova > 0.0 {
+        g.nova_cd -= dt
+        if g.nova_cd <= 0.0 {
+            g.nova_cd = (4.0 - 0.35 * nova) * cdm
+            let n: u64 = 10u64 + (nova * 4.0).to_u64()
+            let base = g.rng.range_f32(0.0, TAU)
+            for k in 0..n {
+                add_shot(mut g, g.px, 1.0, g.pz, base + k.to_f32() * TAU / n.to_f32(), stat_damage(g) * 1.2, 1u32, S_SHARD)
+            }
+            ring(mut g, g.px, g.pz, 3.5, 0.3, C_RED)
+        }
+    }
+    // Crimson Scythe: a sweep that reaps everything close.
+    let scythe = stack(g, UP_SCYTHE)
+    if scythe > 0.0 {
+        g.scythe_cd -= dt
+        let r = 3.4 * area * (1.0 + 0.07 * scythe)
+        if g.scythe_cd <= 0.0 && nearest_enemy(g, g.px, g.pz, r + 2.0) is .Some(_) {
+            g.scythe_cd = (2.2 - 0.12 * scythe) * cdm
+            let dmg = 9.0 * (1.0 + 0.3 * scythe) * dm
+            for i in 0..g.enemies.len() {
+                let e = g.enemies[i]
+                if e.dead || e.spawn > 0.0 { continue }
+                let d2 = dist2(e.x, e.z, g.px, g.pz)
+                if d2 < (r + e.r) * (r + e.r) {
+                    let a = angle_to(g.px, g.pz, e.x, e.z)
+                    hurt_enemy(mut g, i, dmg, a + PI * 0.5)
+                    if e.kind < K_GOLEM && !g.enemies[i].dead {
+                        g.enemies[i].x += std.f32.cos(a) * 1.2
+                        g.enemies[i].z += std.f32.sin(a) * 1.2
+                    }
+                }
+            }
+            g.slashes.push(Slash { r, ang: g.heading, life: 0.32, dur: 0.32 })
+            g.shake = std.f32.max(g.shake, 0.12)
+        }
+    }
+    // Vein Lightning: chains through a crowd.
+    let zap = stack(g, UP_LIGHTNING)
+    if zap > 0.0 {
+        g.zap_cd -= dt
+        if g.zap_cd <= 0.0 {
+            let skip: Vec<u64> = []
+            if random_enemy(mut g, g.px, g.pz, 18.0, skip) is .Some(first) {
+                g.zap_cd = (1.6 - 0.08 * zap) * cdm
+                let dmg = 8.0 * (1.0 + 0.3 * zap) * dm
+                let hops: u64 = 2u64 + zap.to_u64()
+                let fx = g.px
+                let fz = g.pz
+                let fy = g.py + 2.1
+                let cur = first
+                for _ in 0..hops {
+                    let e = g.enemies[cur]
+                    g.zaps.push(Zap { ax: fx, az: fz, ay: fy, bx: e.x, bz: e.z, life: 0.22, seed: (g.rng.next() >> 33u64).to_u32() })
+                    skip.push(e.id)
+                    hurt_enemy(mut g, cur, dmg, angle_to(fx, fz, e.x, e.z))
+                    spark(mut g, e.x, 1.0, e.z, C_WHITE, 3u64, 5.0, 0.2, P_SPARK)
+                    fx = e.x
+                    fz = e.z
+                    fy = 1.0
+                    if random_enemy(mut g, fx, fz, 7.0, skip) is .Some(next) { cur = next } else { break }
+                }
+            } else {
+                g.zap_cd = 0.3
+            }
+        }
+    }
+    // Blood Meteor: clots rain onto random foes.
+    let meteor = stack(g, UP_METEOR)
+    if meteor > 0.0 {
+        g.meteor_cd -= dt
+        if g.meteor_cd <= 0.0 {
+            g.meteor_cd = (3.0 - 0.15 * meteor) * cdm
+            let n: u64 = 1u64 + (meteor / 2.0).to_u64()
+            let none: Vec<u64> = []
+            for _ in 0..n {
+                let (tx, tz) = if random_enemy(mut g, g.px, g.pz, 22.0, none) is .Some(t) { (g.enemies[t].x, g.enemies[t].z) } else {
+                    let a = g.rng.range_f32(0.0, TAU)
+                    (g.px + std.f32.cos(a) * 8.0, g.pz + std.f32.sin(a) * 8.0)
+                }
+                let dur = g.rng.range_f32(0.6, 0.9)
+                g.meteors.push(Meteor { x: tx, z: tz, t: dur, dur, r: 2.6 * area * (1.0 + 0.05 * meteor), dmg: 24.0 * (1.0 + 0.3 * meteor) * dm })
+            }
+        }
+    }
+    for mi in 0..g.meteors.len() {
+        let m = g.meteors[mi]
+        m.t -= dt
+        g.meteors[mi].t = m.t
+        if m.t <= 0.0 {
+            for i in 0..g.enemies.len() {
+                let e = g.enemies[i]
+                if !e.dead && e.spawn <= 0.0 && dist2(e.x, e.z, m.x, m.z) < (m.r + e.r) * (m.r + e.r) {
+                    hurt_enemy(mut g, i, m.dmg, angle_to(m.x, m.z, e.x, e.z))
+                }
+            }
+            bleed(mut g, m.x, 0.4, m.z, 24u64, 9.0, 0.0, 0.0)
+            spark(mut g, m.x, 0.3, m.z, C_DUST, 8u64, 5.0, 0.7, P_DUST)
+            splat(mut g, m.x, m.z, m.r * 0.7)
+            ring(mut g, m.x, m.z, m.r * 1.2, 0.35, C_BLOOD)
+            g.shake = std.f32.max(g.shake, 0.2)
+        }
+    }
+    g.meteors.retain { m => m.t > 0.0 }
+    // Crimson Halo: a constant burning ring.
+    let halo = stack(g, UP_AURA)
+    if halo > 0.0 {
+        let r = stat_aura_radius(g)
+        let dps = 6.0 * (1.0 + 0.4 * halo) * dm
+        for i in 0..g.enemies.len() {
+            let e = g.enemies[i]
+            if !e.dead && e.spawn <= 0.0 && dist2(e.x, e.z, g.px, g.pz) < (r + e.r) * (r + e.r) {
+                hurt_enemy(mut g, i, dps * dt, angle_to(g.px, g.pz, e.x, e.z))
+            }
+        }
+    }
+    // Bone Lance: hurled the way the hero runs.
+    let lance = stack(g, UP_LANCE)
+    if lance > 0.0 {
+        g.lance_cd -= dt
+        if g.lance_cd <= 0.0 {
+            g.lance_cd = (1.4 - 0.06 * lance) * cdm
+            let n: u64 = 1u64 + (lance / 3.0).to_u64()
+            for k in 0..n {
+                let off = (k.to_f32() - (n.to_f32() - 1.0) * 0.5) * 0.16
+                add_shot(mut g, g.px, g.py + 1.2, g.pz, g.heading + off, 18.0 * (1.0 + 0.3 * lance) * dm, 999u32, S_LANCE)
+            }
+        }
+    }
+    // Orbiting Fangs.
+    let fangs = stack_u(g, UP_ORBIT).to_u64()
+    if fangs > 0u64 {
+        let rad = stat_orbit_radius(g)
+        let dps = 16.0 * (1.0 + 0.15 * fangs.to_f32()) * dm
+        for k in 0..fangs {
+            let a = g.orbit_ang + k.to_f32() * TAU / fangs.to_f32()
+            let bx = g.px + std.f32.cos(a) * rad
+            let bz = g.pz + std.f32.sin(a) * rad
+            for i in 0..g.enemies.len() {
+                let e = g.enemies[i]
+                if !e.dead && e.spawn <= 0.0 && dist2(e.x, e.z, bx, bz) < (0.6 + e.r) * (0.6 + e.r) {
+                    hurt_enemy(mut g, i, dps * dt, a + PI * 0.5)
+                }
+            }
+        }
+    }
+}
+
+fn update_shots(mut g: Game, dt: f32) {
+    let homing = stack(g, UP_HOMING) * 3.2
+    let splash = stack(g, UP_SPLASH)
+    let crit = stack(g, UP_CRIT) * 0.1
+    let area = area_mult(g)
+    for si in 0..g.shots.len() {
+        let s = g.shots[si]
+        if s.dead { continue }
+        if homing > 0.0 && s.kind != S_LANCE {
+            if nearest_enemy(g, s.x, s.z, 9.0) is .Some(ti) {
+                let cur = std.f32.atan2(s.vz, s.vx)
+                let want = angle_to(s.x, s.z, g.enemies[ti].x, g.enemies[ti].z)
+                let d = std.f32.rem_euclid(want - cur + PI, TAU) - PI
+                let turn = std.f32.clamp(d, -homing * dt, homing * dt)
+                let sp = std.f32.sqrt(s.vx * s.vx + s.vz * s.vz)
+                let (sn, cs) = std.f32.sin_cos(cur + turn)
+                s.vx = cs * sp
+                s.vz = sn * sp
+            }
+        }
+        s.x += s.vx * dt
+        s.z += s.vz * dt
+        s.y += (1.0 - s.y) * std.f32.min(1.0, dt * 4.0)
+        s.life -= dt
+        if s.life <= 0.0 || s.x * s.x + s.z * s.z > (WORLD_R + 2.0) * (WORLD_R + 2.0) { s.dead = true }
+        if !s.dead {
+            let sdir = std.f32.atan2(s.vz, s.vx)
+            let sr: f32 = if s.kind == S_LANCE { 0.7 } else { 0.35 }
+            for ei in 0..g.enemies.len() {
+                let e = g.enemies[ei]
+                if e.dead || e.spawn > 0.0 || e.id == s.last_hit { continue }
+                if dist2(s.x, s.z, e.x, e.z) < (e.r + sr) * (e.r + sr) {
+                    let dmg = if crit > 0.0 && g.rng.unit_f32() < crit { s.dmg * 2.5 } else { s.dmg }
+                    if dmg > s.dmg { spark(mut g, s.x, s.y, s.z, C_GOLD, 5u64, 6.0, 0.25, P_SPARK) }
+                    hurt_enemy(mut g, ei, dmg, sdir)
+                    if splash > 0.0 && s.kind == S_BOLT {
+                        let sd = dmg * 0.35 * splash
+                        let rr = 2.4 * area
+                        for ej in 0..g.enemies.len() {
+                            if ej == ei { continue }
+                            let o = g.enemies[ej]
+                            if !o.dead && o.spawn <= 0.0 && dist2(s.x, s.z, o.x, o.z) < (rr + o.r) * (rr + o.r) {
+                                hurt_enemy(mut g, ej, sd, angle_to(s.x, s.z, o.x, o.z))
+                            }
+                        }
+                        ring(mut g, s.x, s.z, rr, 0.2, C_BLOOD)
+                    }
+                    s.last_hit = e.id
+                    if s.pierce == 0u32 {
+                        s.dead = true
+                        break
+                    }
+                    s.pierce -= 1u32
+                }
+            }
+        }
+        g.shots[si] = s
+    }
+}
+
+fn update_gems(mut g: Game, dt: f32) {
+    let mag = stat_magnet(g)
+    let gained: u32 = 0u32
+    for gm in mut g.gems {
+        if gm.dead { continue }
+        gm.age += dt
+        let d2 = dist2(gm.x, gm.z, g.px, g.pz)
+        if d2 < mag * mag { gm.pull = true }
+        if gm.pull && g.phase == .Playing {
+            let d = std.f32.sqrt(d2)
+            let sp = 12.0 + gm.age * 2.0
+            if d > 0.01 {
+                gm.x += (g.px - gm.x) / d * std.f32.min(sp * dt, d)
+                gm.z += (g.pz - gm.z) / d * std.f32.min(sp * dt, d)
+            }
+            if d < 0.9 {
+                gm.dead = true
+                gained += gm.val
+            }
+        }
+    }
+    if gained > 0u32 { gain_xp(mut g, gained) }
+}
+
+fn update_fx(mut g: Game, dt: f32) {
+    let landed: Vec<Part> = []
+    for p in mut g.parts {
+        p.life -= dt
+        p.x += p.vx * dt
+        p.y += p.vy * dt
+        p.z += p.vz * dt
+        if p.kind == P_DUST {
+            p.vx *= 0.92
+            p.vz *= 0.92
+            p.vy *= 0.92
+        } else {
+            p.vy -= 22.0 * dt
+        }
+        if p.y < 0.05 {
+            if p.kind == P_DROP {
+                // A droplet that hits the ground becomes a small stain.
+                landed.push(p)
+                p.life = 0.0
+            } else {
+                p.y = 0.05
+                p.vy = -p.vy * 0.3
+                p.vx *= 0.6
+                p.vz *= 0.6
+            }
+        }
+    }
+    g.parts.retain { p => p.life > 0.0 }
+    for p in landed {
+        if g.rng.below(4u64) == 0u64 { splat(mut g, p.x, p.z, p.size * 2.2) }
+    }
+    for r in mut g.rings { r.life -= dt }
+    g.rings.retain { r => r.life > 0.0 }
+    for s in mut g.splats { s.life -= dt }
+    g.splats.retain { s => s.life > 0.0 }
+    for s in mut g.slashes { s.life -= dt }
+    g.slashes.retain { s => s.life > 0.0 }
+    for z in mut g.zaps { z.life -= dt }
+    g.zaps.retain { z => z.life > 0.0 }
+    g.shake = std.f32.max(g.shake - dt * 2.2, 0.0)
+    g.banner_t = std.f32.max(g.banner_t - dt, 0.0)
+    g.wave_flash = std.f32.max(g.wave_flash - dt * 0.8, 0.0)
+}
+
+/// Advances one simulation step of `dt` seconds.
+pub fn step(mut g: Game, dt: f32) {
+    match g.phase {
+        .Playing => {
+            g.time += dt
+            director(mut g, dt)
+            update_player(mut g, dt)
+            update_enemies(mut g, dt)
+            update_weapons(mut g, dt)
+            update_shots(mut g, dt)
+            update_gems(mut g, dt)
+            update_fx(mut g, dt)
+            g.enemies.retain { e => !e.dead }
+            g.shots.retain { s => !s.dead }
+            g.gems.retain { gm => !gm.dead }
+            if (g.pending > 0u32 || g.lucky > 0u32) && g.phase == .Playing {
+                g.offers = roll_offers(mut g.rng, g.stacks.view_of(), g.lucky > 0u32)
+                g.phase = .LevelUp
+            }
+        }
+        .Dying => {
+            g.dying_t += dt
+            update_enemies(mut g, dt * 0.35)
+            update_fx(mut g, dt)
+            g.cam_yaw += dt * 0.4
+            g.hurt = std.f32.max(g.hurt - dt * 0.4, 0.0)
+            if g.dying_t > 2.4 { finish_run(mut g) }
+        }
+        .Title => update_fx(mut g, dt),
+        .Over => {
+            g.cam_yaw += dt * 0.1
+            update_fx(mut g, dt)
+        }
+        _ => {}
+    }
+}
+
+fn finish_run(mut g: Game) {
+    g.phase = .Over
+    g.rank = board_rank(g.board.view_of(), g.kills, g.time.to_u64())
+    g.entering = g.rank < BOARD_SIZE
+    g.board_note = ""
+    if g.autopilot { g.entering = false }
+}
+
+/// Commits the typed name to the board and asks the host loop to save it.
+pub fn submit_name(mut g: Game) {
+    if !g.entering { return }
+    g.entering = false
+    let s = Score { name: clean_name(g.name), kills: g.kills, secs: g.time.to_u64(), level: g.level.to_u64(), strain: "WAVE ${g.wave} ${strain_name(g.strain)}" }
+    g.rank = board_insert(mut g.board, move s)
+    g.save_req = true
+}
+
+/// The third-person camera for the current frame.
+pub fn game_cam(g: Game) -> Cam {
+    if g.phase == .Title {
+        let a = g.real * 0.07
+        let eye = v3(std.f32.cos(a) * 24.0, 8.0, std.f32.sin(a) * 24.0)
+        return Cam.look(eye, v3(0.0, 3.0, 0.0), 1.0, g.w, g.h)
+    }
+    let (s, c) = std.f32.sin_cos(g.cam_yaw)
+    let shx = std.f32.sin(g.real * 61.0) * g.shake * 0.25
+    let shy = std.f32.cos(g.real * 53.0) * g.shake * 0.25
+    let base = v3(g.cam_x, g.py * 0.35, g.cam_z)
+    let p = g.cam_pitch
+    let dist: f32 = if g.phase == .Over || g.phase == .Dying { 13.0 } else { 9.5 - p * 2.0 }
+    let eye = base.add(v3(-c * dist + shx, std.f32.max(5.6 + p * 7.0 + shy, 1.2), -s * dist))
+    let target = base.add(v3(c * 4.0, 1.5, s * 4.0))
+    Cam.look(eye, target, 1.05, g.w, g.h)
+}
+
+test "a run starts with a choice of three weapons" {
+    let g = Game {}
+    start_run(mut g, 42u64)
+    assert g.phase == .LevelUp && g.starting && g.offers.len() == 3u64
+    for id in g.offers { assert upgrade_is_weapon(id) }
+    assert g.obst.len() > 100u64 && g.chests.len() == 4u64
+    pick_offer(mut g, 0u64)
+    assert g.phase == .Playing
+}
+
+test "held keys move the hero relative to the camera" {
+    let g = Game {}
+    start_run(mut g, 3u64)
+    pick_offer(mut g, 0u64)
+    g.cam_yaw = 0.0
+    g.held = key_bit(119u32)
+    let (x, z) = move_dir(g)
+    assert x > 0.99 && std.f32.abs(z) < 0.01
+    g.held = key_bit(100u32)
+    let (x2, z2) = move_dir(g)
+    assert std.f32.abs(x2) < 0.01 && z2 > 0.99
+}
+
+test "mouse movement turns the camera one-to-one, and edges keep turning without a lock" {
+    let g = Game {}
+    start_run(mut g, 4u64)
+    pick_offer(mut g, 0u64)
+    let y0 = g.cam_yaw
+    mouse_look(mut g, 100.0, 0.0)
+    assert std.f32.abs(g.cam_yaw - y0 - 100.0 * g.sens) < 0.0001
+    mouse_look(mut g, 0.0, 100000.0)
+    assert g.cam_pitch == 0.55
+    g.mouse_in = true
+    g.w = 1000.0
+    g.mx = 500.0
+    assert steer_amount(g) == 0.0
+    g.mx = 999.0
+    assert steer_amount(g) > 0.9
+    g.locked = true
+    assert steer_amount(g) == 0.0
+}
+
+test "touching a foe hurts, jumping over a slime does not" {
+    let g = Game {}
+    start_run(mut g, 5u64)
+    pick_offer(mut g, 0u64)
+    g.iframes = 0.0
+    g.enemies.clear()
+    g.enemies.push(Enemy { id: 99u64, kind: K_SLIME, x: g.px + 0.3, z: g.pz, hp: 3.0, maxhp: 3.0, r: 0.7, spawn: 0.0 })
+    g.py = 2.0
+    update_enemies(mut g, 0.001)
+    assert g.hp == 4u32
+    g.py = 0.0
+    update_enemies(mut g, 0.001)
+    assert g.hp == 3u32
+}
+
+test "waves raise difficulty without end" {
+    let g = Game {}
+    start_run(mut g, 9u64)
+    pick_offer(mut g, 0u64)
+    let h1 = hp_mult(g)
+    for _ in 0..12 { next_wave(mut g) }
+    assert g.wave == 13u32
+    assert hp_mult(g) > h1 * 8.0
+    assert contact_damage(g) == 4u32
+}
+
+test "kills level the hero through crystals and leave blood" {
+    let g = Game {}
+    g.autopilot = true
+    g.god = true
+    start_run(mut g, 7u64)
+    pick_offer(mut g, 0u64)
+    let levelups: u64 = 0u64
+    for _ in 0..7200 {
+        g.real += 1.0 / 60.0
+        step(mut g, 1.0 / 60.0)
+        if g.phase == .LevelUp {
+            levelups += 1u64
+            pick_offer(mut g, 0u64)
+        }
+    }
+    assert g.time > 119.0
+    assert g.wave >= 2u32
+    assert g.kills > 0u64
+    assert levelups > 0u64
+    assert g.splats.len() > 0u64
+}
