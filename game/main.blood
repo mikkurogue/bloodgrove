@@ -10,7 +10,7 @@ fn shell(_g: Game, mut sh: ui.app.Shell<ui.app.Main, Msg>) {
 fn new_seed() -> u64 { std.rand.splitmix_mix(std.perf.now_ns()) }
 
 fn begin(mut g: Game) {
-    start_run(mut g, new_seed())
+    start_run(mut g, if g.seed_fix > 0u64 { g.seed_fix } else { new_seed() })
 }
 
 /// Removes the last character of `s`.
@@ -40,13 +40,14 @@ fn on_key(mut g: Game, code: u32, typed: u32) {
         .Playing => {
             if code == KC_SPACE { try_jump(mut g) }
             if code == 102u32 { use_bomb(mut g) }
+            if code == KC_TAB { g.show_stats = !g.show_stats }
             if code == KC_ESC || code == 112u32 {
                 g.phase = .Paused
                 g.held = 0u64
             }
         }
         .LevelUp => {
-            if code >= 49u32 && code <= 51u32 { pick_offer(mut g, (code - 49u32).to_u64()) }
+            if code >= 49u32 && code <= 52u32 { pick_offer(mut g, (code - 49u32).to_u64()) }
             if code == 114u32 { reroll(mut g) }
         }
         .Paused => { if code == KC_ESC || code == KC_SPACE || code == KC_ENTER || code == 112u32 { g.phase = .Playing } }
@@ -80,10 +81,34 @@ fn on_press(mut g: Game, right: bool, _x: f32) {
     }
 }
 
+fn top_source(g: Game) -> str {
+    let best: u64 = 0u64
+    for s in 0..SRC_COUNT { if g.dmg_by[s] > g.dmg_by[best] { best = s } }
+    "${source_name(best)} ${(g.dmg_by[best] / std.f32.max(g.dmg_total, 1.0) * 100.0).to_u64()}%"
+}
+
+/// The autopilot's choice among the offered cards: weapons first, then raw damage.
+fn auto_pick(g: Game) -> u64 {
+    if g.picking_god { return 0u64 }
+    let best: u64 = 0u64
+    let score: i64 = -1i64
+    for i in 0..g.offers.len() {
+        let id = g.offers[i]
+        let s: i64 = if upgrade_is_weapon(id) { 50i64 - (stack_u(g, id).to_i64() * 4i64) }
+            else if id == UP_DAMAGE { 40i64 } else if id == UP_FIRERATE { 35i64 } else if id == UP_MULTI { 30i64 }
+            else if id == UP_MAXHP { 20i64 } else { 10i64 + upgrade_rarity(id).to_i64() * 5i64 }
+        if s > score {
+            score = s
+            best = i
+        }
+    }
+    best
+}
+
 /// One frame of autopilot, used by `--autopilot` for demos and headless screenshots.
 fn autopilot(mut g: Game) {
     if g.phase == .Title { begin(mut g) }
-    if g.phase == .LevelUp { pick_offer(mut g, 0u64) }
+    if g.phase == .LevelUp { pick_offer(mut g, auto_pick(g)) }
     if g.phase == .Playing {
         let crowd = g.enemies.count { e => dist2(e.x, e.z, g.px, g.pz) < 25.0 }
         if g.bombs > 0u32 && crowd > 14u64 { use_bomb(mut g) }
@@ -189,18 +214,106 @@ pub fn main() -> u8 {
         g.autopilot = args.contains("--autopilot")
         g.god = args.contains("--god")
         g.stress = args.contains("--stress")
+        if arg_value(args.view_of(), "--showcase") is .Some(sc) { g.showcase = std.num.parse_u64(sc) ?? 99u64 }
         g.no_input = args.contains("--no-input")
+        if arg_value(args.view_of(), "--seed") is .Some(sd) { g.seed_fix = std.num.parse_u64(sd) ?? 0u64 }
         if arg_value(args.view_of(), "--name") is .Some(n) { g.name = n }
         // --warp N fast-forwards N seconds of autopiloted play before the window opens.
         if arg_value(args.view_of(), "--warp") is .Some(w) {
             let secs = std.num.parse_u64(w) ?? 0u64
             begin(mut g)
             let frames = secs * 60u64
-            for _ in 0..frames {
+            for fi in 0..frames {
                 g.real += 1.0 / 60.0
                 autopilot(mut g)
                 step(mut g, 1.0 / 60.0)
+                if args.contains("--trace") && fi % 600u64 == 0u64 {
+                    std.sys.Stdio.write_out("t=${g.time.to_u64()} kills=${g.kills} lvl=${g.level} hp=${g.hp} foes=${g.enemies.len()} dps=${run_dps(g).to_u64()} hpx=${hp_mult(g)} rag=${g.rag_wave} jarls=${g.jarls_slain} top=${top_source(g)} siphon=${g.siphon} crit=${stat_crit(g)}x${stat_crit_mult(g)} dm=${dmg_mult(g)} god=${g.patron}\n") ?? ()
+                }
             }
+        }
+        // --give 38,40 grants those upgrades (three levels each) after any warp, for testing.
+        if arg_value(args.view_of(), "--give") is .Some(list) {
+            for part in list.split(",") {
+                let id = std.num.parse_u64(part) ?? 999u64
+                if id < UPGRADE_COUNT && g.stacks.len() == UPGRADE_COUNT { g.stacks[id] = g.stacks[id] + 3u32 }
+            }
+        }
+        if args.contains("--trace") {
+            // Where a frame's time goes, in the state the warp left behind.
+            let t0 = std.perf.now_ns()
+            for _ in 0..60 { step(mut g, 1.0 / 60.0) }
+            let t1 = std.perf.now_ns()
+            let tris: u64 = 0u64
+            for _ in 0..60 { tris = build_scene(g).len() }
+            let t2 = std.perf.now_ns()
+            let f = Frame { cam: game_cam(g) }
+            f.detail = std.f32.clamp(1.25 - g.enemies.len().to_f32() / 200.0, 0.55, 1.0)
+            if g.enemies.len() > FULL_FOES {
+                let ds: Vec<f32> = []
+                for e in g.enemies { ds.push(dist2(e.x, e.z, f.cam.eye.x, f.cam.eye.z)) }
+                ds.sort_by_key { d => (d * 100.0).to_u64() }
+                f.full_d2 = ds[std.num.min(full_count(g.enemies.len()), ds.len() - 1u64)] + 4.0
+            }
+            let q0 = std.perf.now_ns()
+            for _ in 0..20 { draw_sky(mut f, g) }
+            let q1 = std.perf.now_ns()
+            for _ in 0..20 { draw_terrain(mut f, g) }
+            let q2 = std.perf.now_ns()
+            for _ in 0..20 { draw_obstacles(mut f, g); draw_altars(mut f, g); draw_shrines(mut f, g); draw_chests(mut f, g) }
+            let q3 = std.perf.now_ns()
+            for _ in 0..20 { for e in g.enemies { draw_enemy(mut f, g, e) } }
+            let q4 = std.perf.now_ns()
+            for _ in 0..20 { draw_gems(mut f, g); draw_shots(mut f, g) }
+            let q5 = std.perf.now_ns()
+            for _ in 0..20 { draw_fx(mut f, g) }
+            let q6 = std.perf.now_ns()
+            for _ in 0..20 { draw_hud_shapes(mut f, g); draw_player(mut f, g) }
+            let q7 = std.perf.now_ns()
+            let r0 = std.perf.now_ns()
+            for _ in 0..20 { for e in g.enemies { f.shadow(g, e.x, e.z, e.r * 0.85, 0.35) } }
+            let r1 = std.perf.now_ns()
+            for _ in 0..20 { for e in g.enemies { let _ = ground_h(g, e.x, e.z) } }
+            let r2 = std.perf.now_ns()
+            let far: u64 = 0u64
+            let prs: f32 = 0.0
+            let kinds: [u64; 6] = [0u64, 0u64, 0u64, 0u64, 0u64, 0u64]
+            for e in g.enemies {
+                let pr = f.screen_r(v3(e.x, ground_h(g, e.x, e.z), e.z), e.r)
+                prs += pr
+                if pr < 18.0 { far += 1u64 }
+                kinds[e.kind.to_u64()] += 1u64
+            }
+            let h = Frame { cam: game_cam(g) }
+            h.detail = f.detail
+            h.full_d2 = f.full_d2
+            draw_sky(mut h, g)
+            let c0 = h.bg.len() + h.obj.len()
+            draw_terrain(mut h, g)
+            let c1 = h.bg.len() + h.obj.len()
+            draw_obstacles(mut h, g)
+            draw_altars(mut h, g)
+            draw_shrines(mut h, g)
+            let c2 = h.obj.len() + h.bg.len()
+            for e in g.enemies { draw_enemy(mut h, g, e) }
+            let c3 = h.obj.len() + h.bg.len()
+            draw_gems(mut h, g)
+            draw_shots(mut h, g)
+            let c4 = h.obj.len() + h.bg.len()
+            draw_fx(mut h, g)
+            let c5 = h.obj.len() + h.bg.len()
+            draw_player(mut h, g)
+            let c6 = h.obj.len() + h.bg.len()
+            draw_hud_shapes(mut h, g)
+            std.sys.Stdio.write_out("tris: sky ${c0} terrain ${c1 - c0} props ${c2 - c1} foes ${c3 - c2} gems/shots ${c4 - c3} fx ${c5 - c4} hero ${c6 - c5} hud ${h.fg.len()}\n") ?? ()
+            std.sys.Stdio.write_out("far ${far}/${g.enemies.len()} mean pr ${prs / g.enemies.len().to_f32()} focal ${f.cam.focal} kinds ${kinds[0]} ${kinds[1]} ${kinds[2]} ${kinds[3]} ${kinds[4]} ${kinds[5]}\n") ?? ()
+            std.sys.Stdio.write_out("shadows ${(r1 - r0) / 20000u64} us, ground_h ${(r2 - r1) / 20000u64} us\n") ?? ()
+            let n = f.items.len()
+            let q8 = std.perf.now_ns()
+            f.items.sort_by_key { it => it.key }
+            let q9 = std.perf.now_ns()
+            std.sys.Stdio.write_out("stages us: sky ${(q1 - q0) / 20000u64} terrain ${(q2 - q1) / 20000u64} props ${(q3 - q2) / 20000u64} foes ${(q4 - q3) / 20000u64} gems+shots ${(q5 - q4) / 20000u64} fx ${(q6 - q5) / 20000u64} hud+hero ${(q7 - q6) / 20000u64} sort(${n} items x20) ${(q9 - q8) / 1000u64}; gems ${g.gems.len()} shots ${g.shots.len()}\n") ?? ()
+            std.sys.Stdio.write_out("profile: step ${(t1 - t0) / 60000u64} us, scene ${(t2 - t1) / 60000u64} us, ${tris} tris, ${g.enemies.len()} foes, ${g.parts.len()} parts\n") ?? ()
         }
         if arg_value(args.view_of(), "--bench") is .Some(b) {
             g.bench = g.real + (std.num.parse_u64(b) ?? 5u64).to_f32()
@@ -209,7 +322,8 @@ pub fn main() -> u8 {
         }
         if arg_value(args.view_of(), "--phase") is .Some(p) {
             if p == "levelup" && g.phase == .Playing {
-                g.offers = roll_offers(mut g.rng, g.stacks.view_of(), false)
+                g.picking_god = false
+                g.offers = roll_offers_n(mut g.rng, g.stacks.view_of(), false, card_count(g))
                 g.phase = .LevelUp
             }
             if p == "over" { g.phase = .Over; g.entering = true; g.rank = 0u64 }

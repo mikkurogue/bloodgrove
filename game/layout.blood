@@ -1,0 +1,128 @@
+namespace bloodgame
+
+/// Screen rectangles shared by the HUD art (triangles) and the HUD text (views), in logical points.
+@derive(Copy)
+pub struct Rect { x: f32, y: f32, w: f32, h: f32 }
+
+pub fn Rect.cx(r: Rect) -> f32 { r.x + r.w * 0.5 }
+pub fn Rect.contains(r: Rect, x: f32, y: f32) -> bool { x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h }
+
+pub const LINE_H: f32 = 17.0
+
+pub fn lay_kills(_g: Game) -> Rect { Rect { x: 18.0, y: 14.0, w: 190.0, h: 76.0 } }
+
+pub fn lay_obj(g: Game) -> Rect {
+    let w: f32 = 380.0
+    Rect { x: (g.w - w) * 0.5, y: 12.0, w, h: 100.0 }
+}
+
+pub fn lay_info(g: Game) -> Rect {
+    let w: f32 = 220.0
+    Rect { x: g.w - 18.0 - w, y: 14.0, w, h: if g.patron != GOD_NONE { 86.0 } else { 76.0 } }
+}
+
+pub fn lay_boss(g: Game) -> Rect {
+    let w = std.f32.min(560.0, g.w * 0.5)
+    Rect { x: (g.w - w) * 0.5, y: 124.0, w, h: 40.0 }
+}
+
+pub fn lay_vitals(g: Game) -> Rect {
+    let h: f32 = 100.0
+    Rect { x: 18.0, y: g.h - 18.0 - h, w: 300.0, h }
+}
+
+pub fn lay_xp(g: Game) -> Rect {
+    let w = std.f32.min(g.w * 0.38, 540.0)
+    Rect { x: (g.w - w) * 0.5 + 16.0, y: g.h - 34.0, w, h: 14.0 }
+}
+
+/// What the build panel lists: owned weapons, then a separator (`UPGRADE_COUNT`), then boons.
+pub fn build_list(g: Game) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for id in 0..UPGRADE_COUNT {
+        if upgrade_is_weapon(id) && stack_u(g, id) > 0u32 { out.push(id) }
+    }
+    let w = out.len()
+    for id in 0..UPGRADE_COUNT {
+        if !upgrade_is_weapon(id) && stack_u(g, id) > 0u32 {
+            if out.len() == w && w > 0u64 { out.push(UPGRADE_COUNT) }
+            out.push(id)
+        }
+    }
+    out
+}
+
+pub fn lay_build(g: Game, lines: u64) -> Rect {
+    let w: f32 = 250.0
+    let h = 36.0 + LINE_H * lines.to_f32()
+    Rect { x: g.w - 18.0 - w, y: g.h - 18.0 - h, w, h }
+}
+
+pub const STAT_LINES: u64 = 16u64
+
+pub fn lay_stats(_g: Game) -> Rect { Rect { x: 18.0, y: 140.0, w: 236.0, h: 40.0 + LINE_H * STAT_LINES.to_f32() } }
+
+pub fn lay_card(g: Game, i: u64, n: u64) -> Rect {
+    let cw: f32 = 262.0
+    let ch: f32 = 300.0
+    let gap: f32 = 26.0
+    let total = n.to_f32() * cw + (n.to_f32() - 1.0) * gap
+    let x0 = (g.w - total) * 0.5
+    Rect { x: x0 + i.to_f32() * (cw + gap), y: g.h * 0.5 - ch * 0.5 + 24.0, w: cw, h: ch }
+}
+
+/// The card under the mouse on the level-up screen, if any.
+pub fn hover_card(g: Game) -> u64 {
+    if g.phase != .LevelUp || !g.mouse_in { return 99u64 }
+    for i in 0..g.offers.len() {
+        if lay_card(g, i, g.offers.len()).contains(g.mx, g.my) { return i }
+    }
+    99u64
+}
+
+pub fn lay_title(g: Game) -> Rect {
+    let w = std.f32.min(860.0, g.w - 40.0)
+    let h: f32 = 600.0
+    Rect { x: (g.w - w) * 0.5, y: std.f32.max((g.h - h) * 0.5, 10.0), w, h }
+}
+
+pub fn lay_over(g: Game) -> Rect {
+    let w = std.f32.min(980.0, g.w - 40.0)
+    let h = std.f32.min(700.0, g.h - 30.0)
+    Rect { x: (g.w - w) * 0.5, y: (g.h - h) * 0.5, w, h }
+}
+
+/// Compact numbers for floating text and tallies: 950, 12.4k, 3.1M.
+pub fn fmt_num(v: f32) -> str {
+    if v < 10.0 {
+        let t = (v * 10.0 + 0.5).to_u64()
+        if t % 10u64 == 0u64 { return "${t / 10u64}" }
+        return "${t / 10u64}.${t % 10u64}"
+    }
+    if v < 10000.0 { return "${(v + 0.5).to_u64()}" }
+    if v < 1000000.0 {
+        let t = (v / 100.0 + 0.5).to_u64()
+        return if t >= 1000u64 { "${t / 10u64}k" } else { "${t / 10u64}.${t % 10u64}k" }
+    }
+    if v < 1000000000.0 {
+        let t = (v / 100000.0 + 0.5).to_u64()
+        return if t >= 1000u64 { "${t / 10u64}M" } else { "${t / 10u64}.${t % 10u64}M" }
+    }
+    let t = (v / 100000000.0 + 0.5).to_u64()
+    "${t / 10u64}.${t % 10u64}B"
+}
+
+pub fn clock(secs: u64) -> str {
+    let m = secs / 60u64
+    let s = secs % 60u64
+    if s < 10u64 { "$m:0$s" } else { "$m:$s" }
+}
+
+test "numbers compact nicely" {
+    assert fmt_num(3.0) == "3"
+    assert fmt_num(2.5) == "2.5"
+    assert fmt_num(950.0) == "950"
+    assert fmt_num(12400.0) == "12.4k"
+    assert fmt_num(3100000.0) == "3.1M"
+    assert clock(65u64) == "1:05"
+}

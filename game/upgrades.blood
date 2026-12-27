@@ -1,7 +1,7 @@
 namespace bloodgame
 
 /// Number of distinct upgrades.
-pub const UPGRADE_COUNT: u64 = 31u64
+pub const UPGRADE_COUNT: u64 = 43u64
 
 // Passives that sharpen the staff and the hero.
 pub const UP_DAMAGE: u64 = 0u64
@@ -37,86 +37,124 @@ pub const UP_GIANT: u64 = 27u64
 pub const UP_AREA: u64 = 28u64
 pub const UP_HASTE: u64 = 29u64
 pub const UP_GREED: u64 = 30u64
+// Passives that bend every weapon.
+pub const UP_AMOUNT: u64 = 31u64
+pub const UP_CRITDMG: u64 = 32u64
+pub const UP_BURN: u64 = 33u64
+pub const UP_CHILL: u64 = 34u64
+pub const UP_LIFESTEAL: u64 = 35u64
+pub const UP_SIPHON: u64 = 36u64
+pub const UP_FURY: u64 = 37u64
+// More weapons.
+pub const UP_HAMMER: u64 = 38u64
+pub const UP_BREATH: u64 = 39u64
+pub const UP_WOLVES: u64 = 40u64
+pub const UP_TRAPS: u64 = 41u64
+pub const UP_BEAM: u64 = 42u64
 
 /// How many extra weapons (beyond the staff) a hero can carry.
 pub const MAX_WEAPONS: u64 = 5u64
 
 /// Upgrades that never run out, so a long run always has something to pick.
-pub const UNCAPPED: u32 = 99u32
+pub const UNCAPPED: u32 = 4000000000u32
 
 pub fn upgrade_is_weapon(id: u64) -> bool {
-    id == UP_ORBIT || id == UP_NOVA || (id >= UP_SCYTHE && id <= UP_LANCE)
+    id == UP_ORBIT || id == UP_NOVA || (id >= UP_SCYTHE && id <= UP_LANCE) || id >= UP_HAMMER
 }
 
 pub fn upgrade_name(id: u64) -> str {
     match id {
-        0 => "Bloodied Edge",
-        1 => "Quickened Pulse",
-        2 => "Split Bolt",
-        3 => "Bone Piercer",
-        4 => "Arterial Spray",
-        5 => "Adrenaline",
-        6 => "Thick Blood",
-        7 => "Orbiting Fangs",
-        8 => "Bloodhound Bolts",
-        9 => "Backstab",
-        10 => "Thunder Flask",
-        11 => "Blood Hunger",
-        12 => "Thorned Hide",
-        13 => "Burst Veins",
-        14 => "Heartbeat Nova",
-        15 => "Lethal Strike",
-        16 => "Vampirism",
-        17 => "Gore Shards",
-        18 => "Clotted Ward",
-        19 => "Feather Step",
-        20 => "Crimson Scythe",
-        21 => "Vein Lightning",
-        22 => "Blood Meteor",
-        23 => "Crimson Halo",
-        24 => "Bone Lance",
-        25 => "Open Wounds",
-        26 => "Reaper's Mark",
-        27 => "Giantsbane",
-        28 => "Swollen Veins",
-        29 => "Racing Heart",
-        _ => "Blood Tithe",
+        0 => "Berserker's Fury",
+        1 => "Raidho's Haste",
+        2 => "Twin Runes",
+        3 => "Piercing Runes",
+        4 => "Far-Flung Runes",
+        5 => "Wolf's Pace",
+        6 => "Troll Blood",
+        7 => "Huginn & Muninn",
+        8 => "Seeking Runes",
+        9 => "Heimdall's Watch",
+        10 => "Mjolnir's Wrath",
+        11 => "Fehu's Pull",
+        12 => "Thorned Mail",
+        13 => "Hagalaz Burst",
+        14 => "Niflheim Nova",
+        15 => "Tyr's Precision",
+        16 => "Mead of Blood",
+        17 => "Bone Splinters",
+        18 => "Algiz Ward",
+        19 => "Valkyrie Wings",
+        20 => "Bloodaxe Whirl",
+        21 => "Thor's Fury",
+        22 => "Muspel Fire",
+        23 => "Rune Circle",
+        24 => "Spear of Gungnir",
+        25 => "Blood Eagle",
+        26 => "Hel's Claim",
+        27 => "Jotunbane",
+        28 => "Ymir's Reach",
+        29 => "Ansuz Insight",
+        30 => "Fehu's Tithe",
+        31 => "Ullr's Quiver",
+        32 => "Odin's Eye",
+        33 => "Kenaz Brand",
+        34 => "Isa's Rime",
+        35 => "Blood Drinker",
+        36 => "Draugr's Hunger",
+        37 => "Berserkergang",
+        38 => "Mjolnir's Flight",
+        39 => "Fimbul Breath",
+        40 => "Geri & Freki",
+        41 => "Thurisaz Snares",
+        _ => "Bifrost",
     }
 }
 
 pub fn upgrade_desc(id: u64) -> str {
     match id {
         0 => "+20% damage for every weapon. Never maxes out",
-        1 => "+15% staff cast rate. Never maxes out",
-        2 => "+1 bolt per cast",
+        1 => "+15% rune-bolt cast rate. Never maxes out",
+        2 => "+1 rune bolt per cast",
         3 => "Bolts pierce +1 more foe",
         4 => "+25% bolt speed and range",
         5 => "+10% run speed",
         6 => "+1 max HP and heal to full",
-        7 => "Fangs circle you, shredding foes. +1 fang per level",
+        7 => "Odin's ravens circle you, tearing foes. +1 raven per level",
         8 => "Bolts curve toward foes",
         9 => "Also cast bolts behind you",
-        10 => "+1 bomb now, bigger blast",
+        10 => "+1 thunder strike now, a wider blast",
         11 => "+40% crystal pickup radius",
         12 => "Foes touching you bleed hard; smaller hitbox",
         13 => "Bolts burst for splash damage",
-        14 => "Every few seconds, a ring of bolts. More per level",
-        15 => "+10% chance of x2.5 critical hits",
+        14 => "Every few seconds, a ring of ice shards. More per level",
+        15 => "+8% critical chance for every weapon",
         16 => "Heal 1 HP every 60 kills (faster per level)",
-        17 => "Kills may burst into 6 bone shards",
+        17 => "Kills may burst into 6 bone splinters",
         18 => "A ward that blocks one hit, then regrows",
         19 => "+1 air jump, +8% jump height",
-        20 => "A whirling blade of blood reaps everything around you",
-        21 => "Lightning leaps through your veins into chains of foes",
-        22 => "Clots of blood rain from the sky onto crowds",
-        23 => "A burning halo hurts and slows foes near you",
-        24 => "Hurl piercing bone lances where you run",
+        20 => "A whirling bloodaxe reaps everything around you",
+        21 => "Thor's lightning leaps through chains of foes",
+        22 => "Burning rocks from Muspelheim rain onto crowds",
+        23 => "A ring of burning runes hurts and slows foes near you",
+        24 => "Hurl piercing spears the way you run",
         25 => "Hits make foes bleed for 30% more over 3s",
-        26 => "Foes below 8% health are executed outright",
-        27 => "+40% damage to golems and totems, plus a sliver of their max HP",
-        28 => "+15% area for blades, halos, meteors, bursts and bombs",
+        26 => "Foes below 8% health are claimed by Hel",
+        27 => "+40% damage to giants and jarls, plus a sliver of their max HP",
+        28 => "+15% size of every weapon: bolts, blasts, beams and beasts",
         29 => "-8% cooldown on every weapon",
-        _ => "+20% XP from blood crystals",
+        30 => "+20% XP from blood crystals",
+        31 => "+1 projectile, strike or beast for every weapon",
+        32 => "+40% critical damage. Never maxes out",
+        33 => "Hits set foes ablaze; burning foes spread fire when they die",
+        34 => "Hits chill foes: slowed, and +8% damage taken per level",
+        35 => "Damage you deal fills a blood chalice that heals you",
+        36 => "Every kill siphons a sliver of power: damage grows all run",
+        37 => "+15% damage for every missing heart",
+        38 => "Hurl a hammer that flies out and back, smashing all in its path",
+        39 => "Breathe a cone of frost ahead, chilling all it touches",
+        40 => "Odin's spirit wolves hunt down foes and tear at them",
+        41 => "Drop thorn runes that burst when foes step on them",
+        _ => "A rainbow beam sweeps around you, burning through crowds",
     }
 }
 
@@ -137,7 +175,7 @@ pub fn upgrade_max(id: u64) -> u32 {
         12 => 5u32,
         13 => 4u32,
         14 => 6u32,
-        15 => 6u32,
+        15 => 8u32,
         16 => 4u32,
         17 => 4u32,
         18 => 3u32,
@@ -146,9 +184,16 @@ pub fn upgrade_max(id: u64) -> u32 {
         25 => 5u32,
         26 => 3u32,
         27 => 5u32,
-        28 => 6u32,
+        28 => 8u32,
         29 => 6u32,
-        _ => 5u32,
+        30 => 5u32,
+        31 => 4u32,
+        32 => UNCAPPED,
+        33 | 34 => 5u32,
+        35 => 4u32,
+        36 => 3u32,
+        37 => 4u32,
+        _ => 8u32,
     }
 }
 
@@ -157,7 +202,7 @@ pub fn upgrade_rarity(id: u64) -> u8 {
     if upgrade_is_weapon(id) { return 2u8 }
     match id {
         0 | 1 | 3 | 4 | 5 | 11 | 30 => 0u8,
-        17 | 18 | 26 => 2u8,
+        17 | 18 | 26 | 31 | 36 | 37 => 2u8,
         _ => 1u8,
     }
 }
@@ -202,18 +247,21 @@ fn offer_weight(id: u64, stacks: [u32], lucky: bool) -> u64 {
 
 /// Picks up to three distinct upgrades not yet maxed, weighted by rarity.
 /// `lucky` rolls (from chests) favour rare and epic upgrades.
-pub fn roll_offers(mut rng: std.rand.Rng, stacks: [u32], lucky: bool) -> Vec<u64> {
+pub fn roll_offers(mut rng: std.rand.Rng, stacks: [u32], lucky: bool) -> Vec<u64> { roll_offers_n(mut rng, stacks, lucky, 3u64) }
+
+/// As `roll_offers`, with `n` cards.
+pub fn roll_offers_n(mut rng: std.rand.Rng, stacks: [u32], lucky: bool, n: u64) -> Vec<u64> {
     let full = weapons_owned(stacks) >= MAX_WEAPONS
     let out: Vec<u64> = []
     let tries: u64 = 0u64
-    while out.len() < 3u64 && tries < 400u64 {
+    while out.len() < n && tries < 400u64 {
         tries += 1u64
         let total: u64 = 0u64
         for id in 0..UPGRADE_COUNT {
             if offerable(id, stacks, full) && !out.contains(id) { total += offer_weight(id, stacks, lucky) }
         }
         if total == 0u64 { break }
-        let pick = rng.below(total)
+        let pick = (rng.next() >> 20u64) % total
         let acc: u64 = 0u64
         for id in 0..UPGRADE_COUNT {
             if offerable(id, stacks, full) && !out.contains(id) {
@@ -228,12 +276,98 @@ pub fn roll_offers(mut rng: std.rand.Rng, stacks: [u32], lucky: bool) -> Vec<u64
     out
 }
 
-/// The opening choice of a run: three different weapons.
-pub fn roll_start_offers(mut rng: std.rand.Rng) -> Vec<u64> {
-    let pool: [u64; 7] = [UP_ORBIT, UP_NOVA, UP_SCYTHE, UP_LIGHTNING, UP_METEOR, UP_AURA, UP_LANCE]
+/// Every weapon a hero can carry besides the rune-axe.
+pub const WEAPON_POOL: [u64; 12] = [UP_ORBIT, UP_NOVA, UP_SCYTHE, UP_LIGHTNING, UP_METEOR, UP_AURA, UP_LANCE, UP_HAMMER, UP_BREATH, UP_WOLVES, UP_TRAPS, UP_BEAM]
+
+/// The opening choice of a run: `n` different weapons.
+pub fn roll_start_offers(mut rng: std.rand.Rng, n: u64) -> Vec<u64> {
+    let out: Vec<u64> = []
+    while out.len() < n {
+        let id = WEAPON_POOL[(rng.next() >> 30u64) % 12u64]
+        if !out.contains(id) { out.push(id) }
+    }
+    out
+}
+
+// ---- patron gods ---------------------------------------------------------------------------
+
+/// Patron gods: chosen at the start of a run, each bends the whole build.
+pub const GOD_COUNT: u64 = 7u64
+pub const GOD_ODIN: u8 = 0u8
+pub const GOD_THOR: u8 = 1u8
+pub const GOD_FREYJA: u8 = 2u8
+pub const GOD_LOKI: u8 = 3u8
+pub const GOD_TYR: u8 = 4u8
+pub const GOD_SKADI: u8 = 5u8
+pub const GOD_HEL: u8 = 6u8
+/// No patron chosen yet.
+pub const GOD_NONE: u8 = 255u8
+
+pub fn god_name(g: u8) -> str {
+    match g {
+        0 => "Odin",
+        1 => "Thor",
+        2 => "Freyja",
+        3 => "Loki",
+        4 => "Tyr",
+        5 => "Skadi",
+        _ => "Hel",
+    }
+}
+
+pub fn god_upper(g: u8) -> str {
+    match g {
+        0 => "ODIN",
+        1 => "THOR",
+        2 => "FREYJA",
+        3 => "LOKI",
+        4 => "TYR",
+        5 => "SKADI",
+        _ => "HEL",
+    }
+}
+
+pub fn god_title(g: u8) -> str {
+    match g {
+        0 => "THE ALLFATHER",
+        1 => "THE THUNDERER",
+        2 => "LADY OF THE VANIR",
+        3 => "THE TRICKSTER",
+        4 => "THE ONE-HANDED",
+        5 => "HUNTRESS OF WINTER",
+        _ => "QUEEN OF THE DEAD",
+    }
+}
+
+pub fn god_desc(g: u8) -> str {
+    match g {
+        0 => "+1 projectile for every weapon and +20% XP, but -1 max HP",
+        1 => "Start with 5 thunder strikes; the meter fills twice as fast. Lightning and hammers +50% damage",
+        2 => "+2 max HP and a blood chalice that heals you from the start",
+        3 => "4 cards on every level-up and +3 rerolls, but foes are 10% faster",
+        4 => "+15% critical chance and +60% critical damage",
+        5 => "Every hit chills, +15% run speed",
+        _ => "Hel claims the weak below 8% health, and every kill siphons power",
+    }
+}
+
+pub fn god_rune(g: u8) -> u64 {
+    match g {
+        0 => 3u64,
+        1 => 2u64,
+        2 => 0u64,
+        3 => 13u64,
+        4 => 16u64,
+        5 => 10u64,
+        _ => 8u64,
+    }
+}
+
+/// Three different patrons to choose from.
+pub fn roll_gods(mut rng: std.rand.Rng) -> Vec<u64> {
     let out: Vec<u64> = []
     while out.len() < 3u64 {
-        let id = pool[rng.below(7u64)]
+        let id = (rng.next() >> 30u64) % GOD_COUNT
         if !out.contains(id) { out.push(id) }
     }
     out
@@ -257,12 +391,13 @@ test "a full arsenal stops offering new weapons, and offers never run dry" {
     for id in 0..UPGRADE_COUNT { stacks.push(upgrade_max(id)) }
     stacks[UP_DAMAGE] = 0u32
     stacks[UP_FIRERATE] = 0u32
+    stacks[UP_CRITDMG] = 0u32
     let o = roll_offers(mut rng, stacks.view_of(), false)
-    assert o.len() == 2u64
+    assert o.len() == 3u64
     let fresh: Vec<u32> = []
     for id in 0..UPGRADE_COUNT { fresh.push(if id >= UP_SCYTHE && id <= UP_LANCE { 1u32 } else { 0u32 }) }
     for _ in 0..100 {
         let p = roll_offers(mut rng, fresh.view_of(), true)
-        assert !p.contains(UP_ORBIT) && !p.contains(UP_NOVA)
+        assert !p.contains(UP_ORBIT) && !p.contains(UP_NOVA) && !p.contains(UP_HAMMER) && !p.contains(UP_BEAM)
     }
 }

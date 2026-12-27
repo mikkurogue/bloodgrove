@@ -4,44 +4,66 @@ fn text_style(mut v: ui.View<Msg>, size: f32, face: u8, col: ui.Color) -> ui.Sty
     v.style(ui.Style { color: .Some(col), font: ui.Font { size_pt: size, face, explicit_face: true } })
 }
 
-fn text_style_c(mut v: ui.View<Msg>, size: f32, face: u8, col: ui.Color, _spacing: f32) -> ui.StyleId {
+fn text_style_c(mut v: ui.View<Msg>, size: f32, face: u8, col: ui.Color) -> ui.StyleId {
     v.style(ui.Style { color: .Some(col), font: ui.Font { size_pt: size, face, explicit_face: true, align: .Center } })
 }
 
+fn text_style_r(mut v: ui.View<Msg>, size: f32, face: u8, col: ui.Color) -> ui.StyleId {
+    v.style(ui.Style { color: .Some(col), font: ui.Font { size_pt: size, face, explicit_face: true, align: .Right } })
+}
+
 fn white(a: f32) -> ui.Color { srgb_text(255u8, 255u8, 255u8, a) }
-fn dim(a: f32) -> ui.Color { srgb_text(235u8, 222u8, 210u8, a) }
-fn blood(a: f32) -> ui.Color { srgb_text(235u8, 45u8, 55u8, a) }
+fn dim(a: f32) -> ui.Color { srgb_text(232u8, 220u8, 205u8, a) }
+fn blood(a: f32) -> ui.Color { srgb_text(235u8, 52u8, 52u8, a) }
+fn bronze(a: f32) -> ui.Color { srgb_text(214u8, 170u8, 104u8, a) }
+fn frost(a: f32) -> ui.Color { srgb_text(140u8, 215u8, 255u8, a) }
 fn srgb_text(r: u8, g: u8, b: u8, a: f32) -> ui.Color { ui.Color.srgb(r, g, b, a) }
-
-/// A dark translucent backing so text reads over the bright world.
-fn panel(mut v: ui.View<Msg>, a: f32) -> ui.StyleId {
-    v.style(ui.Style { bg: .Some(srgb_text(24u8, 12u8, 12u8, a)), radius: 10.0 })
-}
-
-fn clock(secs: u64) -> str {
-    let m = secs / 60u64
-    let s = secs % 60u64
-    if s < 10u64 { "$m:0$s" } else { "$m:$s" }
-}
 
 fn rarity_color(r: u8) -> ui.Color {
     match r {
         0 => srgb_text(215u8, 220u8, 225u8, 1.0),
-        1 => srgb_text(110u8, 185u8, 255u8, 1.0),
-        _ => srgb_text(255u8, 210u8, 90u8, 1.0),
+        1 => srgb_text(120u8, 190u8, 255u8, 1.0),
+        _ => srgb_text(255u8, 210u8, 100u8, 1.0),
     }
 }
 
-/// The window: the 3D scene as triangles, then text layers on top.
+/// One line of text whose box starts at (x, y) and is `w` points wide.
+fn label(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, st: ui.StyleId) {
+    label_a(mut v, key, x, y, w, text, st, ui.Align.Start)
+}
+
+/// A centred line of text in the box starting at x, `w` points wide.
+fn label_c(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, st: ui.StyleId) {
+    label_a(mut v, key, x, y, w, text, st, ui.Align.Center)
+}
+
+/// A right-aligned line of text ending at x + w.
+fn label_r(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, st: ui.StyleId) {
+    label_a(mut v, key, x, y, w, text, st, ui.Align.End)
+}
+
+fn label_a(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, text: str, st: ui.StyleId, al: ui.Align) {
+    v.col(key, ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: std.f32.max(x, 0.0), top: std.f32.max(y, 0.0) } }) { mut v =>
+        v.col("c", ui.Box { w: .Fixed { pt: w }, h: .Hug, align: al }) { mut v => v.text("t", text, st) }
+    }
+}
+
+fn fmt1(v: f32) -> str {
+    let t = (v * 10.0 + 0.5).to_u64()
+    "${t / 10u64}.${t % 10u64}"
+}
+
+/// The window: the 3D scene and HUD art as triangles, then text placed over it.
 pub fn draw(_id: ui.app.Main, g: Game, mut v: ui.View<Msg>) {
     let tris = build_scene(g)
     v.stack("root", ui.Box { w: .Fill, h: .Fill }) { mut v =>
         v.tris(tris.view_of())
         match g.phase {
-            .Title => title_view(mut v, g),
+            .Title => if g.showcase >= 7u64 { title_view(mut v, g) },
             .Over => over_view(mut v, g),
-            .Dying => hud_view(mut v, g),
+            .Dying => numbers_view(mut v, g),
             _ => {
+                if g.phase == .Playing { numbers_view(mut v, g) }
                 hud_view(mut v, g)
                 if g.phase == .LevelUp { levelup_view(mut v, g) }
                 if g.phase == .Paused { pause_view(mut v, g) }
@@ -92,225 +114,385 @@ fn key_code(key: ui.KeyIn) -> u32 {
         .Down => KC_DOWN,
         .Left => KC_LEFT,
         .Right => KC_RIGHT,
+        .Tab => KC_TAB,
         .Char { ch } => lower(ch),
         _ => 0u32,
     }
 }
 
+/// Damage, XP and healing floating up from where they happened.
+fn numbers_view(mut v: ui.View<Msg>, g: Game) {
+    let cam = game_cam(g)
+    // Styles are shared between numbers of the same kind, size step and fade step.
+    let keys: Vec<u64> = []
+    let ids: Vec<ui.StyleId> = []
+    for i in 0..g.nums.len() {
+        let n = g.nums[i]
+        let s = cam.project(v3(n.x, n.y, n.z))
+        if !s.ok || s.d > 60.0 { continue }
+        let fade_step = std.num.min((n.life / 0.35 * 3.0).to_u64(), 3u64)
+        let a = fade_step.to_f32() / 3.0
+        if fade_step == 0u64 { continue }
+        let pop = if n.life > 0.75 { 1u64 } else { 0u64 }
+        let near_step = std.num.min((s.d / 20.0).to_u64(), 2u64)
+        let near = 1.1 - 0.2 * near_step.to_f32()
+        let (text, size, col): (str, f32, ui.Color) = match n.kind {
+            1 => ("${fmt_num(n.val)}!", 19.0, srgb_text(255u8, 205u8, 70u8, a)),
+            2 => (fmt_num(n.val), 12.0, srgb_text(255u8, 150u8, 90u8, a * 0.9)),
+            3 => ("+${fmt_num(n.val)} XP", 14.0, srgb_text(130u8, 235u8, 255u8, a)),
+            4 => ("+${fmt_num(n.val)} HP", 17.0, srgb_text(120u8, 255u8, 140u8, a)),
+            5 => (fmt_num(n.val), 16.0, srgb_text(255u8, 240u8, 225u8, a)),
+            _ => (fmt_num(n.val), 13.0, srgb_text(255u8, 245u8, 235u8, a * 0.95)),
+        }
+        let sz = size * near * (if pop == 1u64 { 1.3 } else { 1.0 })
+        let key = n.kind.to_u64() * 100u64 + fade_step * 10u64 + near_step * 2u64 + pop
+        let found: u64 = keys.len()
+        for k in 0..keys.len() { if keys[k] == key { found = k } }
+        let st = if found < keys.len() { ids[found] } else {
+            let id = text_style_c(mut v, sz, ui.FACE_BOLD, col)
+            keys.push(key)
+            ids.push(id)
+            id
+        }
+        let w: f32 = 120.0
+        label_c(mut v, "n$i", s.x - w * 0.5, s.y - sz * 0.6, w, text, st)
+    }
+}
+
 fn hud_view(mut v: ui.View<Msg>, g: Game) {
-    let big = text_style(mut v, 40.0, ui.FACE_BOLD, white(1.0))
-    let small = text_style(mut v, 13.0, ui.FACE_SEMIBOLD, dim(0.85))
-    let mid = text_style(mut v, 22.0, ui.FACE_BOLD, white(0.95))
-    let tiny = text_style(mut v, 12.0, ui.FACE_SEMIBOLD, white(0.9))
-    v.col("hud", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: 22.0, top: 16.0, right: 22.0, bottom: 16.0 } }) { mut v =>
-        v.row("top", ui.Box { w: .Fill, h: .Hug }) { mut v =>
-            let pk = panel(mut v, 0.55)
-            v.col("kills", ui.Box { style: pk, w: .Hug, h: .Hug, pad: ui.Insets { left: 14.0, top: 8.0, right: 16.0, bottom: 8.0 } }) { mut v =>
-                v.text("kl", "KILLS", small)
-                v.text("kv", "${g.kills}", big)
-            }
-            if g.combo >= 10u64 {
-                // The kill streak: grows and glows as it climbs.
-                let heat = std.f32.min(g.combo.to_f32() / 200.0, 1.0)
-                let cs = text_style(mut v, 22.0 + heat * 14.0, ui.FACE_BOLD, srgb_text(255u8, (220.0 - heat * 170.0).to_u8(), (120.0 - heat * 80.0).to_u8(), std.f32.min(g.combo_t, 1.0)))
-                let cl = text_style(mut v, 11.0, ui.FACE_BOLD, dim(0.8 * std.f32.min(g.combo_t, 1.0)))
-                v.col("combo", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 16.0, top: 6.0 } }) { mut v =>
-                    v.text("cv", "${g.combo}x", cs)
-                    v.text("cl", "BLOODLUST", cl)
-                }
-            }
-            v.spacer("sp", .Fill, .Fixed { pt: 1.0 })
-            let pw = panel(mut v, 0.55)
-            let boss = g.wave % 5u32 == 4u32
-            let wl = text_style_c(mut v, 13.0, ui.FACE_SEMIBOLD, if boss { blood(0.95) } else { dim(0.85) }, 1.0)
-            let wv = text_style_c(mut v, 30.0, ui.FACE_BOLD, white(1.0), 1.0)
-            v.col("wavec", ui.Box { style: pw, w: .Hug, h: .Hug, align: .Center, pad: ui.Insets { left: 18.0, top: 8.0, right: 18.0, bottom: 8.0 } }) { mut v =>
-                v.text("wv", "WAVE ${g.wave}", wv)
-                let left = std.f32.max(g.wave_t, 0.0).to_u64()
-                v.text("wl", if boss { "ELDER TOTEM IN ${left}s" } else { "next wave in ${left}s" }, wl)
-            }
-            v.spacer("sp2", .Fill, .Fixed { pt: 1.0 })
-            let pt = panel(mut v, 0.55)
-            v.col("timec", ui.Box { style: pt, w: .Hug, h: .Hug, align: .End, pad: ui.Insets { left: 16.0, top: 8.0, right: 14.0, bottom: 8.0 } }) { mut v =>
-                v.text("tl", "LV ${g.level}   ${strain_name(g.strain)}", small)
-                v.text("tv", clock(g.time.to_u64()), mid)
-            }
+    let lbl = text_style(mut v, 11.0, ui.FACE_BOLD, bronze(0.95))
+    let lbl_c = text_style_c(mut v, 11.0, ui.FACE_BOLD, bronze(0.95))
+    let big = text_style(mut v, 34.0, ui.FACE_BOLD, white(1.0))
+    let tiny = text_style(mut v, 11.0, ui.FACE_SEMIBOLD, dim(0.85))
+    let tiny_c = text_style_c(mut v, 11.0, ui.FACE_SEMIBOLD, dim(0.85))
+    // Kills.
+    let k = lay_kills(g)
+    label(mut v, "klab", k.x + 16.0, k.y + 11.0, 150.0, "KILLS", lbl)
+    label(mut v, "kval", k.x + 16.0, k.y + 26.0, 170.0, fmt_num(g.kills.to_f32()), big)
+    if g.combo >= 10u64 {
+        // The kill streak: grows and glows as it climbs.
+        let heat = std.f32.min(g.combo.to_f32() / 200.0, 1.0)
+        let fade = std.f32.min(g.combo_t, 1.0)
+        let cs = text_style(mut v, 22.0 + heat * 14.0, ui.FACE_BOLD, srgb_text(255u8, (220.0 - heat * 170.0).to_u8(), (120.0 - heat * 80.0).to_u8(), fade))
+        let cl = text_style(mut v, 11.0, ui.FACE_BOLD, dim(0.8 * fade))
+        label(mut v, "cv", k.x + k.w + 16.0, k.y + 6.0, 160.0, "${g.combo}x", cs)
+        label(mut v, "cl", k.x + k.w + 18.0, k.y + 46.0 + heat * 10.0, 160.0, "BLOODLUST", cl)
+    }
+    // The objective.
+    let o = lay_obj(g)
+    if g.ragnarok {
+        let rl = text_style_c(mut v, 12.0, ui.FACE_BOLD, blood(1.0))
+        let rv = text_style_c(mut v, 30.0, ui.FACE_BOLD, white(1.0))
+        let rs = text_style_c(mut v, 11.0, ui.FACE_SEMIBOLD, dim(0.85))
+        label_c(mut v, "ol", o.x, o.y + 10.0, o.w, "RAGNAROK  -  THE FINAL SWARM", rl)
+        label_c(mut v, "ov", o.x, o.y + 25.0, o.w, "WAVE ${g.rag_wave}", rv)
+        let wr = if g.wrath > 0u32 { "   -   wrath x${g.wrath}" } else { "" }
+        label_c(mut v, "os", o.x, o.y + 62.0, o.w, "next wave in ${std.f32.max(g.rag_t, 0.0).to_u64()}s$wr", rs)
+    } else {
+        let left = hunt_left(g).to_u64()
+        let urgent = left < 60u64
+        let cl = text_style_c(mut v, 30.0, ui.FACE_BOLD, if urgent { blood(1.0) } else { white(1.0) })
+        label_c(mut v, "ol", o.x, o.y + 10.0, o.w, "RAGNAROK IN", lbl_c)
+        label_c(mut v, "ov", o.x, o.y + 24.0, o.w, clock(left), cl)
+    }
+    // Right: level, time and the realm.
+    let i = lay_info(g)
+    label(mut v, "il", i.x + 16.0, i.y + 11.0, 80.0, "LEVEL", lbl)
+    label(mut v, "iv", i.x + 16.0, i.y + 26.0, 90.0, "${g.level}", big)
+    let tr = text_style_r(mut v, 22.0, ui.FACE_BOLD, white(0.95))
+    let rr = text_style_r(mut v, 10.0, ui.FACE_BOLD, bronze(0.9))
+    label_r(mut v, "it", i.x + 90.0, i.y + 12.0, i.w - 106.0, clock(g.time.to_u64()), tr)
+    label_r(mut v, "ir", i.x + 60.0, i.y + 50.0, i.w - 76.0, strain_name(g.strain), rr)
+    if g.patron != GOD_NONE {
+        let ps = text_style_r(mut v, 10.0, ui.FACE_BOLD, srgb_text(255u8, 170u8, 110u8, 0.95))
+        label_r(mut v, "ip", i.x + 60.0, i.y + 64.0, i.w - 76.0, "PATRON  ${god_name(g.patron)}", ps)
+    }
+    // The boss bar, or what comes next.
+    let b = lay_boss(g)
+    let boss_i = nearest_boss(g)
+    if boss_i < g.enemies.len() {
+        let e = g.enemies[boss_i]
+        let ns = text_style_c(mut v, 14.0, ui.FACE_BOLD, srgb_text(255u8, 225u8, 200u8, 1.0))
+        let dist = std.f32.sqrt(dist2(e.x, e.z, g.px, g.pz)).to_u64()
+        let flee = jarl_time_left(g, e.id)
+        let extra = if flee >= 0.0 { "   -   flees in ${clock(flee.to_u64())}" } else { "" }
+        label_c(mut v, "bn", b.x - 60.0, b.y, b.w + 120.0, "${boss_name(e.var)}   -   ${dist}m$extra", ns)
+        let hs = text_style_c(mut v, 10.0, ui.FACE_BOLD, white(0.95))
+        label_c(mut v, "bh", b.x, b.y + 21.0, b.w, "${fmt_num(std.f32.max(e.hp, 0.0))} / ${fmt_num(e.maxhp)}", hs)
+    } else if !g.ragnarok && g.next_jarl < JARL_COUNT {
+        let ws = text_style_c(mut v, 12.0, ui.FACE_SEMIBOLD, dim(0.9))
+        let t = std.f32.max(JARL_AT[g.next_jarl] - g.time, 0.0).to_u64()
+        let left = shrines_left(g)
+        let rs = if left > 0u64 { "   -   $left runestones sleep" } else { "" }
+        label_c(mut v, "bw", b.x - 60.0, b.y, b.w + 120.0, "Next jarl wakes in ${clock(t)}$rs", ws)
+    } else if !g.ragnarok {
+        let ws = text_style_c(mut v, 12.0, ui.FACE_SEMIBOLD, dim(0.9))
+        label_c(mut v, "bw", b.x - 60.0, b.y, b.w + 120.0, "All jarls have woken. Hold out for Ragnarok.", ws)
+    }
+    // Marker distances.
+    let ms = hud_markers(g)
+    let md = text_style_c(mut v, 10.0, ui.FACE_BOLD, white(0.9))
+    for mi in 0..ms.len() {
+        let m = ms[mi]
+        if !m.edge && m.dist < 7.0 { continue }
+        if g.phase == .Playing { label_c(mut v, "md$mi", m.x - 30.0, m.y + 17.0, 60.0, "${m.dist.to_u64()}m", md) }
+    }
+    // Banner.
+    if g.banner_t > 0.0 && g.phase == .Playing {
+        let a = std.f32.min(g.banner_t, 1.0)
+        let bs = text_style_c(mut v, 30.0, ui.FACE_BOLD, blood(a))
+        let ss = text_style_c(mut v, 14.0, ui.FACE_MEDIUM, dim(a))
+        label_c(mut v, "bt", 0.0, 186.0, g.w, g.banner, bs)
+        label_c(mut v, "bs", 0.0, 222.0, g.w, g.banner_sub, ss)
+    }
+    // Vitals.
+    let vt = lay_vitals(g)
+    let mx = vt.x + 130.0
+    if g.bombs > 5u32 { label(mut v, "vb", vt.x + 112.0, vt.y + 54.0, 30.0, "x${g.bombs}", tiny) }
+    label(mut v, "vt", mx + 74.0, vt.y + 50.0, 90.0, "F  THUNDER", tiny)
+    label(mut v, "vd", mx + 74.0, vt.y + 63.0, 90.0, "SHIFT  DASH", tiny)
+    // XP.
+    let x = lay_xp(g)
+    let lv = text_style_c(mut v, 14.0, ui.FACE_BOLD, white(1.0))
+    label_c(mut v, "xl", x.x - 36.0, x.y - 2.0, 40.0, "${g.level}", lv)
+    label_r(mut v, "xv", x.x + x.w - 160.0, x.y - 16.0, 160.0, "${g.xp} / ${g.xp_next} XP", text_style_r(mut v, 10.0, ui.FACE_SEMIBOLD, dim(0.8)))
+    if g.time < 30.0 && g.phase == .Playing {
+        let hint = if g.locked { "WASD move  -  MOUSE look  -  SPACE jump  -  SHIFT dash  -  F / RMB thunder  -  TAB stats  -  ESC pause" } else { "WASD move  -  MOUSE look (rest at an edge to keep turning)  -  SPACE jump  -  SHIFT dash  -  F thunder  -  TAB stats" }
+        label_c(mut v, "hint", 0.0, x.y - 38.0, g.w, hint, tiny_c)
+    }
+    // The build.
+    let list = build_list(g)
+    if list.len() > 0u64 {
+        let r = lay_build(g, list.len())
+        label(mut v, "bh", r.x + 14.0, r.y + 10.0, 200.0, "YOUR SAGA   ${weapons_owned(g.stacks.view_of())}/${MAX_WEAPONS + 1u64} WEAPONS", lbl)
+        for li in 0..list.len() {
+            let id = list[li]
+            if id >= UPGRADE_COUNT { continue }
+            let st = text_style(mut v, 12.0, if upgrade_is_weapon(id) { ui.FACE_BOLD } else { ui.FACE_SEMIBOLD }, rarity_color(upgrade_rarity(id)))
+            let lvl = if upgrade_is_weapon(id) { "Lv ${g.stacks[id]}" } else { "x${g.stacks[id]}" }
+            label(mut v, "b$li", r.x + 32.0, r.y + 27.0 + LINE_H * li.to_f32(), r.w - 44.0, "${upgrade_name(id)}   $lvl", st)
         }
-        if g.banner_t > 0.0 {
-            let a = std.f32.min(g.banner_t, 1.0)
-            let bs = text_style_c(mut v, 34.0, ui.FACE_BOLD, blood(a), 6.0)
-            let ss = text_style_c(mut v, 15.0, ui.FACE_MEDIUM, dim(a), 1.0)
-            v.col("bannerw", ui.Box { w: .Fill, h: .Hug, align: .Center, pad: ui.Insets { top: 30.0 } }) { mut v =>
-                let pb = panel(mut v, 0.5 * a)
-                v.col("banner", ui.Box { style: pb, w: .Hug, h: .Hug, align: .Center, gap: 4.0, pad: ui.Insets { left: 26.0, top: 10.0, right: 26.0, bottom: 12.0 } }) { mut v =>
-                    v.text("bt", g.banner, bs)
-                    v.text("bs", g.banner_sub, ss)
-                }
-            }
+    }
+    if (g.show_stats && g.phase != .LevelUp) || g.phase == .Paused { stats_view(mut v, g) }
+}
+
+fn nearest_boss(g: Game) -> u64 {
+    let best: f32 = 100000000.0
+    let bi: u64 = 999999u64
+    for i in 0..g.enemies.len() {
+        let e = g.enemies[i]
+        if e.kind != K_BOSS || e.dead { continue }
+        let d = dist2(e.x, e.z, g.px, g.pz)
+        if d < best {
+            best = d
+            bi = i
         }
-        v.spacer("mid", .Fill, .Fill)
-        v.row("bottom", ui.Box { w: .Fill, h: .Hug, align: .End }) { mut v =>
-            v.col("hpcol", ui.Box { w: .Hug, h: .Hug, gap: 4.0, pad: ui.Insets { left: 420.0, bottom: 2.0 } }) { mut v =>
-                v.text("bombs", if g.locked { "WASD move  -  MOUSE look  -  SPACE jump  -  SHIFT dash  -  F / RMB bomb  -  ESC frees the mouse" } else { "WASD move  -  MOUSE look (rest at an edge to keep turning)  -  SPACE jump  -  SHIFT dash  -  F / RMB bomb" }, tiny)
-            }
-            v.spacer("bsp", .Fill, .Fixed { pt: 1.0 })
-            let pu = panel(mut v, 0.45)
-            v.col("ups", ui.Box { style: pu, w: .Hug, h: .Hug, align: .End, gap: 2.0, pad: ui.Insets.all(8.0) }) { mut v =>
-                for id in 0..UPGRADE_COUNT {
-                    if id < g.stacks.len() && g.stacks[id] > 0u32 {
-                        let st = text_style(mut v, 12.0, if upgrade_is_weapon(id) { ui.FACE_BOLD } else { ui.FACE_SEMIBOLD }, rarity_color(upgrade_rarity(id)))
-                        let lv = if upgrade_is_weapon(id) { "Lv ${g.stacks[id]}" } else { "x${g.stacks[id]}" }
-                        v.text("u$id", "${upgrade_name(id)}  $lv", st)
-                    }
-                }
-            }
-        }
+    }
+    bi
+}
+
+fn jarl_time_left(g: Game, id: u64) -> f32 {
+    for a in g.altars {
+        if a.boss == id && a.state == ALTAR_AWAKE { return a.t }
+    }
+    -1.0
+}
+
+fn shrines_left(g: Game) -> u64 { g.shrines.count { s => !s.done } }
+
+fn stats_view(mut v: ui.View<Msg>, g: Game) {
+    let r = lay_stats(g)
+    let hd = text_style(mut v, 11.0, ui.FACE_BOLD, bronze(0.95))
+    let ls = text_style(mut v, 12.0, ui.FACE_MEDIUM, dim(0.85))
+    let vs = text_style_r(mut v, 12.0, ui.FACE_BOLD, white(1.0))
+    let hot = text_style_r(mut v, 12.0, ui.FACE_BOLD, srgb_text(255u8, 200u8, 90u8, 1.0))
+    label(mut v, "sh", r.x + 14.0, r.y + 11.0, 200.0, "STATS   [TAB]", hd)
+    let bolts = 1u64 + stack_u(g, UP_MULTI).to_u64() + stat_amount(g)
+    let rows: [str; 16] = [
+        "Damage", "Cast rate", "Rune bolts", "Projectiles", "Critical", "Area / size", "Cooldowns", "Run speed", "Max HP", "XP gain", "Pickup reach", "Siphoned", "Chalice", "DPS (last 5s)", "DPS (whole run)", "Foe toughness",
+    ]
+    let need = chalice_need(g)
+    let vals: [str; 16] = [
+        "x${fmt1(dmg_mult(g))}",
+        "${fmt1(1.0 / stat_fire_interval(g))}/s",
+        "$bolts  (pierce ${stack_u(g, UP_PIERCE)})",
+        "+${stat_amount(g)} per weapon",
+        "${(stat_crit(g) * 100.0 + 0.5).to_u64()}%  x${fmt1(stat_crit_mult(g))}",
+        "+${((area_mult(g) - 1.0) * 100.0 + 0.5).to_u64()}%",
+        "-${((1.0 - cooldown_mult(g)) * 100.0 + 0.5).to_u64()}%",
+        fmt1(stat_speed(g)),
+        "${stat_maxhp(g)}",
+        "+${((stat_xp_mult(g) - 1.0) * 100.0 + 0.5).to_u64()}%",
+        "${fmt1(stat_magnet(g))}m",
+        if siphon_lvl(g) > 0.0 { "+${(g.siphon * 100.0 + 0.5).to_u64()}% dmg" } else { "-" },
+        if need > 0.0 { "${(g.chalice / need * 100.0).to_u64()}% to a heart" } else { "-" },
+        fmt_num(live_dps(g)),
+        fmt_num(run_dps(g)),
+        "x${fmt1(hp_mult(g))}",
+    ]
+    for k in 0..STAT_LINES {
+        let y = r.y + 30.0 + LINE_H * k.to_f32()
+        label(mut v, "sl$k", r.x + 14.0, y, 120.0, rows[k], ls)
+        label_r(mut v, "sv$k", r.x + 110.0, y, r.w - 124.0, vals[k], if k == 13u64 || k == 14u64 { hot } else { vs })
     }
 }
 
 fn levelup_view(mut v: ui.View<Msg>, g: Game) {
-    let title = text_style_c(mut v, 30.0, ui.FACE_BOLD, white(1.0), 5.0)
-    let sub = text_style_c(mut v, 14.0, ui.FACE_MEDIUM, dim(0.9), 1.0)
-    v.col("lvl", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 22.0 }) { mut v =>
-        v.col("lvh", ui.Box { w: .Hug, h: .Hug, align: .Center, gap: 6.0 }) { mut v =>
-            if g.starting {
-                v.text("t", "CHOOSE YOUR STARTING WEAPON", title)
-                v.text("s", "Your staff always fires. This glade: ${strain_name(g.strain)}  -  ${strain_desc(g.strain)}", sub)
-            } else if g.lucky > 0u32 {
-                v.text("t", "TREASURE  -  LUCKY BOON", title)
-                v.text("s", "Rare and epic boons are far more likely. Click a card or press 1 / 2 / 3", sub)
-            } else {
-                v.text("t", "LEVEL UP  -  LEVEL ${g.level}", title)
-                v.text("s", "Blood crystals from kills fill your XP. Click a card or press 1 / 2 / 3", sub)
-            }
-        }
-        v.row("cards", ui.Box { w: .Hug, h: .Hug, gap: 18.0 }) { mut v =>
-            for i in 0..g.offers.len() {
-                let id = g.offers[i]
-                let r = upgrade_rarity(id)
-                let card = v.style(ui.Style {
-                    bg: .Some(srgb_text(38u8, 22u8, 20u8, 0.96))
-                    hover_bg: .Some(srgb_text(70u8, 30u8, 28u8, 1.0))
-                    pressed_bg: .Some(srgb_text(100u8, 34u8, 30u8, 1.0))
-                    border: .Some(rarity_color(r))
-                    border_w: 2.0
-                    radius: 14.0
-                })
-                let rs = text_style(mut v, 11.0, ui.FACE_BOLD, rarity_color(r))
-                let ns = text_style(mut v, 19.0, ui.FACE_BOLD, white(1.0))
-                let ds = text_style(mut v, 14.0, ui.FACE_REGULAR, dim(0.95))
-                let ks = text_style(mut v, 12.0, ui.FACE_SEMIBOLD, dim(0.6))
-                let have = if id < g.stacks.len() { g.stacks[id] } else { 0u32 }
-                v.col("card$i", ui.Box { style: card, w: .Fixed { pt: 250.0 }, h: .Fixed { pt: 170.0 }, gap: 8.0, pad: ui.Insets.all(18.0) }) { mut v =>
-                    let tag = if upgrade_is_weapon(id) { if have == 0u32 { "NEW WEAPON" } else { "WEAPON  Lv ${have} > ${have + 1u32}" } } else if upgrade_max(id) >= 99u32 { "${rarity_name(r)}   x${have}" } else { "${rarity_name(r)}   ${have}/${upgrade_max(id)}" }
-                    v.text("r", tag, rs)
-                    v.text("n", upgrade_name(id), ns)
-                    v.text("d", upgrade_desc(id), ds)
-                    v.spacer("f", .Fill, .Fill)
-                    v.text("k", "[${i + 1u64}]", ks)
-                }
-                v.on_click(Msg.Pick { i })
-            }
-        }
-        let rr = text_style_c(mut v, 13.0, ui.FACE_SEMIBOLD, dim(0.75), 1.0)
-        if !g.starting { v.text("reroll", "Rerolls: ${g.rerolls}  [R]     Weapons ${weapons_owned(g.stacks.view_of())}/${MAX_WEAPONS}", rr) }
+    let title = text_style_c(mut v, 30.0, ui.FACE_BOLD, white(1.0))
+    let sub = text_style_c(mut v, 14.0, ui.FACE_MEDIUM, dim(0.9))
+    let n = g.offers.len()
+    let c0 = lay_card(g, 0u64, std.num.max(n, 1u64))
+    let keys = if n >= 4u64 { "1 / 2 / 3 / 4" } else { "1 / 2 / 3" }
+    let (t, s) = if g.picking_god {
+        ("CHOOSE YOUR PATRON", "A god of Asgard will watch over this saga. This realm: ${strain_name(g.strain)}  -  ${strain_desc(g.strain)}")
+    } else if g.starting {
+        ("CHOOSE YOUR FIRST WEAPON", "Your rune-axe always casts bolts. ${god_name(g.patron)} watches over you.")
+    } else if g.lucky > 0u32 {
+        ("A GIFT OF THE GODS", "Rare and epic boons are far more likely. Click a card or press $keys")
+    } else {
+        ("LEVEL ${g.level}", "Blood crystals from kills fill your XP. Click a card or press $keys")
     }
+    label_c(mut v, "lt", 0.0, c0.y - 92.0, g.w, t, title)
+    label_c(mut v, "ls", 0.0, c0.y - 50.0, g.w, s, sub)
+    for i in 0..n {
+        let id = g.offers[i]
+        let r = lay_card(g, i, n)
+        let god = g.picking_god
+        let rar = if god { 2u8 } else { upgrade_rarity(id) }
+        let have = if god { 0u32 } else { stack_u(g, id) }
+        let rs = text_style_c(mut v, 11.0, ui.FACE_BOLD, if god { srgb_text(255u8, 150u8, 90u8, 1.0) } else { rarity_color(rar) })
+        let rn = text_style_c(mut v, 10.0, ui.FACE_BOLD, bronze(0.8))
+        let ns = text_style_c(mut v, 19.0, ui.FACE_BOLD, white(1.0))
+        let ds = text_style_c(mut v, 13.0, ui.FACE_REGULAR, dim(0.95))
+        let ks = text_style_c(mut v, 12.0, ui.FACE_SEMIBOLD, dim(0.55))
+        let tag = if god { "PATRON GOD" } else if upgrade_is_weapon(id) { if have == 0u32 { "NEW WEAPON" } else { "WEAPON   LV ${have} > ${have + 1u32}" } } else if upgrade_max(id) > 10u32 { "${rarity_name(rar)}   x${have} > x${have + 1u32}" } else { "${rarity_name(rar)}   ${have}/${upgrade_max(id)}" }
+        v.col("card$i", ui.Box { w: .Fill, h: .Fill, pad: ui.Insets { left: r.x, top: r.y } }) { mut v =>
+            v.col("hit", ui.Box { w: .Fixed { pt: r.w }, h: .Fixed { pt: r.h }, pad: ui.Insets { left: 16.0, right: 16.0, top: 12.0, bottom: 14.0 } }) { mut v =>
+                v.text("r", tag, rs)
+                v.spacer("s1", .Fill, .Fixed { pt: 92.0 })
+                v.text("rn", if god { "~ ${god_title(id.to_u8())} ~" } else { "~ ${rune_name(upgrade_rune(id))} ~" }, rn)
+                v.spacer("s2", .Fill, .Fixed { pt: 6.0 })
+                v.text("n", if god { god_name(id.to_u8()) } else { upgrade_name(id) }, ns)
+                v.spacer("s3", .Fill, .Fixed { pt: 8.0 })
+                v.text("d", if god { god_desc(id.to_u8()) } else { upgrade_desc(id) }, ds)
+                v.spacer("f", .Fill, .Fill)
+                v.text("k", "[${i + 1u64}]", ks)
+            }
+            v.on_click(Msg.Pick { i })
+        }
+    }
+    let rr = text_style_c(mut v, 13.0, ui.FACE_SEMIBOLD, dim(0.75))
+    if !g.starting { label_c(mut v, "rr", 0.0, c0.y + c0.h + 24.0, g.w, "Rerolls: ${g.rerolls}  [R]      Weapons ${weapons_owned(g.stacks.view_of())}/${MAX_WEAPONS}", rr) }
 }
 
 fn pause_view(mut v: ui.View<Msg>, g: Game) {
-    let title = text_style_c(mut v, 44.0, ui.FACE_BOLD, white(1.0), 10.0)
-    let sub = text_style_c(mut v, 15.0, ui.FACE_MEDIUM, dim(0.9), 1.0)
-    v.col("pause", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center, gap: 10.0 }) { mut v =>
-        v.text("t", "PAUSED", title)
-        v.text("s", "Click or press ESC to resume", sub)
-        v.text("s2", "Run seed ${g.seed}", sub)
-    }
+    let title = text_style_c(mut v, 44.0, ui.FACE_BOLD, white(1.0))
+    let sub = text_style_c(mut v, 14.0, ui.FACE_MEDIUM, dim(0.9))
+    let y = g.h * 0.5 - 70.0
+    label_c(mut v, "pt", 0.0, y, g.w, "PAUSED", title)
+    label_c(mut v, "p1", 0.0, y + 62.0, g.w, "Click or press ESC to resume", sub)
+    label_c(mut v, "p2", 0.0, y + 84.0, g.w, "TAB shows stats while you play", sub)
+    label_c(mut v, "p3", 0.0, y + 106.0, g.w, "Run seed ${g.seed}", sub)
 }
 
-fn board_view(mut v: ui.View<Msg>, g: Game, highlight: u64) {
-    let head = text_style(mut v, 12.0, ui.FACE_BOLD, dim(0.7))
-    v.col("board", ui.Box { w: .Hug, h: .Hug, gap: 4.0 }) { mut v =>
-        v.row("hdr", ui.Box { w: .Hug, h: .Hug, gap: 0.0 }) { mut v =>
-            board_cell(mut v, "a", "#", 36.0, head)
-            board_cell(mut v, "b", "HERO", 170.0, head)
-            board_cell(mut v, "c", "KILLS", 80.0, head)
-            board_cell(mut v, "d", "TIME", 70.0, head)
-            board_cell(mut v, "e", "LV", 50.0, head)
-            board_cell(mut v, "f", "REACHED", 220.0, head)
-        }
-        if g.board.len() == 0u64 {
-            let em = text_style(mut v, 14.0, ui.FACE_MEDIUM, dim(0.6))
-            v.text("empty", "No runs yet. Be the first to bleed.", em)
-        }
-        for i in 0..g.board.len() {
-            let s = g.board[i]
-            let col = if i == highlight { srgb_text(255u8, 220u8, 120u8, 1.0) } else if i == 0u64 { white(1.0) } else { dim(0.9) }
-            let st = text_style(mut v, 15.0, if i == highlight { ui.FACE_BOLD } else { ui.FACE_MEDIUM }, col)
-            v.row("r$i", ui.Box { w: .Hug, h: .Hug }) { mut v =>
-                board_cell(mut v, "a", "${i + 1u64}", 36.0, st)
-                board_cell(mut v, "b", s.name, 170.0, st)
-                board_cell(mut v, "c", "${s.kills}", 80.0, st)
-                board_cell(mut v, "d", clock(s.secs), 70.0, st)
-                board_cell(mut v, "e", "${s.level}", 50.0, st)
-                board_cell(mut v, "f", s.strain, 220.0, st)
-            }
+/// The leaderboard as a table at (x, y): columns #, hero, kills, time, how far.
+fn board_view(mut v: ui.View<Msg>, g: Game, x: f32, y: f32, highlight: u64, wide: bool) {
+    let head = text_style(mut v, 11.0, ui.FACE_BOLD, bronze(0.9))
+    let ws: [f32; 5] = if wide { [36.0, 170.0, 90.0, 70.0, 220.0] } else { [24.0, 100.0, 62.0, 50.0, 200.0] }
+    let names: [str; 5] = ["#", "HERO", "KILLS", "TIME", "REACHED"]
+    let cx = x
+    for c in 0..5 {
+        label(mut v, "h$c", cx, y, ws[c], names[c], head)
+        cx += ws[c]
+    }
+    if g.board.len() == 0u64 {
+        let em = text_style(mut v, 14.0, ui.FACE_MEDIUM, dim(0.6))
+        label(mut v, "empty", x, y + 22.0, 400.0, "No sagas yet. Be the first to bleed.", em)
+    }
+    for i in 0..g.board.len() {
+        let s = g.board[i]
+        let col = if i == highlight { srgb_text(255u8, 220u8, 120u8, 1.0) } else if i == 0u64 { white(1.0) } else { dim(0.9) }
+        let st = text_style(mut v, if wide { 14.0 } else { 13.0 }, if i == highlight { ui.FACE_BOLD } else { ui.FACE_MEDIUM }, col)
+        let vals: [str; 5] = ["${i + 1u64}", s.name.clone(), fmt_num(s.kills.to_f32()), clock(s.secs), s.strain.clone()]
+        let rx = x
+        let ry = y + 22.0 + i.to_f32() * 20.0
+        for c in 0..5 {
+            label(mut v, "r${i}c$c", rx, ry, ws[c], vals[c], st)
+            rx += ws[c]
         }
     }
-}
-
-fn board_cell(mut v: ui.View<Msg>, key: str, text: str, w: f32, st: ui.StyleId) {
-    v.col(key, ui.Box { w: .Fixed { pt: w }, h: .Hug }) { mut v => v.text("t", text, st) }
 }
 
 fn title_view(mut v: ui.View<Msg>, g: Game) {
-    let title = text_style_c(mut v, 76.0, ui.FACE_BOLD, blood(1.0), 18.0)
-    let sub = text_style_c(mut v, 16.0, ui.FACE_MEDIUM, dim(0.95), 3.0)
+    let r = lay_title(g)
+    let title = text_style_c(mut v, 76.0, ui.FACE_BOLD, blood(1.0))
+    let sub = text_style_c(mut v, 15.0, ui.FACE_BOLD, bronze(0.95))
     let cta_a = 0.65 + 0.35 * std.f32.sin(g.real * 4.0)
-    let cta = text_style_c(mut v, 20.0, ui.FACE_BOLD, white(cta_a), 4.0)
-    let help = text_style_c(mut v, 13.0, ui.FACE_REGULAR, dim(0.75), 0.5)
-    let hs = text_style_c(mut v, 14.0, ui.FACE_BOLD, blood(0.95), 4.0)
-    let pt = panel(mut v, 0.6)
-    v.col("titlew", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-        v.col("title", ui.Box { style: pt, w: .Hug, h: .Hug, align: .Center, gap: 10.0, pad: ui.Insets { left: 40.0, top: 26.0, right: 40.0, bottom: 26.0 } }) { mut v =>
-            v.text("t", "BLOODGROVE", title)
-            v.text("s", "A THIRD-PERSON SURVIVAL ROGUELITE", sub)
-            v.spacer("g1", .Fixed { pt: 1.0 }, .Fixed { pt: 12.0 })
-            v.text("cta", "CLICK TO BEGIN", cta)
-            v.spacer("g2", .Fixed { pt: 1.0 }, .Fixed { pt: 4.0 })
-            v.text("h1", "WASD move  -  MOUSE looks around (the cursor is captured while you play, ESC frees it)  -  SPACE jump  -  SHIFT dash  -  F / right click: bomb", help)
-            v.text("h2", "Your staff fires by itself. Pick a starting weapon, then build up to ${MAX_WEAPONS} weapons and stack boons from level-ups.", help)
-            v.text("h3", "Every 60 seconds a new WAVE hits harder. Every 5th wave the Elder Totem rises. How deep can you go?", help)
-            v.text("h4", "Golden beams mark treasure chests: walk into them for a lucky boon.  ESC pauses.", help)
-            v.spacer("g3", .Fixed { pt: 1.0 }, .Fixed { pt: 14.0 })
-            v.text("lbh", "LOCAL LEADERBOARD  -  MOST KILLS", hs)
-            board_view(mut v, g, BOARD_SIZE)
-        }
-    }
+    let cta = text_style_c(mut v, 20.0, ui.FACE_BOLD, white(cta_a))
+    let help = text_style_c(mut v, 13.0, ui.FACE_REGULAR, dim(0.8))
+    let hs = text_style_c(mut v, 13.0, ui.FACE_BOLD, blood(0.95))
+    label_c(mut v, "t", r.x, r.y + 14.0, r.w, "BLOODGROVE", title)
+    label_c(mut v, "s", r.x, r.y + 100.0, r.w, "A SAGA OF RUNES, BLOOD AND RAGNAROK", sub)
+    label_c(mut v, "cta", r.x, r.y + 148.0, r.w, "CLICK TO BEGIN THE SAGA", cta)
+    let lines: [str; 5] = [
+        "WASD move  -  MOUSE looks (captured while you play, ESC frees it)  -  SPACE jump  -  SHIFT dash  -  F / right click: thunder",
+        "Choose a patron god and a first weapon. Carry up to ${MAX_WEAPONS} of 12 weapons; stack boons and blessings.",
+        "THE HUNT: four jarls wake on their altars. Slay each in time or it flees to strengthen Ragnarok.",
+        "Stand in a runestone's circle to awaken its blessing. Golden beams mark treasure.",
+        "After 10:00 comes RAGNAROK: endless waves, each harder than the last. Most kills wins.",
+    ]
+    for k in 0..5 { label_c(mut v, "h$k", r.x + 20.0, r.y + 190.0 + k.to_f32() * 20.0, r.w - 40.0, lines[k], help) }
+    label_c(mut v, "lbh", r.x, r.y + 316.0, r.w, "MIGHTIEST HEROES  -  MOST KILLS", hs)
+    board_view(mut v, g, r.x + (r.w - 586.0) * 0.5, r.y + 344.0, BOARD_SIZE, true)
 }
 
 fn over_view(mut v: ui.View<Msg>, g: Game) {
-    let title = text_style_c(mut v, 60.0, ui.FACE_BOLD, blood(1.0), 14.0)
-    let stat = text_style_c(mut v, 20.0, ui.FACE_SEMIBOLD, white(0.95), 1.0)
-    let sub = text_style_c(mut v, 14.0, ui.FACE_MEDIUM, dim(0.85), 1.0)
-    let name_st = text_style_c(mut v, 28.0, ui.FACE_BOLD, srgb_text(255u8, 220u8, 120u8, 1.0), 3.0)
-    let po = panel(mut v, 0.6)
-    v.col("overw", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v =>
-    v.col("over", ui.Box { style: po, w: .Hug, h: .Hug, align: .Center, gap: 10.0, pad: ui.Insets { left: 40.0, top: 26.0, right: 40.0, bottom: 26.0 } }) { mut v =>
-        v.text("t", "YOU HAVE FALLEN", title)
-        v.text("k", "${g.kills} KILLS   -   WAVE ${g.wave}   -   ${clock(g.time.to_u64())}   -   LEVEL ${g.level}", stat)
-        v.text("st", "Glade: ${strain_name(g.strain)}   -   best streak ${g.best_combo}   -   ${g.boss_count} totems felled   -   ${g.chests_opened} chests   -   Seed ${g.seed}", sub)
-        v.spacer("g", .Fixed { pt: 1.0 }, .Fixed { pt: 14.0 })
-        if g.entering {
-            let cursor = if std.f32.rem_euclid(g.real, 1.0) < 0.5 { "_" } else { " " }
-            v.text("nr", "NEW HIGH SCORE  -  RANK #${g.rank + 1u64}", stat)
-            v.text("nm", "${g.name}$cursor", name_st)
-            v.text("nh", "Type your name, ENTER to save", sub)
-        } else {
-            board_view(mut v, g, g.rank)
-            if g.board_note.len() > 0u64 { v.text("note", g.board_note, sub) }
-            v.spacer("g2", .Fixed { pt: 1.0 }, .Fixed { pt: 10.0 })
-            v.text("again", "CLICK or ENTER: new run   -   ESC: title", stat)
-        }
+    let r = lay_over(g)
+    let title = text_style_c(mut v, 48.0, ui.FACE_BOLD, blood(1.0))
+    let stat = text_style_c(mut v, 19.0, ui.FACE_SEMIBOLD, white(0.95))
+    let sub = text_style_c(mut v, 13.0, ui.FACE_MEDIUM, dim(0.85))
+    let hd = text_style(mut v, 12.0, ui.FACE_BOLD, bronze(0.95))
+    let name_st = text_style_c(mut v, 28.0, ui.FACE_BOLD, srgb_text(255u8, 220u8, 120u8, 1.0))
+    label_c(mut v, "t", r.x, r.y + 18.0, r.w, if g.ragnarok { "SLAIN AT RAGNAROK" } else { "YOU HAVE FALLEN" }, title)
+    label_c(mut v, "k", r.x, r.y + 100.0, r.w, "${g.kills} KILLS   -   ${reached(g)}   -   ${clock(g.time.to_u64())}   -   LEVEL ${g.level}", stat)
+    label_c(mut v, "st", r.x, r.y + 130.0, r.w, "${strain_name(g.strain)}   -   ${god_name(g.patron)}   -   best streak ${g.best_combo}   -   ${g.jarls_slain}/4 jarls slain   -   ${g.fenrir_slain} Fenrir   -   ${g.chests_opened} chests   -   seed ${g.seed}", sub)
+    // Damage by weapon.
+    let tx = r.x + 40.0
+    let ty = r.y + 170.0
+    label(mut v, "dh", tx, ty, 200.0, "DAMAGE DEALT", hd)
+    label(mut v, "dh2", tx + 382.0, ty, 60.0, "SHARE", hd)
+    label(mut v, "dh3", tx + 432.0, ty, 60.0, "DPS", hd)
+    let rows = tally_rows(g)
+    let total = std.f32.max(g.dmg_total, 1.0)
+    let ns = text_style(mut v, 13.0, ui.FACE_SEMIBOLD, white(0.95))
+    let vs = text_style_r(mut v, 13.0, ui.FACE_BOLD, srgb_text(255u8, 215u8, 140u8, 1.0))
+    let ps = text_style(mut v, 12.0, ui.FACE_MEDIUM, dim(0.85))
+    let secs = std.f32.max(g.time, 1.0)
+    for i in 0..rows.len() {
+        let s = rows[i]
+        let y = ty + 26.0 + i.to_f32() * 22.0
+        label(mut v, "dn$i", tx + 18.0, y, 150.0, source_name(s), ns)
+        label_r(mut v, "dv$i", tx + 160.0, y, 80.0, fmt_num(g.dmg_by[s]), vs)
+        label(mut v, "dp$i", tx + 382.0, y, 60.0, "${(g.dmg_by[s] / total * 100.0 + 0.5).to_u64()}%", ps)
+        label(mut v, "dd$i", tx + 432.0, y, 56.0, fmt_num(g.dmg_by[s] / secs), ps)
     }
+    let tot = text_style(mut v, 14.0, ui.FACE_BOLD, white(1.0))
+    let ty2 = ty + 26.0 + 9.0 * 22.0 + 10.0
+    label(mut v, "tot", tx, ty2, 520.0, "TOTAL ${fmt_num(g.dmg_total)}   -   ${fmt_num(run_dps(g))} DPS   -   biggest hit ${fmt_num(g.best_hit)}", tot)
+    // The board, or name entry.
+    let bx = r.x + r.w - 446.0
+    if g.entering {
+        let cursor = if std.f32.rem_euclid(g.real, 1.0) < 0.5 { "_" } else { " " }
+        label_c(mut v, "nr", bx, ty + 40.0, 410.0, "NEW HIGH SCORE  -  RANK #${g.rank + 1u64}", stat)
+        label_c(mut v, "nm", bx, ty + 80.0, 410.0, "${g.name}$cursor", name_st)
+        label_c(mut v, "nh", bx, ty + 126.0, 410.0, "Type your name, ENTER to carve it in stone", sub)
+    } else {
+        label(mut v, "bh", bx, ty, 300.0, "MIGHTIEST HEROES", hd)
+        board_view(mut v, g, bx, ty + 26.0, g.rank, false)
+        if g.board_note.len() > 0u64 {
+            let ns2 = text_style(mut v, 11.0, ui.FACE_MEDIUM, dim(0.6))
+            label(mut v, "note", bx, ty + 26.0 + 22.0 + 10.0 * 20.0 + 6.0, 420.0, g.board_note, ns2)
+        }
+        label_c(mut v, "again", r.x, r.y + r.h - 44.0, r.w, "CLICK or ENTER: new saga   -   ESC: title", stat)
     }
 }
