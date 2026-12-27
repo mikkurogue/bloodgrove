@@ -6,8 +6,9 @@ fn title_ui(mut a: App) {
     let w = a.u.w
     let h = a.u.h
     // The dark side of the page runs out toward the fire.
-    let sw = w * 0.62 / 48.0
-    for i in 0..48 { let q = 1.0 - i.to_f32() / 48.0; let k = 0.84 * smooth(0.0, 0.72, q); a.u.fill(i.to_f32() * sw, 0.0, sw + 0.5 / a.u.k, h, ink(0.02, 0.022, 0.03, k), ink(0.02, 0.022, 0.03, k)) }
+    // Strips are whole pixels wide, or their edges show as lines.
+    let sw = std.f32.ceil(w * 0.62 * a.u.k / 96.0) / a.u.k
+    for i in 0..96 { let q = 1.0 - i.to_f32() / 96.0; let k = 0.84 * smooth(0.0, 0.72, q); a.u.fill(i.to_f32() * sw, 0.0, sw, h, ink(0.02, 0.022, 0.03, k), ink(0.02, 0.022, 0.03, k)) }
     let x: f32 = 110.0
     a.u.text(F_HEAD, 132.0, x, 232.0, "BLOODGROVE", BONE_C)
     let rn = [11u64, 19u64, 22u64, 22u64, 23u64, 6u64, 4u64, 22u64, 7u64, 18u64]

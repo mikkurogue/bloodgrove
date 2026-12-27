@@ -24,14 +24,16 @@
 
 Laptop: i7-10750H, RTX 2060, Vulkan, High quality, 2560x1440, offscreen.
 
+Three runs of `--bench 6 --stress 500 --warp 30 --god`, about 400 foes alive on average because the bot keeps killing them:
+
 | | p50 | p99 |
 |---|---|---|
-| Simulation tick, about 500 foes | 0.18 ms | 0.31 ms |
-| CPU frame | 2.13 ms | 3.28 ms |
-| GPU frame | 5.81 ms | 7.59 ms |
-| CPU and GPU one after the other | 8.33 ms | 10.55 ms |
+| Simulation tick | 0.16 ms | 0.28 to 0.30 ms |
+| CPU frame | 2.1 to 2.2 ms | 3.0 to 3.2 ms |
+| GPU frame | 5.6 to 6.7 ms | 7.7 to 9.3 ms |
+| CPU and GPU one after the other | 8.2 to 9.4 ms | 10.7 to 12.1 ms |
 
-The target was a p99 frame under 8.3 ms. The GPU makes it. The two added together do not, though a live frame overlaps them.
+The target was a p99 frame under 8.3 ms with 500 foes. The simulation target (2 ms) is met with a lot to spare. The frame target is not: the GPU alone makes it when the laptop is cool and misses it by about 1 ms at 85 degrees. An earlier run with 496 foes on average measured 7.59 ms p99 on the GPU. The Medium preset is the answer for now.
 The old renderer took 13 ms for its scene at 1280x800 on the same machine.
 
 160 balance runs: median 23 minutes, all see the first jarl fall, 60% leave the first realm, 10% win. Every starting weapon lands between 84% and 112% of the average.
