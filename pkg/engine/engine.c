@@ -62,7 +62,7 @@ static struct {
     WGPUSampler lin_s, cmp_s;
     WGPUBindGroup g0, g0s, g1, gd, gao, gaob, gsh, gcomp, gfin, gdown[BLOOMS], gup[BLOOMS], gui;
     bool g0_dirty, gui_dirty;
-    Mesh mesh[512]; uint32_t nmesh, nvert, nidx;
+    Mesh mesh[1024]; uint32_t nmesh, nvert, nidx;
     uint32_t part_at, chunk_at;
     uint32_t heights_n, mask_n;
     uint64_t gpu_ns; WGPUQuerySet qs; WGPUBuffer qb, qr; int qstate;
@@ -322,7 +322,7 @@ int32_t eng_open(const uint8_t *title, size_t tn, uint32_t w, uint32_t h, uint32
     const WGPUBufferUsage st = WGPUBufferUsage_Storage, vx = WGPUBufferUsage_Vertex;
     reserve(&E.frame, FRAME_FLOATS * 4, WGPUBufferUsage_Uniform); reserve(&E.slots, SLOTS * 256, WGPUBufferUsage_Uniform); reserve(&E.uiu, 256, WGPUBufferUsage_Uniform);
     reserve(&E.insts, 4 << 20, st); reserve(&E.lights, 65536, st); reserve(&E.grid, 65536, st); reserve(&E.parts, (uint64_t)PARTS * 64, st); reserve(&E.decals, 65536, st); reserve(&E.uiq, 1 << 20, st);
-    reserve(&E.verts, 16 << 20, vx); reserve(&E.idx, 8 << 20, WGPUBufferUsage_Index); reserve(&E.dyno, 1 << 20, vx); reserve(&E.dynb, 1 << 20, vx);
+    reserve(&E.verts, 48 << 20, vx); reserve(&E.idx, 24 << 20, WGPUBufferUsage_Index); reserve(&E.dyno, 1 << 20, vx); reserve(&E.dynb, 1 << 20, vx);
     WGPUBindGroupEntry s1 = bbuf(0, E.slots.b, 64); group(&E.g1, E.l1, &s1, 1);
     shadow_maps(); targets(); configure(); E.gui_dirty = true;
     if (E.ts) {

@@ -186,7 +186,7 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
             D_ARROW => { f.tube(p.sub(dir.scale(0.7)), p, 0.035, 0.035, BONE, 0.0, 0.0, 0.0); f.spike(p, p.add(dir.scale(0.32)), 0.09, danger, 0.0, 0.0, 2.6); f.ribbon(p.sub(dir.scale(2.2)), p, 0.09, danger, 0.7, 1.0) }
             D_ROCK => { f.rock(p, basis(t * 5.0).tilt(t * 7.0), 0.55, 0.5, 0.5, rgb(0.46, 0.44, 0.42), 1.0, 0.0); f.orb(p, 1.1, danger, 0.5) }
             D_ICE => { f.shape(M_GEM, p, basis(t * 6.0), 0.3, 0.5, 0.3, rgb(0.8, 0.95, 1.0), MAT_ICE); f.orb(p, 1.0, danger, 0.6) }
-            _ => { let c = if d.k == D_CURSE { rgb(1.2, 0.25, 1.1) } else { rgb(1.8, 0.5, 0.12) }; f.glowball(p, 0.22, c.mul(0.6), 3.0); f.orb(p, 1.1, c, 0.8); f.ribbon(p.sub(dir.scale(1.8)), p, 0.2, c, 0.8, 1.0); f.light(p, 5.0, c, 0.8) }
+            _ => { let c = if d.k == D_CURSE { rgb(0.75, 0.16, 0.95) } else { rgb(1.5, 0.42, 0.1) }; f.glowball(p, 0.2, c.mul(0.6), 2.0); f.orb(p, 0.8, c, 0.35); f.ribbon(p.sub(dir.scale(1.5)), p, 0.17, c, 0.5, 1.0); f.light(p, 5.0, c, 0.8) }
         }
         f.decal(p.x, p.z, 0.45, 0.0, danger, 0.5, 5.0, 0.0, 0.0, 0.2)
     }
@@ -301,7 +301,7 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         if !f.visible(p, 0.8) { continue }
         let d = v3(q.vx, 0.0, q.vz).norm()
         match q.k {
-            S_RUNE => { let c = if q.evo { rgb(2.0, 0.25, 0.12) } else { rgb(1.7, 0.45, 0.14) }; f.glowball(p, if q.evo { 0.15 } else { 0.11 }, rgb(1.0, 0.62, 0.3), 3.4); f.glyph(q.src.to_u64() + (q.last % 5u32).to_u64(), p, f.cam.rt, f.cam.up, 0.42, 0.022, c.mul(0.6), 3.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.13, c, 0.85 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
+            S_RUNE => { let c = if q.evo { rgb(2.0, 0.25, 0.12) } else { rgb(1.7, 0.45, 0.14) }; f.glowball(p, if q.evo { 0.15 } else { 0.11 }, rgb(1.0, 0.55, 0.22), 2.0); f.glyph(q.src.to_u64() + (q.last % 5u32).to_u64(), p, f.cam.rt, f.cam.up, 0.42, 0.022, c.mul(0.6), 3.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.13, c, 0.85 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
             S_SHARD => { f.part(P_SHARD, p, basis(angle_to(0.0, 0.0, d.x, d.z)).roll(t * 9.0), 1.0, 0.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.1, rgb(0.45, 0.9, 1.5), 0.55 * calm, 1.0) }
             S_SPEAR => { let c = rgb(1.6, 1.3, 0.6); f.part(P_SPEAR, p.sub(d.scale(0.4)), basis(angle_to(0.0, 0.0, d.x, d.z)).tilt(1.5707963), 1.15, 0.0); f.ribbon(p.sub(d.scale(4.2)), p.add(d.scale(0.4)), if q.evo { 0.34 } else { 0.22 }, c, 0.7 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
             _ => f.tube(p.sub(d.scale(0.25)), p.add(d.scale(0.25)), 0.07, 0.05, BONE, 0.0, 0.0, 0.2)

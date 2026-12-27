@@ -5,6 +5,7 @@ struct VO {
   @location(2) col: vec4<f32>,
   @location(3) @interpolate(flat) par: vec4<f32>,
   @location(4) @interpolate(flat) id: f32,
+  @location(5) lp: vec3<f32>,
 };
 
 // ---- instanced unit meshes -----------------------------------------------------------------
@@ -30,7 +31,7 @@ fn inst_pos(i: Inst, lp0: vec3<f32>) -> vec3<f32> {
   // Cofactor normals survive any squash and stretch.
   let nn = cross(i.b.xyz, i.c.xyz) * n.x + cross(i.c.xyz, i.a.xyz) * n.y + cross(i.a.xyz, i.b.xyz) * n.z;
   o.nrm = nn * sign(dot(cross(i.b.xyz, i.c.xyz), i.a.xyz));
-  o.col = vec4(i.col.rgb * mix(1.0, aux.x, 0.35), i.col.a); o.par = i.par; o.id = f32(ii % 97u) / 97.0;
+  o.col = vec4(i.col.rgb * mix(1.0, aux.x, 0.35), i.col.a); o.par = i.par; o.id = f32(ii % 97u) / 97.0; o.lp = p;
   if (aux.y > 0.0) {
     // A sculpted part brings its own colour and material; the row only tints it. Material 8 tints nothing but the paint.
     let q = u32(aux.y); let vm = q >> 21u; let vc = vec3(f32((q >> 14u) & 127u), f32((q >> 7u) & 127u), f32(q & 127u)) / 127.0;
@@ -43,11 +44,20 @@ fn inst_pos(i: Inst, lp0: vec3<f32>) -> vec3<f32> {
   return V.vp * vec4(inst_pos(insts[ii], p), 1.0);
 }
 fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[q.y * 4u + q.x] + 0.5) / 16.0; }
+fn n3(p: vec3<f32>) -> f32 {
+  let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); let k = i.z * 37.0;
+  let a = i.xy + vec2(k, k * 0.71); let b = a + vec2(37.0, 26.27);
+  let lo = mix(mix(hash21(a), hash21(a + vec2(1.0, 0.0)), u.x), mix(hash21(a + vec2(0.0, 1.0)), hash21(a + vec2(1.0, 1.0)), u.x), u.y);
+  let hi = mix(mix(hash21(b), hash21(b + vec2(1.0, 0.0)), u.x), mix(hash21(b + vec2(0.0, 1.0)), hash21(b + vec2(1.0, 1.0)), u.x), u.y);
+  return mix(lo, hi, u.z);
+}
+// How coarse the grain of each material is, and how deep.
+const GRAIN = array<vec4<f32>, 8>(vec4(46.0, 46.0, 46.0, 0.006), vec4(16.0, 60.0, 16.0, 0.0025), vec4(24.0, 24.0, 24.0, 0.004), vec4(1.0, 1.0, 1.0, 0.0), vec4(7.0, 7.0, 7.0, 0.012), vec4(8.0, 8.0, 8.0, 0.035), vec4(44.0, 11.0, 44.0, 0.012), vec4(6.0, 30.0, 60.0, 0.005));
 // Sculpted parts: 0 cloth and leather, 1 metal, 2 skin, 3 light, 4 ice, 5 stone, 6 fur, 7 paint.
-fn sculpted(v: VO, m: i32, sn: vec3<f32>, facet: vec3<f32>, eyev: vec3<f32>) -> vec3<f32> {
+fn sculpted(v: VO, m: i32, sn: vec3<f32>, grain: f32, eyev: vec3<f32>) -> vec3<f32> {
   if (m == 3) { return v.col.rgb * (1.5 + 0.5 * max(dot(sn, eyev), 0.0)); }
   var s: Surf; s.alb = v.col.rgb * 0.62; s.spec = 0.03; s.rim = 0.16; s.trans = 0.0;
-  s.n = normalize(mix(sn, facet, select(0.12, 0.55, m == 5 || m == 4)));
+  s.n = sn; s.alb *= 0.78 + 0.44 * grain;
   if (m == 1) { s.alb *= 0.6; s.rim = 0.12; } else if (m == 2) { s.spec = 0.1; s.trans = 0.18; s.rim = 0.24; }
   else if (m == 4) { s.spec = 0.8; s.trans = 0.4; s.rim = 0.5; } else if (m == 6) { s.trans = 0.1; s.rim = 0.28; }
   var c = shade(s, v.wp);
@@ -62,16 +72,24 @@ fn sculpted(v: VO, m: i32, sn: vec3<f32>, facet: vec3<f32>, eyev: vec3<f32>) -> 
   return c + (vec3(0.5, 0.42, 0.34) * pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 2.0) + c * 0.35) * hit;
 }
 @fragment fn fs_inst(v: VO) -> @location(0) vec4<f32> {
-  let fl = normalize(cross(dpdy(v.wp), dpdx(v.wp)));
+  let gr = GRAIN[clamp(i32(v.par.w + 0.5) - 10, 0, 7)];
+  let near = clamp(1.4 - distance(F.eye.xyz, v.wp) / 20.0, 0.0, 1.0);
+  var grain = 0.5;
+  if (near > 0.0 && v.par.w > 9.5) { grain = n3(v.lp * gr.xyz) * 0.65 + n3(v.lp * gr.xyz * 2.3 + 7.0) * 0.35; }
+  let wx = dpdx(v.wp); let wy = dpdy(v.wp); let hx = dpdx(grain) * gr.w; let hy = dpdy(grain) * gr.w;
   if (v.col.a < 0.999 && v.col.a < bayer(v.pos.xy)) { discard; }
   var sn = normalize(v.nrm);
   let eyev = normalize(F.eye.xyz - v.wp);
   if (dot(sn, eyev) < -0.35) { sn = -sn; }
-  let facet = select(-fl, fl, dot(fl, sn) > 0.0);
   let mat = i32(v.par.w + 0.5);
-  if (mat >= 10) { return vec4(fog_apply(sculpted(v, mat - 10, sn, facet, eyev), v.wp), 1.0); }
+  if (mat >= 10) {
+    // Tilt the normal along the slope of the grain.
+    let r1 = cross(wy, sn); let r2 = cross(sn, wx); let det = dot(wx, r1);
+    sn = normalize(abs(det) * sn - sign(det) * (hx * r1 + hy * r2) * near);
+    return vec4(fog_apply(sculpted(v, mat - 10, sn, mix(0.5, grain, near), eyev), v.wp), 1.0);
+  }
   var s: Surf;
-  s.n = normalize(mix(sn, facet, select(0.72, 0.35, mat == 5)));
+  s.n = sn;
   s.alb = v.col.rgb; s.spec = 0.0; s.rim = 0.35; s.trans = 0.0;
   if (mat == 1) { s.spec = 1.4; s.rim = 0.7; s.alb *= 0.85; }
   if (mat == 2) { s.trans = 0.55; s.alb *= 0.9 + 0.2 * v.id; s.rim = 0.15; }
@@ -82,7 +100,9 @@ fn sculpted(v: VO, m: i32, sn: vec3<f32>, facet: vec3<f32>, eyev: vec3<f32>) -> 
     let fr = pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 1.6);
     c = v.col.rgb * (0.25 + 2.2 * fr) + v.col.rgb * 0.25;
   }
-  c = mix(c, v.col.rgb * (1.1 + 0.35 * max(v.par.x - 1.0, 0.0)), clamp(v.par.x, 0.0, 1.0));
+  // Lit things burn hot in the middle and hold their colour at the rim.
+  let core = pow(abs(dot(sn, eyev)), 3.0) * clamp(v.par.x - 1.0, 0.0, 1.0);
+  c = mix(c, v.col.rgb * (0.8 + 0.35 * max(v.par.x - 1.0, 0.0)) + vec3(0.9, 0.8, 0.7) * core, clamp(v.par.x, 0.0, 1.0));
   // A struck body lights up along its edge and keeps its shape and colour.
   let hit = clamp(v.par.y, 0.0, 1.0);
   c += (vec3(0.5, 0.42, 0.34) * pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 2.0) + c * 0.35) * hit;
@@ -96,12 +116,13 @@ struct TO { @builtin(position) pos: vec4<f32>, @location(0) wp: vec3<f32>, @loca
 }
 @vertex fn vs_terrain_shadow(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> { return V.vp * vec4(p, 1.0); }
 @fragment fn fs_terrain(v: TO) -> @location(0) vec4<f32> {
-  var fl = normalize(cross(dpdy(v.wp), dpdx(v.wp))); if (fl.y < 0.0) { fl = -fl; }
   let sn = normalize(v.nrm);
   let m = mask(v.wp.xz);
   var s: Surf;
-  s.n = normalize(mix(sn, fl, 0.55));
-  s.alb = ground_albedo(v.wp.xz, sn, v.wp.y, m, v.facet);
+  // Lumps and pebbles, felt by the light but not by the feet.
+  let bump = vec2(vnoise(v.wp.xz * 1.3) + 0.5 * vnoise(v.wp.xz * 4.1), vnoise(v.wp.xz * 1.3 + 31.0) + 0.5 * vnoise(v.wp.xz * 4.1 + 17.0)) - 0.75;
+  s.n = normalize(sn + vec3(bump.x, 0.0, bump.y) * 0.42);
+  s.alb = ground_albedo(v.wp.xz, sn, v.wp.y, m, vnoise(v.wp.xz * 0.9 + 5.0));
   let wet = clamp(F.gcol2.a + smoothstep(0.25, 0.6, m.r) * 0.7, 0.0, 1.0);
   s.spec = wet * 0.5 + m.a * 0.4; s.rim = 0.08 + 0.3 * m.a; s.trans = 0.0;
   s.alb *= 1.0 - 0.3 * wet;
@@ -177,14 +198,14 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
 
 // ---- free triangles: cloaks and ribbons ------------------------------------------------------
 @vertex fn vs_dyn(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) col: vec4<f32>, @location(3) par: vec2<f32>) -> VO {
-  var o: VO; o.wp = p; o.pos = V.vp * vec4(p, 1.0); o.nrm = n; o.col = col; o.par = vec4(par.x, par.y, 0.0, 0.0); o.id = 0.0; return o;
+  var o: VO; o.wp = p; o.pos = V.vp * vec4(p, 1.0); o.nrm = n; o.col = col; o.par = vec4(par.x, par.y, 0.0, 0.0); o.id = 0.0; o.lp = p; return o;
 }
 @vertex fn vs_dyn_shadow(@location(0) p: vec3<f32>) -> @builtin(position) vec4<f32> { return V.vp * vec4(p, 1.0); }
 @fragment fn fs_dyn(v: VO, @builtin(front_facing) ff: bool) -> @location(0) vec4<f32> {
   var fl = normalize(cross(dpdy(v.wp), dpdx(v.wp)));
   if (dot(fl, F.eye.xyz - v.wp) < 0.0) { fl = -fl; }
   var sn = v.nrm; if (dot(sn, sn) < 0.01) { sn = fl; } sn = normalize(sn); if (dot(sn, fl) < 0.0) { sn = -sn; }
-  var s: Surf; s.alb = v.col.rgb; s.n = normalize(mix(sn, fl, 0.4)); s.alb *= 0.7; s.spec = 0.0; s.rim = 0.2; s.trans = 0.2;
+  var s: Surf; s.alb = v.col.rgb; s.n = sn; s.alb *= 0.5 + 0.12 * vnoise(v.wp.xz * 9.0 + v.wp.y * 5.0); s.spec = 0.0; s.rim = 0.16; s.trans = 0.12;
   var c = shade(s, v.wp); c = mix(c, v.col.rgb * 1.6, v.par.x); c += (vec3(0.3, 0.25, 0.2) + c * 0.35) * v.par.y * 0.6;
   return vec4(fog_apply(c, v.wp), 1.0);
 }
@@ -197,7 +218,8 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
     let tear = vnoise(vec2(uv.x * 7.0, uv.y * 3.0 + F.eye.w * 3.0)); a *= smoothstep(0.0, 0.25, uv.y) * (1.0 - uv.x) * smoothstep(uv.x * 0.9, uv.x * 0.9 + 0.25, tear + 0.25); c = mix(c, vec3(max(max(c.r, c.g), c.b)) * 1.4, smoothstep(0.8, 1.0, uv.y));
   } else if (k == 3) { // bifrost
     let t = clamp(uv.x, 0.0, 1.0); let h = vec3(abs(t * 6.0 - 3.0) - 1.0, 2.0 - abs(t * 6.0 - 2.0), 2.0 - abs(t * 6.0 - 4.0));
-    c = clamp(h, vec3(0.0), vec3(1.0)) * 1.5 * (0.75 + 0.5 * vnoise(vec2(uv.y * 3.0 - F.eye.w * 14.0, t * 9.0))) + 0.12; a *= smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.88, t);
+    let flow = vnoise(vec2(uv.y * 5.0 - F.eye.w * 9.0, t * 7.0));
+    c = mix(vec3(0.75), clamp(h, vec3(0.0), vec3(1.0)), 0.7) * (0.55 + 0.6 * flow); a *= pow(sin(t * 3.14159), 1.3) * (0.3 + 0.5 * flow);
   } else if (k == 4) { // light pillars
     let e = abs(uv.x * 2.0 - 1.0); a *= pow(max(1.0 - e, 0.0), 2.2) * clamp(1.0 - uv.y, 0.0, 1.0) * (0.75 + 0.25 * vnoise(vec2(uv.x * 6.0, uv.y * 5.0 - F.eye.w * 0.8)));
   }

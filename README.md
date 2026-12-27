@@ -5,7 +5,8 @@ A third-person viking horde survivor, written in [Blood](https://github.com/anom
 Your weapons swing on their own. You run, hop, surf downhill on your shield, choose a god, build something unreasonable, beat the guardian and cross the bridge to the next realm before Ragnarok catches up.
 
 ![A hunt](docs/shots/hunt.jpg)
-![Ragnarok](docs/shots/ragnarok.jpg)
+![Muspelheim](docs/shots/muspelheim.jpg)
+![A Jotun](docs/shots/models.jpg)
 
 Eight heroes, thirteen weapons that all evolve, twenty four gifts, forty three relics, seven gods, four realms, eighteen kinds of foe, six guardians and jarls, and a hundred boasts to make true. Every model, animation, sound and note of music is made in code.
 

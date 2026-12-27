@@ -223,7 +223,7 @@ fn App.hub_camera(mut a: App, dt: f32) {
         let q = 1.05 + 0.1 * sin(t * 0.09)
         want = v3(cos(q) * 10.4, g + 2.3 + 0.2 * sin(t * 0.13), sin(q) * 10.4)
         // Look past the fire, so it sits in the open half of the screen.
-        look = v3(sin(q) * -3.4, g + 1.7, cos(q) * 3.4)
+        look = v3(sin(q) * -2.5, g + 1.6, cos(q) * 2.5)
     }
     let k = if dt <= 0.0 { 1.0 } else { fmin(dt * 3.4, 1.0) }
     a.eye = a.eye.mix(want, k)

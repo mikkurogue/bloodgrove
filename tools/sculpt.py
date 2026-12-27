@@ -58,12 +58,25 @@ class Layer:
     def ell(self, c, r, rt=None, **kw):
         c, r = np.array(c, float), np.array(r, float)
         R = np.eye(3) if rt is None else rot(*rt)
+        hew = None
+        if self.facets and not kw.get("cut"):
+            # Broad chisel cuts with soft, worn edges.
+            g = np.random.default_rng(self.seed * 977 + len(self.prims))
+            hew = g.normal(size=(13, 3))
+            hew /= np.linalg.norm(hew, axis=1)[:, None]
+            deep = g.uniform(0.6, 0.86, 13)
 
         def fn(p):
             q = (p - c) @ R
             a = np.linalg.norm(q / r, axis=1)
             b = np.linalg.norm(q / (r * r), axis=1)
-            return np.where(a < 1e-6, -r.min(), a * (a - 1) / np.maximum(b, 1e-9))
+            d = np.where(a < 1e-6, -r.min(), a * (a - 1) / np.maximum(b, 1e-9))
+            if hew is None:
+                return d
+            f = np.concatenate([((q / r) @ hew.T - deep) * r.min(), d[:, None]], 1)
+            k = 70 / r.min()
+            top = f.max(axis=1)
+            return top + np.log(np.exp((f - top[:, None]) * k).sum(axis=1)) / k
         e = np.abs(R) @ r
         return self._add(fn, c - e, c + e, **kw)
 
@@ -179,16 +192,8 @@ class Layer:
             if want_col:
                 col = col * (1 - h[:, None]) + (self.col if c is None else c) * h[:, None]
             d = np.where(d > 1e8, e, d * (1 - h) + e * h - kk * h * (1 - h))
-        if self.facets:
-            # Chisel: a cloud of random planes shaves the soft shape into stone.
-            g = np.random.default_rng(self.seed)
-            n = g.normal(size=(self.facets, 3))
-            n /= np.linalg.norm(n, axis=1)[:, None]
-            f = self.freq
-            q = noise(np.floor(p * f + g.uniform(0, 9, 3)) + 0.5, 1.0)
-            d = d + self.rough * (q - 0.5)
-        elif self.rough:
-            d = d + self.rough * (noise(p, self.freq) - 0.5)
+        if self.rough:
+            d = d + self.rough * (0.45 if self.facets else 1.0) * (noise(p, self.freq) - 0.5)
         return (d, col) if want_col else d
 
 
@@ -288,7 +293,7 @@ class Part:
         raw = []
         for l in self.layers:
             ext = (l.hi - l.lo).max()
-            c = l.cell or max(ext / self.detail, 0.004)
+            c = l.cell or max(ext / (self.detail * 1.3), 0.0035)
             v, q = nets(l.sdf, l.lo, l.hi, c)
             for _ in range(2):
                 d = l.sdf(v)
@@ -305,7 +310,7 @@ class Part:
         tot = sum(r[3] for r in raw)
         self.size = max((l.hi - l.lo).max() for l in self.layers)
         out = []
-        for frac in (1.0, 0.3):
+        for frac in (2.5, 1.0, 0.25):
             P, N, C, M, T, base = [], [], [], [], [], 0
             for l, v, q, w in raw:
                 if not len(q):
@@ -330,7 +335,7 @@ class Part:
         fn /= np.linalg.norm(fn, axis=1)[:, None]
         sn = grad(l.sdf, v, max(self.size * 0.008, 0.003))
         cv, cn, key, tt = [], [], {}, np.empty_like(t)
-        lim = 0.93 if l.facets else 0.62
+        lim = 0.5
         for i, f in enumerate(t):
             for j in range(3):
                 a = f[j]

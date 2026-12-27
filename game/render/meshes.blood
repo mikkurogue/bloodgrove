@@ -69,7 +69,7 @@ fn m_box() -> Mesh {
     }
     m
 }
-/// A boulder: a coarse ball with its corners pushed about, all flat faces.
+/// A pebble: a ball with its corners pushed about.
 fn m_rock(seed: u64, rough: f32, segs: u64, rings: u64) -> Mesh {
     let pts: Vec<V3> = []
     for r in 0..=rings { for s in 0..segs {
@@ -85,30 +85,10 @@ fn m_rock(seed: u64, rough: f32, segs: u64, rings: u64) -> Mesh {
         let c = pts[(r + 1u64) * segs + s]
         let d = pts[(r + 1u64) * segs + (s + 1u64) % segs]
         let sh = 0.8 + 0.3 * hash01(seed + r * 57u64 + s * 13u64)
-        if r > 0u64 { m.flat(a, b, c, sh) }
-        if r + 1u64 < rings { m.flat(b, d, c, sh) }
+        let ids = [m.at(a, a.norm(), sh), m.at(b, b.norm(), sh), m.at(c, c.norm(), sh), m.at(d, d.norm(), sh)]
+        if r > 0u64 { for q in [0u64, 1u64, 2u64] { m.i.push(ids[q]) } }
+        if r + 1u64 < rings { for q in [1u64, 3u64, 2u64] { m.i.push(ids[q]) } }
     } }
-    m
-}
-/// One skirt of a spruce: drooping boughs around a cone, tip at y 1.
-fn m_tier() -> Mesh {
-    let m = Mesh {}
-    let n: u64 = 9u64
-    for s in 0..n {
-        let a = s.to_f32() / n.to_f32() * TAU
-        let b = (s + 1u64).to_f32() / n.to_f32() * TAU
-        let mid = (a + b) * 0.5
-        let long = 0.88 + 0.24 * hash01(s + 5u64)
-        let top = v3(0.0, 1.0, 0.0)
-        let l = v3(cos(a) * 0.62, -0.62, sin(a) * 0.62)
-        let r = v3(cos(b) * 0.62, -0.62, sin(b) * 0.62)
-        let tip = v3(cos(mid) * long, -1.0, sin(mid) * long)
-        let sh = 0.86 + 0.2 * hash01(s * 3u64)
-        m.flat(top, r, l, sh)
-        m.flat(l, r, tip, sh * 0.96)
-        m.flat(tip, r, v3(0.0, -0.5, 0.0), 0.5)
-        m.flat(l, tip, v3(0.0, -0.5, 0.0), 0.5)
-    }
     m
 }
 fn m_gem() -> Mesh {
@@ -126,8 +106,8 @@ fn m_gem() -> Mesh {
 fn load(slot: u64, m: Mesh) -> bool needs { engine.Engine } { engine.Engine.mesh(slot.to_i32(), m.v.view_of(), m.i.view_of()) >= 0i32 }
 
 pub fn load_meshes() -> bool needs { engine.Engine } {
-    load(M_CHUNK, m_rock(4u64, 0.4, 5u64, 3u64)) && load(M_SPHERE, m_sphere(9u64, 14u64)) && load(M_SPHERE_LO, m_sphere(5u64, 8u64)) && load(M_TUBE, m_tube(10u64, 1.0)) && load(M_TUBE_LO, m_tube(6u64, 1.0)) && load(M_BOX, m_box())
-        && load(M_CONE, m_tube(7u64, 0.0)) && load(M_ROCK, m_rock(1u64, 0.34, 8u64, 5u64)) && load(M_ROCK2, m_rock(2u64, 0.42, 7u64, 5u64)) && load(M_TIER, m_tier()) && load(M_LEAF, m_rock(3u64, 0.3, 9u64, 6u64)) && load(M_GEM, m_gem()) && engine.Engine.models(M_PARTS.to_i32()) == (MODELS * 2u64).to_i32()
+    load(M_CHUNK, m_rock(4u64, 0.4, 7u64, 5u64)) && load(M_SPHERE, m_sphere(18u64, 30u64)) && load(M_SPHERE_LO, m_sphere(9u64, 16u64)) && load(M_TUBE, m_tube(24u64, 1.0)) && load(M_TUBE_LO, m_tube(12u64, 1.0)) && load(M_BOX, m_box())
+        && load(M_CONE, m_tube(18u64, 0.0)) && load(M_GEM, m_gem()) && engine.Engine.models(M_PARTS.to_i32()) == (MODELS * 3u64).to_i32()
 }
 
 /// Sends the realm's ground to the engine, triangle for triangle what the simulation walks on.

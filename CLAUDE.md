@@ -9,12 +9,14 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 - `out/bloodgrove --verify 12`: plays runs twice in parallel and fails if any pair ends differently. Run it after touching `game/sim`.
 - `out/bloodgrove --sim 200 --weapons`: unattended runs on every core, with tables per hero, god, weapon, relic, gift and killer. `--new` plays as a fresh save. `--hero`, `--first`, `--limit` narrow it.
 - `out/bloodgrove --bench 5 --stress 500 --warp 30 --god`: frame and tick times at 2560x1440.
-- `out/bloodgrove --shot x.png`: a picture of any state, offscreen. Combine with `--seed --warp SECS --phase NAME --realm --hero --give 0,1,100,200 --showcase 0..31 --rich --quality --yaw --pitch --dist --w --h`. `--burst N --every K` writes a run of pictures, and `tools/sheet.py` tiles them.
+- `out/bloodgrove --shot x.png`: a picture of any state, offscreen. Combine with `--seed --warp SECS --phase NAME --realm --hero --give 0,1,100,200 --showcase 0..31 --rich --quality --yaw --pitch --turn DEG --dist --w --h`. `--showcase` frames the creature (0 to 23 foes, 24 to 31 heroes) and there `--dist` counts tenths of its height; `--wide` keeps the normal camera. `--burst N --every K` writes a run of pictures, and `tools/sheet.py` tiles them.
+- `blender -b --factory-startup --python-exit-code 3 --python tools/models.py -- [regex | i/n | -]`: carves the parts whose name matches (or shard i of n, which does not pack; `-` packs what is cached), then writes `pkg/engine/models.pack` and `game/render/parts.blood`. Everything takes about five minutes in six shards. Only needed after a change to the models.
 - Live flags: `--autopilot --trace --save DIR/ --windowed --novsync --mute --no-input --exit-after SECS --loop --name`.
 
 ## Layout
 
 - `pkg/engine`: one C file and the shaders. Window, input, GPU, mixer. It takes flat arrays and knows no game rules. Keep it that way.
+- `tools/sculpt.py` and `tools/models.py`: the carving kit and every part. A part has three levels of detail (hero and close up, normal, far and shadows), painted corners and a material per corner that the shader gives its grain.
 - `pkg/sound`: the score and every effect as code. Runs at build time and writes `sound.pack`.
 - `game/data`: tables. New content starts here.
 - `game/sim`: the rules, 60 ticks a second. Nothing here may read the clock, the screen or the save, and all chance goes through `s.rng`. It tells the outside world what happened through `s.events`.
@@ -32,11 +34,11 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 
 ## Rules for the look
 
-- Dark Norse saga, low poly, cold mist and warm fire. Danger is red, always, and drawn over the player's own effects. Blood on the ground is dark and dull, danger is bright: keep the two apart.
+- Dark Norse saga, stylised and sculpted but never low poly: no visible facets, no bare spheres and cylinders for anything the player looks at. Cold mist and warm fire. Effects are light, not white: keep the ground visible through them, and keep the camera shake gentle. Danger is red, always, and drawn over the player's own effects. Blood on the ground is dark and dull, danger is bright: keep the two apart.
 - Look at a picture before calling anything visual done.
 - No glow on interface elements. Flat fills, hairlines, plain shadows. No dashes in copy, no exclamation marks, dry jokes only.
 - Nothing from outside the repo except fonts with an open licence.
 
 ## Git
 
-Work on `viking-aaa`. Never push to `viking-game` or `main`; Mikku decides about merging. Do not file issues upstream without asking. No binaries in commits.
+Work on `viking-aaa`. Never push to `viking-game` or `main`; Mikku decides about merging. Do not file issues upstream without asking. No binaries in commits, with one exception: `pkg/engine/models.pack`, because a build must not need Blender.

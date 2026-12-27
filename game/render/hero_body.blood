@@ -20,6 +20,11 @@ const LOOKS: [Look; 8] = [
 const KIT: u64 = 6u64
 
 pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
+    f.fine = true
+    draw_body(mut f, h, foot, heading, p)
+    f.fine = false
+}
+fn draw_body(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     if h == H_ROOSTER { draw_rooster(mut f, foot, heading, p); return }
     let k = LOOKS[h.to_u64()]
     if p.dye > 0u8 && p.dye.to_u64() < DYES { k.cloak = DYE[p.dye.to_u64()] }
@@ -50,8 +55,8 @@ pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     f.part(kit, hip, chest.spin(-sw * 0.12), 1.0, fl)
 
     // The cloak hangs from the shoulders and is dragged by where the hero has just been.
-    let cols: u64 = 7u64
-    let rows: u64 = 7u64
+    let cols: u64 = 17u64
+    let rows: u64 = 8u64
     f.vw.clear()
     let spread: f32 = if h == H_WOLF { 0.5 } else { 0.42 }
     for r in 0..rows {
@@ -61,9 +66,9 @@ pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
             let top = lean.at(hip, -0.2 * w + 0.07 * u * u, 0.76 - 0.06 * u * u, -0.32 * u * w)
             let hem: f32 = if h == H_WOLF || h == H_GRAVE { 0.1 * hash01(c * 7u64 + 5u64) } else { 0.0 }
             let fall = yaw.fw.scale(-0.2 - 0.14 * v).add(v3(0.0, -0.98 + hem, 0.0)).add(p.drag)
-            let flow = fall.norm().scale(1.08 * v)
+            let flow = fall.norm().scale(0.9 * v)
             let wv = sin(p.t * 6.5 - v * 4.6 + u * 2.1) * (0.03 + 0.075 * fmin(p.drag.len(), 1.6)) * v
-            let q = top.add(flow).add(yaw.sd.scale(-u * spread * 0.55 * v * w)).add(yaw.fw.scale(wv - 0.1 * v * (1.0 - u * u)))
+            let q = top.add(flow).add(yaw.sd.scale(-u * spread * 0.55 * v * w)).add(yaw.fw.scale(wv - 0.1 * v * (1.0 - u * u) + cos(u * 14.0 + 0.6 * sin(p.t * 1.7)) * (0.012 + 0.05 * v)))
             f.vw.push(v3(q.x, fmax(q.y, foot.y + 0.04), q.z))
         }
     }

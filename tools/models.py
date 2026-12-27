@@ -1094,6 +1094,7 @@ def hero_head(p, c, h):
         hr.tufts([((0.02, -0.02, s * 0.14), (0.05, -0.19, s * 0.15)) for s in (-1, 1)], 0.036)
         hr.line([(0.185, -0.066, 0.008), (0.175, -0.085, 0.05), (0.15, -0.16, 0.085)], [0.022, 0.024, 0.006], mir=True)
     if h == "berserker":
+        hr.tufts([((-0.1, 0.02, z), (-0.16, -0.3 + abs(z) * 0.5, z * 1.3)) for z in np.linspace(-0.13, 0.13, 7)], 0.048, bend=0.3)
         g = p(GOLD, METAL, tris=0.9)
         for z in (-0.075, 0.0, 0.075):
             pts = [(0.165 + 0.01 * i - abs(z) * 0.3, -0.27 - 0.052 * i, z * (1 + 0.06 * i)) for i in range(4)]
@@ -1376,6 +1377,89 @@ def _(p):
         l.cap((0, -0.5, 0), (math.cos(a) * 0.19, -0.54, math.sin(a) * 0.19), 0.028, 0.012)
 
 
+# ---- the land: white stone and leaves that take their colour from the realm -------------------------------------------------------------------
+WHITE = (1.0, 1.0, 1.0)
+
+
+@part("rock1", 700, 44)
+def _(p):
+    s = p(WHITE, STONE, k=0.03, facets=1, rough=0.035, freq=5, seed=31, wear=0.2, vary=0.22)
+    s.ell((0, 0, 0), (1.0, 0.95, 0.98)).ell((0.45, -0.3, 0.35), (0.6, 0.6, 0.6)).ell((-0.5, -0.35, -0.3), (0.6, 0.55, 0.65))
+
+
+@part("rock2", 700, 44)
+def _(p):
+    s = p(WHITE, STONE, k=0.03, facets=1, rough=0.035, freq=5, seed=47, wear=0.2, vary=0.22)
+    s.ell((-0.1, -0.05, 0), (0.9, 0.98, 0.95), (0, 0, 14)).ell((0.4, -0.25, -0.35), (0.62, 0.6, 0.6)).ell((0.2, -0.5, 0.45), (0.65, 0.45, 0.55))
+
+
+@part("menhir", 700, 70)
+def _(p):
+    """A standing stone, top at zero, five high, one wide at the foot."""
+    s = p(WHITE, STONE, k=0.03, facets=1, rough=0.05, freq=3, seed=5, wear=0.25, vary=0.22)
+    s.ell((0, -3.1, 0), (1.12, 3.7, 0.95), (0, 20, 2)).ell((0.3, -4.5, 0.25), (0.85, 0.9, 0.8))
+
+
+@part("basalt", 500, 70)
+def _(p):
+    """A tooth of rock, tip at zero, four high, one wide at the foot."""
+    s = p(WHITE, STONE, k=0.02, facets=1, rough=0.05, freq=3, seed=9, wear=0.25, vary=0.25)
+    s.ell((0, -4, 0), (0.85, 4.6, 0.8)).ell((0.4, -4.1, 0.3), (0.55, 2.9, 0.55), (0, 40, 0)).ell((-0.4, -4.1, -0.25), (0.55, 2.1, 0.6), (0, 80, 0))
+
+
+@part("block", 90, 40)
+def _(p):
+    s = p(WHITE, MATTE, wear=0.2, vary=0.12, rough=0.02, freq=5)
+    s.box((0, 0, 0), (1, 1, 1), 0.09)
+
+
+@part("spruce", 2000, 110)
+def _(p):
+    """The crown of a spruce: six high, tip at six, bare below one."""
+    g = np.random.default_rng(12)
+    b = p((0.92, 0.95, 0.92), FUR, k=0.05, wear=0.3, vary=0.22)
+    b.cap((0, 0.9, 0), (0, 5.9, 0), 0.2, 0.03)
+    n = 0
+    for tier in range(10):
+        t = tier / 9
+        y = 1.25 + 4.45 * t
+        r = 1.62 * (1 - t) ** 0.85 + 0.14
+        c = max(int(10 - 5 * t), 4)
+        for i in range(c):
+            a = (i + 0.5 * (tier % 2) + g.uniform(-0.12, 0.12)) * math.tau / c
+            q = r * g.uniform(0.86, 1.12)
+            d = np.array([math.cos(a), 0, math.sin(a)])
+            s = np.array([-d[2], 0, d[0]])
+            root, mid, tip = d * 0.05 + [0, y + 0.25 * r, 0], d * q * 0.55 + [0, y, 0], d * q + [0, y - 0.16 * r, 0]
+            w = 0.05 + 0.1 * r
+            b.cap(root, mid, w * 0.7, w * 0.95).cap(mid, tip, w * 0.95, 0.015)
+            # Twigs hang off both sides of the bough.
+            for j in (0.35, 0.6, 0.82):
+                m = root + (tip - root) * j + [0, -0.02, 0]
+                for sg in (1, -1):
+                    e = m + (s * sg * 0.75 + d * 0.65) * q * 0.36 * (1.25 - j) + [0, -0.13 * r - 0.04, 0]
+                    b.cap(m, e, w * 0.62, 0.012)
+            n += 1
+
+
+@part("leaves", 900, 52)
+def _(p):
+    """A cloud of leaves, about one in radius."""
+    g = np.random.default_rng(4)
+    b = p(WHITE, FUR, k=0.05, wear=0.25, vary=0.25, rough=0.12, freq=4)
+    b.ell((0, 0, 0), (0.72, 0.68, 0.72)).ell((0.3, 0.2, 0.25), (0.5, 0.45, 0.5)).ell((-0.35, -0.1, -0.2), (0.5, 0.45, 0.5))
+    for i in range(110):
+        y = 1 - 2 * (i + 0.5) / 110
+        a = i * 2.39996
+        r = math.sqrt(1 - y * y)
+        d = np.array([r * math.cos(a), y, r * math.sin(a)])
+        t = d + g.normal(0, 0.35, 3) + [0, -0.25, 0]
+        t /= np.linalg.norm(t)
+        o = d * g.uniform(0.66, 0.82)
+        c = g.uniform(0.8, 1.0)
+        b.cap(o, o + t * g.uniform(0.24, 0.36), 0.11, 0.015, col=(c, c, c))
+
+
 # ---- things that fly, and things worth picking up --------------------------------------------------------------------------------------------
 @part("meteor", 900, 40)
 def _(p):
@@ -1503,7 +1587,7 @@ BODIES = {
     "skull": [("skull", T(0, 1.0, 0))],
     "hag": witch_pose("hag", False),
 }
-FAR = (1100, 260)
+FAR = (2600, 1200, 280)
 
 
 # ---- writing it down -------------------------------------------------------------------------------------------------------------------------
@@ -1545,23 +1629,23 @@ def main():
         fn(p)
         built[name] = p.build()
         pickle.dump(built[name], open(f, "wb"))
-        print(f"{name:18} {len(built[name][0][4]):5} {len(built[name][1][4]):5} triangles  {time.time() - t:.1f} s", flush=True)
+        print(f"{name:18} {len(built[name][0][4]):5} {len(built[name][2][4]):5} triangles  {time.time() - t:.1f} s", flush=True)
     if shard:
         return
     lods = [(n.upper(), b) for n, b in built.items()]
     for name, pose in BODIES.items():
         lods.append(("FAR_" + name.upper(), merge([(built[q], m) for q, m in pose], FAR)))
-    blob = [struct.pack("<I", len(lods) * 2)]
+    blob = [struct.pack("<I", len(lods) * 3)]
     for _, b in lods:
-        blob += [pack(b[0]), pack(b[1])]
+        blob += [pack(q) for q in b]
     data = b"".join(blob)
     open(os.path.join(ROOT, "pkg", "engine", "models.pack"), "wb").write(data)
     with open(os.path.join(ROOT, "game", "render", "parts.blood"), "w", encoding="utf8", newline="\n") as o:
         o.write("namespace bloodgame\n\n// Written by tools/models.py. The sculpted parts, in the order they sit in models.pack.\n\n")
-        o.write(f"pub const MODELS: u64 = {len(lods)}u64\n/// Every mesh slot: thirteen simple shapes, then two levels of detail for each part.\npub const MESHES: u64 = {13 + 2 * len(lods)}u64\n")
+        o.write(f"pub const MODELS: u64 = {len(lods)}u64\n/// Every mesh slot: thirteen simple shapes, then three levels of detail for each part.\npub const MESHES: u64 = {13 + 3 * len(lods)}u64\n")
         for i, (n, _) in enumerate(lods):
             o.write(f"pub const P_{n}: u64 = {i}u64\n")
-    print(f"{len(lods)} parts, {sum(len(b[0][0]) + len(b[1][0]) for _, b in lods)} corners, {len(data) // 1024} KB, {time.time() - t0:.0f} s")
+    print(f"{len(lods)} parts, {sum(len(q[0]) for _, b in lods for q in b)} corners, {len(data) // 1024} KB, {time.time() - t0:.0f} s")
 
 
 main()

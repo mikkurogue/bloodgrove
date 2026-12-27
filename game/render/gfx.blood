@@ -17,10 +17,6 @@ pub const M_TUBE: u64 = 3u64
 pub const M_TUBE_LO: u64 = 4u64
 pub const M_BOX: u64 = 5u64
 pub const M_CONE: u64 = 6u64
-pub const M_ROCK: u64 = 7u64
-pub const M_ROCK2: u64 = 8u64
-pub const M_TIER: u64 = 9u64
-pub const M_LEAF: u64 = 10u64
 pub const M_GEM: u64 = 11u64
 pub const M_TERRAIN: u64 = 12u64
 const M_PARTS: u64 = 13u64
@@ -59,6 +55,7 @@ pub struct Frame {
     mat: f32 = 0.0
     glow: f32 = 0.0
     lo: bool = false
+    fine: bool = false
     time: f32 = 0.0
     vw: Vec<V3> = []
 }
@@ -100,8 +97,21 @@ fn Frame.put(mut f: Frame, m: u64, c: V3, a: V3, b: V3, w: V3, col: Rgb, flash: 
 }
 fn metal(spec: f32) -> f32 { if spec > 0.55 { MAT_METAL } else { MAT_MATTE } }
 
+/// Which of the three carvings of a part to use from here: `fine` is for the hero, whom everyone looks at.
+fn Frame.detail(f: Frame, p: V3, r: f32) -> u64 { if f.lo || f.cls == 3u64 { 2u64 } else if f.fine || p.sub(f.cam.eye).len() < 7.5 + 3.0 * r { 0u64 } else { 1u64 } }
 fn Frame.sculpt(mut f: Frame, m: u64, p: V3, a: V3, b: V3, c: V3, fl: f32) {
-    f.put(M_PARTS + m * 2u64 + (if f.lo || f.cls == 3u64 { 1u64 } else { 0u64 }), p, a, b, c, f.hue, fl, 0.0, 0.0, 0.0)
+    f.put(M_PARTS + m * 3u64 + f.detail(p, a.len()), p, a, b, c, f.hue, fl, 0.0, 0.0, 0.0)
+}
+/// A white part that takes its colour here: stone, leaves, planks.
+pub fn Frame.dyed(mut f: Frame, m: u64, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, fl: f32, mat: f32) {
+    f.put(M_PARTS + m * 3u64 + f.detail(p, x), p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, fl, 0.0, mat, 0.0)
+}
+/// A standing stone or a tooth of rock with its tip at `top`. `len` is how tall it was carved, r how wide the foot.
+pub fn Frame.pile(mut f: Frame, m: u64, top: V3, foot: V3, len: f32, r: f32, col: Rgb) {
+    let hue = f.hue
+    f.hue = col
+    f.bone(m, top, foot, v3(cos(foot.x * 3.0), 0.0, sin(foot.x * 3.0)), len, r, 1.0, 0.0)
+    f.hue = hue
 }
 /// A sculpted part, standing at p.
 pub fn Frame.part(mut f: Frame, m: u64, p: V3, b: Basis, s: f32, fl: f32) { f.sculpt(m, p, b.fw.scale(s), b.up.scale(s), b.sd.scale(s), fl) }
@@ -171,11 +181,10 @@ pub fn Frame.spike(mut f: Frame, a: V3, b: V3, r: f32, col: Rgb, flash: f32, spe
     f.put(M_CONE, a.add(b).scale(0.5), u.scale(r), ax.scale(0.5), d.cross(u).scale(r), col, flash, 0.0, metal(spec), emit)
 }
 pub fn Frame.obox(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, flash: f32, spec: f32) {
-    f.put(M_BOX, p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, flash, 0.0, metal(spec), 0.0)
+f.dyed(P_BLOCK, p, b, x, y, z, col, flash, metal(spec))
 }
 pub fn Frame.rock(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, seed: f32, flash: f32) {
-    let q = b.spin(seed * 1.7)
-    f.put(if seed - (seed / 2.0).to_u64().to_f32() * 2.0 > 1.0 { M_ROCK } else { M_ROCK2 }, p, q.fw.scale(x), q.up.scale(y), q.sd.scale(z), col, flash, 0.0, 0.0, 0.0)
+    f.dyed(if seed - (seed / 2.0).to_u64().to_f32() * 2.0 > 1.0 { P_ROCK1 } else { P_ROCK2 }, p, b.spin(seed * 1.7), x, y, z, col.mul(1.2), flash, 0.0)
 }
 pub fn Frame.shape(mut f: Frame, m: u64, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, mat: f32) { f.put(m, p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, 0.0, 0.0, mat, 0.0) }
 
