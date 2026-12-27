@@ -625,6 +625,11 @@ void eng_sound(uint32_t id, const int16_t *p, size_t n, uint32_t ch, uint32_t ra
     if (id >= SOUNDS || !ch || !n) return; int16_t *c = SDL_malloc(n * 2); SDL_memcpy(c, p, n * 2);
     lock(); for (int i = 0; i < VOICES; i++) if (A.v[i].snd == id) A.v[i].on = false; SDL_free(A.snd[id].p); A.snd[id] = (Sound){ c, (uint32_t)(n / ch), ch, rate }; unlock();
 }
+// The same, straight out of a file: `at` is a byte offset to little endian samples.
+void eng_sound_raw(uint32_t id, const uint8_t *data, size_t n, uint64_t at, uint64_t frames, uint32_t ch, uint32_t rate) {
+    if (ch < 1 || ch > 2 || at > n || frames > (n - at) / (2 * ch)) return;
+    int16_t *c = SDL_malloc(frames * ch * 2); if (!c) return; SDL_memcpy(c, data + at, frames * ch * 2); eng_sound(id, c, frames * ch, ch, rate); SDL_free(c);
+}
 // Starts a sound and answers its voice, or 0. When every voice is busy the quietest one-shot gives way.
 uint32_t eng_play(uint32_t snd, float l, float r, float speed, uint32_t loop) {
     if (snd >= SOUNDS || !A.snd[snd].p) return 0;

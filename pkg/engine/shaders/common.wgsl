@@ -133,7 +133,8 @@ fn point_lights(wp: vec3<f32>, n: vec3<f32>, wrap: f32) -> vec3<f32> {
     let ndl = max((dot(n, d) / sqrt(r2 + 0.01) + wrap) / (1.0 + wrap), 0.0);
     s += c.rgb * (w * w * ndl / (1.0 + r2 * 0.35));
   }
-  return s;
+  // Many lights on one spot pile up softly instead of burning out to white.
+  return s / (1.0 + 0.32 * max(s.r, max(s.g, s.b)));
 }
 
 fn sky_color(d: vec3<f32>) -> vec3<f32> {

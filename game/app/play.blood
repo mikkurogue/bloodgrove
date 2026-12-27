@@ -223,6 +223,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
         return
     }
     say(a.info)
+    if !flag(args, "--mute") { let quiet = a.snd.load(dir_of(1u64), true); if quiet != "" { say(quiet); a.note = quiet } }
     engine.Engine.quality(q.msaa, q.shadow, q.scale, if set.vsync { 1u32 } else { 0u32 })
     if set.mode == 2u64 { engine.Engine.window(2u32, size[0], size[1]) }
     a.harbour()
@@ -275,6 +276,8 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
                 return
             }
         } else { engine.Engine.sleep(20000000u64) }
+        a.snd.menu(a.say)
+        a.snd.update(a.s, if !a.ashore() { 0u64 } else if a.screen == SC_PLAY && a.s.mode != .Cards { 1u64 } else { 2u64 }, a.cam, a.p.set, a.pad.focus, dt)
         if a.v.rumble_lo + a.v.rumble_hi > 0.0 { if a.p.set.rumble && a.pad.pad { engine.Engine.rumble(a.v.rumble_lo, a.v.rumble_hi, 140u32) }; a.v.rumble_lo = 0.0; a.v.rumble_hi = 0.0 }
         // Unlocks are written the moment they matter and never in the middle of a fight's frame budget twice.
         if a.dirty && (a.screen != SC_PLAY || a.s.mode == .Cards) { a.dirty = false; if !store_progress(a.dir, a.p) { a.note = "The save could not be written. Check that the disk is not full." } }
@@ -283,6 +286,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
         if cap > 0u64 { let spent = engine.Engine.now() - now; let whole = 1000000000u64 / cap; if spent < whole { engine.Engine.sleep(whole - spent) } }
         if a.screen == SC_END && a.bot && a.end_t > 4.0 && flag(args, "--loop") { a.start() }
     }
+    for m in a.snd.missing { say("no sound called $m") }
     let _ = store_progress(a.dir, a.p)
 }
 

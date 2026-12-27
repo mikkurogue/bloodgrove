@@ -45,6 +45,7 @@ pub extern service Engine {
 
     fn audio(device: u32) -> i32 = "eng_audio"
     fn sound(id: u32, samples: [i16], channels: u32, rate: u32) = "eng_sound"
+    fn sound_raw(id: u32, data: [u8], at: u64, frames: u64, channels: u32, rate: u32) = "eng_sound_raw"
     fn play(id: u32, left: f32, right: f32, speed: f32, looped: u32) -> u32 = "eng_play"
     fn voice(id: u32, left: f32, right: f32, speed: f32) = "eng_voice"
     fn stop(id: u32) = "eng_stop"

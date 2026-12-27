@@ -27,6 +27,8 @@ pub struct App {
     v: View = View {}
     f: Frame = Frame {}
     b: Bot = Bot {}
+    snd: Snd = Snd {}
+    cam: Cam = Cam { eye: V3 { x: 0.0, y: 0.0, z: 0.0 }, fw: V3 { x: 1.0, y: 0.0, z: 0.0 }, rt: V3 { x: 0.0, y: 0.0, z: 1.0 }, up: V3 { x: 0.0, y: 1.0, z: 0.0 }, tan: 0.5, aspect: 1.7, near: 0.12 }
     screen: u64 = SC_TITLE
     /// Where settings go back to.
     from: u64 = SC_TITLE
@@ -85,7 +87,7 @@ pub fn App.harbour(mut a: App) {
     a.s.stress = 0u64
     start_run(mut a.s, Setup { seed: 4u64 })
     a.s.mode = .Playing
-    a.s.rt = 215.0
+    a.s.rt = 300.0
     a.v = View {}
     a.v.wipe()
     a.daily = false
@@ -127,10 +129,11 @@ fn App.finish_run(mut a: App) {
 }
 
 /// One tick of the run, and everything that listens to it.
-pub fn App.step(mut a: App, inp: Input) {
+pub fn App.step(mut a: App, inp: Input) needs { engine.Engine } {
     let realm = a.s.realm
     tick(mut a.s, inp)
     a.v.hear(a.s)
+    a.snd.hear(a.s)
     if a.s.realm != realm { a.built = 99u64; a.v.wipe() }
     for e in a.s.events {
         match e.k {
@@ -140,12 +143,12 @@ pub fn App.step(mut a: App, inp: Input) {
         }
     }
     if a.s.tick % 30u64 == 0u64 && a.s.mode == .Playing {
-        for q in check_quests(mut a.p, a.s) { a.fresh.push(q); a.v.say(QUEST[q].name, "Boast fulfilled, ${gift_name(q)}", 3.0, rgb(0.95, 0.78, 0.4), false) }
+        for q in check_quests(mut a.p, a.s) { a.fresh.push(q); a.snd.flat("boast", 0.8, 0.0); a.v.say(QUEST[q].name, "Boast fulfilled, ${gift_name(q)}", 3.0, rgb(0.95, 0.78, 0.4), false) }
     }
 }
 
 /// Everything between two pictures: reads the pad, runs the ticks that are due.
-pub fn App.update(mut a: App, dt: f32) {
+pub fn App.update(mut a: App, dt: f32) needs { engine.Engine } {
     a.u.t += dt
     a.sel_t += dt
     a.say = a.u.beep
@@ -248,6 +251,7 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     a.v.numbers = set.numbers
     a.v.fov = set.fov * PI / 180.0
     let cam = if a.ashore() { a.v.camera(a.s, aspect) } else { a.hub_cam(aspect) }
+    a.cam = cam
     a.f.begin(cam, a.v.t)
     if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero) }
     let e = env_for(a.s.realm, a.s.rt, a.v.doom)

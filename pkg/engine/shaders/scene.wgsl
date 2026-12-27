@@ -88,7 +88,7 @@ struct TO { @builtin(position) pos: vec4<f32>, @location(0) wp: vec3<f32>, @loca
     c = mix(c, vec3(0.01), smoothstep(0.04, 0.01, r) * 0.8 * smoothstep(0.75, 0.95, sn.y));
     c += F.gcol0.rgb * 0.0 + F.suncol.rgb * 0.0 + mix(vec3(3.2, 0.7, 0.09), vec3(0.1, 1.5, 0.75), step(1.5, F.gcol4.a)) * crack * pulse * fract(F.gcol4.a + 0.0001) * 2.0;
   }
-  c += vec3(1.5, 0.26, 0.04) * smoothstep(0.62, 1.0, m.g) * smoothstep(0.62, 0.95, vnoise(v.wp.xz * 6.0 + F.eye.w * 0.25)) * 0.5;
+  c += vec3(1.5, 0.26, 0.04) * smoothstep(0.78, 1.0, m.g) * smoothstep(0.7, 0.95, vnoise(v.wp.xz * 7.0 + F.eye.w * 0.25)) * 0.22;
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 

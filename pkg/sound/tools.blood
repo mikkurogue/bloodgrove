@@ -1,0 +1,320 @@
+namespace sound
+
+// The instruments. Everything is written into a `Mix`: two channels at 32 kHz that can wrap around,
+// so a loop's tails land on its own beginning and the seam cannot be heard.
+
+pub const RATE: f32 = 32000.0
+pub const TAU: f32 = 6.2831855
+
+pub struct Mix { l: Vec<f32>, r: Vec<f32>, wrap: bool, rng: std.rand.Rng }
+
+pub fn new_mix(secs: f32, wrap: bool, seed: u64) -> Mix {
+    let n = std.f32.round(secs * RATE).to_u64()
+    Mix { l: Vec.filled(n, 0.0f32), r: Vec.filled(n, 0.0f32), wrap, rng: std.rand.seeded(seed) }
+}
+fn clampf(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+fn maxf(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+fn mixf(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+fn sinf(x: f32) -> f32 { std.f32.sin(x) }
+fn expf(x: f32) -> f32 { std.f32.exp(x) }
+pub fn Mix.rnd(mut m: Mix, a: f32, b: f32) -> f32 { m.rng.range_f32(a, b) }
+fn Mix.put(mut m: Mix, i: u64, l: f32, r: f32) {
+    let n = m.l.len()
+    let k = if i < n { i } else if m.wrap { i % n } else { return }
+    m.l[k] = m.l[k] + l
+    m.r[k] = m.r[k] + r
+}
+fn at(t: f32) -> u64 { std.f32.round(maxf(t, 0.0) * RATE).to_u64() }
+fn sides(pan: f32) -> (f32, f32) { let a = (clampf(pan, -1.0, 1.0) + 1.0) * 0.7853982; (std.f32.cos(a), sinf(a)) }
+
+// ---- tones ----------------------------------------------------------------------------------------
+
+/// One cycle of a sound, built from its overtones.
+pub const T_SAW: u64 = 0u64
+pub const T_HORN: u64 = 1u64
+pub const T_AH: u64 = 2u64
+pub const T_OO: u64 = 3u64
+pub const T_THROAT: u64 = 4u64
+pub const T_HOLLOW: u64 = 5u64
+const N_TAB: u64 = 1024u64
+
+fn bump(f: f32, c: f32, w: f32) -> f32 { let d = (f - c) / w; expf(-d * d) }
+fn wave(kind: u64, hz: f32, bright: f32) -> Vec<f32> {
+    let t = Vec.filled(N_TAB, 0.0f32)
+    let top = clampf(RATE * 0.42 / hz, 1.0, 40.0).to_u64()
+    let sum: f32 = 0.0
+    for h in 1..top + 1u64 {
+        let n = h.to_f32()
+        let f = n * hz
+        let a = match kind {
+            T_SAW => 1.0 / n
+            T_HORN => expf(-(n - 1.0) * mixf(1.1, 0.3, bright)) * (if h == 1u64 { 0.8 } else { 1.0 }) + bump(f, 520.0, 260.0) * 0.35 * bright
+            T_AH => (0.12 + bump(f, 700.0, 160.0) + 0.6 * bump(f, 1150.0, 200.0) + 0.25 * bump(f, 2700.0, 400.0)) / std.f32.pow(n, 0.7)
+            T_OO => (0.1 + bump(f, 350.0, 130.0) + 0.2 * bump(f, 800.0, 160.0) + 0.05 * bump(f, 2400.0, 400.0)) / std.f32.pow(n, 0.7)
+            T_THROAT => (0.25 + 1.6 * bump(f, mixf(420.0, 1300.0, bright), 110.0) + 0.5 * bump(f, 260.0, 120.0)) / std.f32.pow(n, 0.55)
+            _ => if h % 2u64 == 1u64 { 1.0 / (n * n) } else { 0.04 / n }
+        }
+        sum += a
+        let p = n * 2.399 * n
+        for i in 0..N_TAB { t[i] = t[i] + a * sinf(TAU * n * i.to_f32() / N_TAB.to_f32() + p) }
+    }
+    let k = 1.0 / maxf(std.f32.sqrt(sum), 0.2)
+    for i in 0..N_TAB { t[i] = t[i] * k }
+    t
+}
+fn look(t: Vec<f32>, ph: f32) -> f32 { let x = ph * N_TAB.to_f32(); let i = x.to_u64() % N_TAB; let f = x - std.f32.floor(x); t[i] + (t[(i + 1u64) % N_TAB] - t[i]) * f }
+
+/// A held note: slow or quick start, optional vibrato, brightness that opens and closes with the breath.
+@derive(Copy)
+pub struct Note { t: f32, dur: f32, hz: f32, gain: f32, kind: u64, pan: f32 = 0.0, att: f32 = 0.05, rel: f32 = 0.2, vib: f32 = 0.0, scoop: f32 = 0.0, voices: u64 = 2u64, spread: f32 = 0.004, dark: f32 = 0.1, bright: f32 = 0.8, breath: f32 = 0.0 }
+pub fn Mix.note(mut m: Mix, q: Note) {
+    let lo = wave(q.kind, q.hz, q.dark)
+    let hi = wave(q.kind, q.hz, q.bright)
+    let n = at(q.dur + q.rel)
+    let i0 = at(q.t)
+    let g = q.gain / std.f32.sqrt(q.voices.to_f32())
+    for v in 0..q.voices {
+        let c: f32 = if q.voices == 1u64 { 0.0 } else { v.to_f32() / (q.voices - 1u64).to_f32() * 2.0 - 1.0 }
+        let ph = m.rng.unit_f32()
+        let vr = m.rnd(4.6, 5.6)
+        let vp = m.rng.unit_f32() * TAU
+        let late = m.rnd(0.0, 0.018)
+        let (gl, gr) = sides(q.pan + c * 0.5)
+        let step = q.hz * (1.0 + c * q.spread) / RATE
+        let lp: f32 = 0.0
+        for i in 0..n {
+            let t = i.to_f32() / RATE - late
+            if t < 0.0 { continue }
+            let e = clampf(t / q.att, 0.0, 1.0) * (if t > q.dur { maxf(1.0 - (t - q.dur) / q.rel, 0.0) } else { 1.0 })
+            let en = e * e * (3.0 - 2.0 * e)
+            let bend = 1.0 + q.vib * sinf(TAU * vr * t + vp) * clampf(t * 1.5 - 0.5, 0.0, 1.0) - q.scoop * expf(-t * 14.0)
+            ph += step * bend
+            ph -= std.f32.floor(ph)
+            let s = mixf(look(lo, ph), look(hi, ph), en * en)
+            if q.breath > 0.0 { lp += (m.rng.range_f32(-1.0, 1.0) - lp) * 0.12; s += lp * q.breath }
+            m.put(i0 + i, s * en * g * gl, s * en * g * gr)
+        }
+    }
+}
+
+/// A plucked string: a burst of noise going round a delay that wears it smooth.
+pub fn Mix.pluck(mut m: Mix, t: f32, hz: f32, dur: f32, bright: f32, gain: f32, pan: f32) {
+    let period = RATE / hz
+    let n = period.to_u64()
+    if n < 3u64 { return }
+    let frac = period - n.to_f32() - 0.5 + 1.0
+    let buf = Vec.filled(n + 1u64, 0.0f32)
+    let lp: f32 = 0.0
+    let mean: f32 = 0.0
+    for i in 0..n { lp += (m.rng.range_f32(-1.0, 1.0) - lp) * mixf(0.18, 0.85, bright); buf[i] = lp; mean += lp / n.to_f32() }
+    // Plucked a fifth of the way along, which hollows out every fifth overtone.
+    let src = buf.clone()
+    let pick = n / 5u64
+    for i in 0..n { buf[i] = (src[i] - mean) - 0.7 * (src[(i + n - pick) % n] - mean) }
+    let loss = expf(-6.9 / (dur * hz))
+    let (gl, gr) = sides(pan)
+    let i0 = at(t)
+    let len = at(dur)
+    let prev: f32 = 0.0
+    let ap: f32 = 0.0
+    let ax: f32 = 0.0
+    let c = clampf((1.0 - frac) / (1.0 + frac), -0.9, 0.9)
+    let body: f32 = 0.0
+    let body2: f32 = 0.0
+    let soft = mixf(0.5, 0.18, bright)
+    for i in 0..len {
+        let k = i % n
+        let x = buf[k]
+        let y = (x * (1.0 - soft) + prev * soft) * loss
+        prev = x
+        ap = c * (y - ap) + ax
+        ax = y
+        buf[k] = ap
+        // The wooden belly of the lyre.
+        body += (x - body - body2 * 0.3) * 0.055
+        body2 += body * 0.055
+        let end = clampf((len - i).to_f32() / 400.0, 0.0, 1.0)
+        let s = (x + body2 * 0.9) * gain * end
+        m.put(i0 + i, s * gl, s * gr)
+    }
+}
+
+/// A skin drum: the pitch falls as the skin settles, with two overtones of its own and the slap of the hand.
+pub fn Mix.drum(mut m: Mix, t: f32, hz: f32, drop: f32, dur: f32, slap: f32, gain: f32, pan: f32) {
+    let (gl, gr) = sides(pan)
+    let i0 = at(t)
+    let p0: f32 = 0.0
+    let lp: f32 = 0.0
+    let hp: f32 = 0.0
+    for i in 0..at(dur * 1.4) {
+        let q = i.to_f32() / RATE
+        let f = hz * (1.0 + drop * expf(-q * 34.0))
+        p0 += f / RATE
+        let e = expf(-q * 6.9 / dur)
+        let s = sinf(TAU * p0) * e + 0.42 * sinf(TAU * p0 * 1.593 + 0.4) * expf(-q * 13.0 / dur) + 0.22 * sinf(TAU * p0 * 2.295 + 1.1) * expf(-q * 19.0 / dur)
+        let w = m.rng.range_f32(-1.0, 1.0)
+        lp += (w - lp) * 0.38
+        hp += (lp - hp) * 0.05
+        s += (lp - hp) * slap * expf(-q * 90.0) * 2.4 + (lp - hp) * slap * 0.3 * expf(-q * 22.0)
+        s = std.f32.tanh(s * 1.5) * 0.8 * gain * clampf(q * 1400.0, 0.0, 1.0)
+        m.put(i0 + i, s * gl, s * gr)
+    }
+}
+
+/// Filtered noise that sweeps from one pitch to another. `shape`: 0 fades out, 1 swells and falls, 2 swells to a stop.
+pub fn Mix.air(mut m: Mix, t: f32, dur: f32, f0: f32, f1: f32, q: f32, gain: f32, pan: f32, shape: u64) {
+    let (gl, gr) = sides(pan)
+    let i0 = at(t)
+    let n = at(dur)
+    let lp: f32 = 0.0
+    let bp: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let f = clampf(2.0 * sinf(3.1415927 * f0 * std.f32.pow(f1 / f0, u) / RATE), 0.001, 0.9)
+        let x = m.rng.range_f32(-1.0, 1.0)
+        let hp = x - lp - bp / q
+        bp += f * hp
+        lp += f * bp
+        let e = match shape { 0 => (1.0 - u) * (1.0 - u) * clampf(u * 60.0, 0.0, 1.0), 1 => sinf(3.1415927 * u) * sinf(3.1415927 * u), _ => u * u * clampf((1.0 - u) * 30.0, 0.0, 1.0) }
+        let s = bp * e * gain * 1.4 / std.f32.sqrt(q)
+        m.put(i0 + i, s * gl, s * gr)
+    }
+}
+/// A bed of moving air that joins its own beginning.
+pub fn Mix.bed(mut m: Mix, f0: f32, f1: f32, q: f32, gain: f32, turns: f32, pan: f32) {
+    let n = m.l.len()
+    let lp: f32 = 0.0
+    let bp: f32 = 0.0
+    let (gl, gr) = sides(pan)
+    let noise: Vec<f32> = []
+    for _ in 0..n { noise.push(m.rng.range_f32(-1.0, 1.0)) }
+    let ph = m.rng.unit_f32()
+    for i in 0..n * 2u64 {
+        let k = i % n
+        let u = k.to_f32() / n.to_f32()
+        let sw = 0.5 + 0.35 * sinf(TAU * (u * turns + ph)) + 0.15 * sinf(TAU * (u * (turns * 2.0 + 1.0) + ph * 3.0))
+        let f = clampf(2.0 * sinf(3.1415927 * mixf(f0, f1, sw) / RATE), 0.001, 0.9)
+        let hp = noise[k] - lp - bp / q
+        bp += f * hp
+        lp += f * bp
+        if i >= n { let s = bp * gain * (0.35 + 0.65 * sw); m.l[k] = m.l[k] + s * gl; m.r[k] = m.r[k] + s * gr }
+    }
+}
+
+/// A pitched slide.
+pub fn Mix.slide(mut m: Mix, t: f32, dur: f32, f0: f32, f1: f32, gain: f32, kind: u64, curve: f32) {
+    let w = wave(kind, maxf(f0, f1), 0.6)
+    let i0 = at(t)
+    let n = at(dur)
+    let ph: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        ph += f0 * std.f32.pow(f1 / f0, std.f32.pow(u, curve)) / RATE
+        ph -= std.f32.floor(ph)
+        let e = clampf(u * 40.0, 0.0, 1.0) * std.f32.pow(1.0 - u, 1.4)
+        let s = look(w, ph) * e * gain
+        m.put(i0 + i, s, s)
+    }
+}
+
+/// A throat: a rough buzz pushed through a mouth that opens and closes. Growls, groans, howls and roars.
+@derive(Copy)
+pub struct Throat { t: f32, dur: f32, f0: f32, f1: f32, f2: f32, m0: f32, m1: f32, rough: f32, gain: f32, breath: f32 = 0.2 }
+pub fn Mix.throat(mut m: Mix, q: Throat) {
+    let n = at(q.dur)
+    let i0 = at(q.t)
+    let ph: f32 = 0.0
+    let jit: f32 = 0.0
+    let l1: f32 = 0.0
+    let b1: f32 = 0.0
+    let l2: f32 = 0.0
+    let b2: f32 = 0.0
+    for i in 0..n {
+        let u = i.to_f32() / n.to_f32()
+        let f = if u < 0.35 { mixf(q.f0, q.f1, u / 0.35) } else { mixf(q.f1, q.f2, (u - 0.35) / 0.65) }
+        jit += (m.rng.range_f32(-1.0, 1.0) - jit) * 0.02
+        ph += f * (1.0 + jit * q.rough * 3.0) / RATE
+        ph -= std.f32.floor(ph)
+        let sub = 1.0 - q.rough * 0.6 * (0.5 + 0.5 * sinf(TAU * f * 0.5 * i.to_f32() / RATE))
+        let x = (ph * 2.0 - 1.0) * sub + m.rng.range_f32(-1.0, 1.0) * q.breath
+        let open = mixf(q.m0, q.m1, sinf(3.1415927 * clampf(u * 1.2, 0.0, 1.0)))
+        let c1 = clampf(2.0 * sinf(3.1415927 * open / RATE), 0.01, 0.8)
+        let c2 = clampf(2.0 * sinf(3.1415927 * open * 2.4 / RATE), 0.01, 0.85)
+        b1 += c1 * (x - l1 - b1 * 0.22)
+        l1 += c1 * b1
+        b2 += c2 * (x - l2 - b2 * 0.26)
+        l2 += c2 * b2
+        let e = clampf(u * 14.0, 0.0, 1.0) * std.f32.pow(1.0 - u, 0.8)
+        let s = std.f32.tanh((b1 + 0.5 * b2 + 0.12 * x) * 0.8) * e * q.gain
+        m.put(i0 + i, s, s)
+    }
+}
+
+/// Struck metal, glass, wood or bell, from Blood's own modal bank.
+pub fn Mix.strike(mut m: Mix, t: f32, mat: audio.sfx.ModalMaterial, hz: f32, dur: f32, bright: f32, gain: f32, pan: f32) {
+    let tr = audio.sfx.Track.new(((dur * 1.3 + 0.02) * 1.0e9).to_u64(), RATE.to_u32())
+    tr.strike(0u64, mat, hz.to_f64(), (dur * 1000.0).to_f64(), bright.to_f64(), pan, gain.to_f64())
+    let i0 = at(t)
+    for i in 0..tr.frames() { m.put(i0 + i, tr.samples[i * 2u64], tr.samples[i * 2u64 + 1u64]) }
+}
+
+// ---- the room -------------------------------------------------------------------------------------
+
+const COMB: [u64; 8] = [1553u64, 1693u64, 1789u64, 1999u64, 2081u64, 2213u64, 2351u64, 2447u64]
+const PASS: [u64; 4] = [401u64, 307u64, 241u64, 163u64]
+/// Reverb. A wrapping mix is run twice so the room is already ringing when the loop starts.
+pub fn Mix.room(mut m: Mix, wet: f32, tail: f32, dark: f32) {
+    let n = m.l.len()
+    let outs: Vec<Vec<f32>> = []
+    for side in 0..2 {
+        let add = if side == 0u64 { 0u64 } else { 23u64 }
+        let sum = Vec.filled(n, 0.0f32)
+        for c in 0..8 {
+            let d = COMB[c] + add
+            let line = Vec.filled(d, 0.0f32)
+            let g = std.f32.pow(0.001, d.to_f32() / RATE / tail)
+            let lp: f32 = 0.0
+            let k: u64 = 0u64
+            for pass in 0..(if m.wrap { 2u64 } else { 1u64 }) {
+                for i in 0..n {
+                    let x = (m.l[i] + m.r[i]) * 0.5
+                    let y = line[k]
+                    lp += (y - lp) * (1.0 - dark)
+                    line[k] = x + lp * g
+                    k = if k + 1u64 == d { 0u64 } else { k + 1u64 }
+                    if pass == 1u64 || !m.wrap { sum[i] = sum[i] + y * 0.125 }
+                }
+            }
+        }
+        for a in 0..4 {
+            let d = PASS[a] + add
+            let line = Vec.filled(d, 0.0f32)
+            let k: u64 = 0u64
+            let was = sum.clone()
+            for pass in 0..(if m.wrap { 2u64 } else { 1u64 }) {
+                for i in 0..n { let y = line[k]; let x = was[i]; line[k] = x + y * 0.5; k = if k + 1u64 == d { 0u64 } else { k + 1u64 }; if pass == 1u64 || !m.wrap { sum[i] = y - x * 0.5 } }
+            }
+        }
+        outs.push(move sum)
+    }
+    for i in 0..n { m.l[i] = m.l[i] + outs[0][i] * wet; m.r[i] = m.r[i] + outs[1][i] * wet }
+}
+/// Takes out the rumble below `hz` and any offset.
+pub fn Mix.cut_low(mut m: Mix, hz: f32) {
+    let k = TAU * hz / RATE
+    for side in 0..2 { let lp: f32 = 0.0; for pass in 0..2 { for i in 0..m.l.len() { let x = if side == 0u64 { m.l[i] } else { m.r[i] }; lp += (x - lp) * k; if pass == 1u64 { if side == 0u64 { m.l[i] = x - lp } else { m.r[i] = x - lp } } }; if !m.wrap { break } } }
+}
+pub fn Mix.peak(m: Mix) -> f32 { let p: f32 = 0.0; for i in 0..m.l.len() { p = maxf(p, maxf(std.f32.abs(m.l[i]), std.f32.abs(m.r[i]))) }; p }
+pub fn Mix.rms(m: Mix) -> f32 { let e: f64 = 0.0; for i in 0..m.l.len() { e += (m.l[i] * m.l[i] + m.r[i] * m.r[i]).to_f64() }; std.f64.sqrt(e / maxf(m.l.len().to_f32() * 2.0, 1.0).to_f64()).to_f32() }
+/// Brings a stem to a loudness, with peaks rounded off rather than clipped.
+pub fn Mix.level(mut m: Mix, rms: f32) {
+    let k = rms / maxf(m.rms(), 0.00001)
+    for i in 0..m.l.len() { m.l[i] = soft(m.l[i] * k); m.r[i] = soft(m.r[i] * k) }
+}
+fn soft(x: f32) -> f32 { let a = std.f32.abs(x); if a < 0.6 { x } else { (0.6 + 0.36 * std.f32.tanh((a - 0.6) / 0.36)) * (if x < 0.0 { -1.0 } else { 1.0 }) } }
+/// Brings a one-shot to a peak and lets its tail go quietly.
+pub fn Mix.finish(mut m: Mix, peak: f32) {
+    let k = peak / maxf(m.peak(), 0.00001)
+    let n = m.l.len()
+    for i in 0..n { let e = clampf((n - i).to_f32() / (RATE * 0.02), 0.0, 1.0) * k; m.l[i] = m.l[i] * e; m.r[i] = m.r[i] * e }
+}

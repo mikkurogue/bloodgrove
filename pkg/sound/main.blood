@@ -1,0 +1,69 @@
+namespace sound
+
+// sound.pack: a text index, then raw 16 bit samples.
+//   "BGSOUND 1 <entries> <bytes of index>\n", then one "name channels rate offset frames" line per sound.
+
+struct Item { name: str, ch: u64, off: u64, frames: u64 }
+
+fn push16(mut out: Vec<u8>, x: f32) { let v = std.f32.round(clampf(x, -1.0, 1.0) * 32767.0).to_i32(); let u = (v + 65536i32).to_u64() % 65536u64; out.push((u % 256u64).to_u8()); out.push((u / 256u64).to_u8()) }
+fn add(mut data: Vec<u8>, mut items: Vec<Item>, name: str, m: Mix, ch: u64) {
+    items.push(Item { name: name.clone(), ch, off: data.len(), frames: m.l.len() })
+    for i in 0..m.l.len() { if ch == 2u64 { push16(mut data, m.l[i]); push16(mut data, m.r[i]) } else { push16(mut data, (m.l[i] + m.r[i]) * 0.5) } }
+}
+fn buffer(m: Mix) -> audio.Buffer {
+    let s: Vec<f32> = []
+    for i in 0..m.l.len() { s.push(m.l[i]); s.push(m.r[i]) }
+    audio.Buffer { sample_rate: RATE.to_u32(), samples: move s }
+}
+
+pub fn stem(k: u64, part: u64) -> Mix { match part { 0 => drone(k), 1 => lyre(k), 2 => hands(k), 3 => war(k), 4 => horns(k), 5 => choir(k), _ => weather(k) } }
+pub const PART: [str; 7] = ["drone", "lyre", "hands", "war", "horns", "choir", "weather"]
+
+/// sound.exe OUT [--check] [--wav DIR]
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let args = std.os.args()
+    let out = if args.len() > 0u64 { args[0].clone() } else { "sound.pack" }
+    let check = args.any { a => a == "--check" }
+    let wav = ""
+    for i in 0..args.len() { if args[i] == "--wav" && i + 1u64 < args.len() { wav = args[i + 1u64].clone() } }
+    let data: Vec<u8> = []
+    let items: Vec<Item> = []
+    let bad: u64 = 0u64
+    let names: Vec<str> = []
+    let mixes: Vec<Mix> = []
+    for k in 0..4 { for p in 0..7 { names.push("${PART[p]}${k}"); mixes.push(stem(k, p)) } }
+    names.push("lyre4")
+    mixes.push(lyre(4u64))
+    names.push("hearth")
+    mixes.push(hearth())
+    for i in 0..names.len() {
+        if check {
+            let q = audio.analyze_qa_loop(buffer(mixes[i]), -20.0, 60.0, 1.0, .Some(0.15f32))
+            std.sys.Stdio.write_out("${names[i]}  ${audio.fmt_fixed(q.integrated_lufs, 1u32)} LUFS  peak ${audio.fmt_fixed(q.true_peak_dbtp, 1u32)}  sub ${audio.fmt_fixed(q.sub_db, 0u32)} low ${audio.fmt_fixed(q.low_db, 0u32)} mid ${audio.fmt_fixed(q.mid_db, 0u32)} high ${audio.fmt_fixed(q.high_db, 0u32)}  clicks ${q.click_count}  seam ${q.seam_ok}\n") ?? ()
+            if !q.seam_ok || q.clipped_samples > 0u64 { bad += 1u64 }
+        }
+        if wav != "" { audio.write_wav_i16("$wav/${names[i]}.wav", buffer(mixes[i])) ?? () }
+        add(mut data, mut items, names[i], mixes[i], 2u64)
+    }
+    for d in DEFS {
+        for v in 0..d.n {
+            let m = make(d, v)
+            let p = m.peak()
+            if !(p > 0.01 && p <= 1.0) { bad += 1u64; std.sys.Stdio.write_out("${d.name} $v is broken, peak $p\n") ?? () }
+            if check && v == 0u64 {
+                let q = audio.analyze_qa(buffer(m), -18.0, 40.0, 0.5)
+                std.sys.Stdio.write_out("${d.name}  ${audio.fmt_fixed(q.rms_dbfs, 1u32)} dB  sub ${audio.fmt_fixed(q.sub_db, 0u32)} low ${audio.fmt_fixed(q.low_db, 0u32)} mid ${audio.fmt_fixed(q.mid_db, 0u32)} high ${audio.fmt_fixed(q.high_db, 0u32)}  dc ${audio.fmt_fixed(q.dc_offset, 3u32)}  clicks ${q.click_count}\n") ?? ()
+            }
+            if wav != "" { audio.write_wav_i16("$wav/${d.name}_$v.wav", buffer(m)) ?? () }
+            add(mut data, mut items, "${d.name}.$v", m, 1u64)
+        }
+    }
+    let index = ""
+    for i in items { index.push("${i.name} ${i.ch} ${RATE.to_u32()} ${i.off} ${i.frames}\n") }
+    let file = std.bytes.of_str("BGSOUND 1 ${items.len()} ${index.len()}\n$index")
+    for b in data { file.push(b) }
+    let ok = true
+    std.sys.Fs.write_atomic(out, file.view_of()) catch { _ => { ok = false } }
+    std.sys.Stdio.write_out("${items.len()} sounds, ${file.len() / 1048576u64} MB, $bad broken, written $ok\n") ?? ()
+    if bad > 0u64 || !ok { std.sys.Process.exit(1u8) }
+}

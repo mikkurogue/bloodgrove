@@ -15,3 +15,5 @@
 *.log
 # baked audio and scratch captures
 /shots/
+*.pack
+*.wav

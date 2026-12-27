@@ -1,0 +1,236 @@
+namespace sound
+
+// The music. One pulse of 120 for every realm, so any stem can lie over any other, and so Orm's beat is the
+// real beat. Each realm has a scale, a sixteen bar road through it, and two short tunes.
+
+pub const BEAT: f32 = 0.5
+pub const BAR: f32 = 2.0
+
+struct Realm { root: f32, scale: [f32; 7], road: [i32; 16], a: [i32; 16], b: [i32; 16] }
+const REST: i32 = 99i32
+const SONG: [Realm; 5] = [
+    // The Bloodgrove, D dorian: a walking song with the sixth left bright.
+    Realm { root: 73.42, scale: [0.0, 2.0, 3.0, 5.0, 7.0, 9.0, 10.0], road: [0i32, 0i32, 6i32, 0i32, 0i32, 0i32, 3i32, 4i32, 0i32, 0i32, 6i32, 5i32, 3i32, 3i32, 4i32, 4i32]
+        a: [7i32, 99i32, 99i32, 9i32, 99i32, 99i32, 11i32, 99i32, 10i32, 99i32, 9i32, 99i32, 8i32, 99i32, 7i32, 99i32], b: [11i32, 99i32, 99i32, 12i32, 99i32, 99i32, 14i32, 99i32, 13i32, 99i32, 11i32, 99i32, 10i32, 99i32, 9i32, 8i32] }
+    // Jotunheim, A minor: few notes, a long way apart.
+    Realm { root: 55.0, scale: [0.0, 2.0, 3.0, 5.0, 7.0, 8.0, 10.0], road: [0i32, 0i32, 0i32, 0i32, 5i32, 5i32, 0i32, 0i32, 3i32, 3i32, 0i32, 0i32, 5i32, 6i32, 0i32, 0i32]
+        a: [14i32, 99i32, 99i32, 99i32, 99i32, 99i32, 11i32, 99i32, 99i32, 99i32, 99i32, 99i32, 12i32, 99i32, 99i32, 99i32], b: [16i32, 99i32, 99i32, 99i32, 15i32, 99i32, 99i32, 99i32, 14i32, 99i32, 99i32, 99i32, 11i32, 99i32, 99i32, 99i32] }
+    // Muspelheim, E phrygian: the half step that never settles.
+    Realm { root: 82.41, scale: [0.0, 1.0, 3.0, 5.0, 7.0, 8.0, 10.0], road: [0i32, 0i32, 1i32, 0i32, 0i32, 0i32, 1i32, 0i32, 3i32, 3i32, 1i32, 1i32, 0i32, 1i32, 0i32, 0i32]
+        a: [7i32, 7i32, 99i32, 8i32, 99i32, 7i32, 99i32, 7i32, 8i32, 99i32, 9i32, 99i32, 8i32, 99i32, 7i32, 99i32], b: [11i32, 11i32, 99i32, 12i32, 99i32, 11i32, 99i32, 9i32, 8i32, 99i32, 9i32, 99i32, 8i32, 8i32, 7i32, 99i32] }
+    // Helheim, C sharp with a flattened fifth hiding in it.
+    Realm { root: 69.3, scale: [0.0, 2.0, 3.0, 5.0, 6.0, 8.0, 11.0], road: [0i32, 0i32, 0i32, 5i32, 0i32, 0i32, 4i32, 4i32, 0i32, 0i32, 5i32, 5i32, 3i32, 3i32, 6i32, 6i32]
+        a: [7i32, 99i32, 99i32, 99i32, 9i32, 99i32, 99i32, 99i32, 11i32, 99i32, 99i32, 99i32, 10i32, 99i32, 99i32, 6i32], b: [14i32, 99i32, 99i32, 99i32, 12i32, 99i32, 99i32, 99i32, 13i32, 99i32, 99i32, 99i32, 11i32, 99i32, 99i32, 99i32] }
+    // The landing: the grove's tune at half its pace, by a fire.
+    Realm { root: 73.42, scale: [0.0, 2.0, 3.0, 5.0, 7.0, 9.0, 10.0], road: [0i32, 0i32, 5i32, 5i32, 3i32, 3i32, 0i32, 0i32, 6i32, 6i32, 5i32, 5i32, 3i32, 4i32, 0i32, 0i32]
+        a: [7i32, 99i32, 99i32, 99i32, 9i32, 99i32, 99i32, 99i32, 11i32, 99i32, 99i32, 10i32, 9i32, 99i32, 99i32, 99i32], b: [11i32, 99i32, 99i32, 99i32, 12i32, 99i32, 11i32, 99i32, 9i32, 99i32, 99i32, 8i32, 7i32, 99i32, 99i32, 99i32] }
+]
+fn pitch(r: Realm, deg: i32) -> f32 {
+    let d = deg + 70i32
+    let oct = (d / 7i32 - 10i32).to_f32()
+    r.root * std.f32.pow(2.0, oct + r.scale[(d % 7i32).to_u64()] / 12.0)
+}
+
+/// The floor under everything: a throat singer who never breathes.
+fn drone(k: u64) -> Mix {
+    let r = SONG[k]
+    let m = new_mix(16.0, true, 100u64 + k)
+    let secs: f32 = 16.0
+    for v in 0..4 {
+        // Whole cycles per loop, so the end meets the beginning.
+        let base = r.root * [0.5f32, 1.0, 1.0, 1.4983][v]
+        let hz = std.f32.round(base * secs * (1.0 + 0.0021 * v.to_f32())) / secs
+        let slow = wave(T_THROAT, hz, 0.05)
+        let open = wave(T_THROAT, hz, 0.75)
+        let (gl, gr) = sides([0.0f32, -0.45, 0.45, 0.1][v])
+        let g = [0.5f32, 0.42, 0.42, if k == 3u64 { 0.0 } else { 0.16 }][v]
+        let n = m.l.len()
+        for i in 0..n {
+            let u = i.to_f32() / n.to_f32()
+            let ph = hz * i.to_f32() / RATE
+            ph -= std.f32.floor(ph)
+            let o = 0.5 - 0.5 * std.f32.cos(TAU * (u * 2.0 + v.to_f32() * 0.27))
+            let trem = 0.82 + 0.18 * sinf(TAU * (u * (3.0 + v.to_f32()) + 0.3 * v.to_f32()))
+            let s = mixf(look(slow, ph), look(open, ph), o * o * 0.8) * g * trem
+            m.l[i] = m.l[i] + s * gl
+            m.r[i] = m.r[i] + s * gr
+        }
+    }
+    m.bed([240.0f32, 500.0, 120.0, 180.0, 220.0][k], [700.0f32, 1500.0, 420.0, 600.0, 600.0][k], 1.6, 0.05, 2.0, 0.0)
+    m.room(0.35, 2.6, 0.45)
+    m.cut_low(28.0)
+    m.level(0.1)
+    m
+}
+
+/// The lyre: the realm's road in broken chords, with the tune on top.
+fn lyre(k: u64) -> Mix {
+    let r = SONG[k]
+    let m = new_mix(32.0, true, 200u64 + k)
+    let cold = k == 1u64
+    let hot = k == 2u64
+    for bar in 0..16 {
+        let t0 = bar.to_f32() * BAR
+        let d = r.road[bar]
+        let steps = [0i32, 4i32, 7i32, 9i32, 7i32, 4i32, 11i32, 7i32]
+        for q in 0..8 {
+            if cold && q % 4u64 != 0u64 { continue }
+            if k >= 3u64 && q % 2u64 == 1u64 { continue }
+            let deg = if hot { d + [0i32, 0i32, 7i32, 0i32, 0i32, 8i32, 0i32, 7i32][q] } else { d + steps[q] }
+            let acc: f32 = if q == 0u64 { 0.36 } else if q == 3u64 || q == 6u64 { 0.28 } else { 0.19 }
+            let when = t0 + q.to_f32() * 0.25 + m.rnd(0.0, 0.012)
+            m.pluck(when, pitch(r, deg), if cold { 2.6 } else if hot { 0.5 } else { 1.5 }, if hot { 0.75 } else { 0.4 }, acc, -0.35 + 0.1 * (q % 3u64).to_f32())
+        }
+        // The tune: A A' B A.
+        let part = bar / 4u64
+        let tune = if part == 2u64 { r.b } else { r.a }
+        let half = (bar % 2u64) * 8u64
+        if bar % 4u64 >= 2u64 && part % 2u64 == 0u64 && !hot { continue }
+        for q in 0..8 {
+            let deg = tune[half + q]
+            if deg == REST { continue }
+            let lift = if part == 3u64 && bar % 4u64 == 3u64 && q > 4u64 { -2i32 } else { 0i32 }
+            let when = t0 + q.to_f32() * 0.25 + m.rnd(0.0, 0.01)
+            let hz = pitch(r, deg + lift) * 2.0
+            m.pluck(when, hz, if cold { 3.4 } else { 2.0 }, 0.62, 0.34, 0.25)
+            m.pluck(when + 0.012, hz * 1.003, if cold { 3.0 } else { 1.8 }, 0.5, 0.2, 0.45)
+            if cold { m.strike(when, audio.sfx.ModalMaterial.Glass, hz * 2.0, 1.6, 0.35, 0.07, 0.3) }
+            if k == 3u64 { m.strike(when, audio.sfx.ModalMaterial.Bell, hz, 2.8, 0.25, 0.09, -0.2) }
+        }
+    }
+    m.room(if cold || k == 3u64 { 0.6 } else { 0.32 }, if cold || k == 3u64 { 3.4 } else { 1.9 }, 0.35)
+    m.cut_low(60.0)
+    m.level(0.075)
+    m
+}
+
+/// Hands on skins: what the hunt walks to.
+fn hands(k: u64) -> Mix {
+    let m = new_mix(8.0, true, 300u64 + k)
+    let pat = match k {
+        0 => [3i32, 0i32, 1i32, 2i32, 0i32, 1i32, 2i32, 1i32, 3i32, 0i32, 1i32, 2i32, 1i32, 0i32, 2i32, 1i32]
+        1 => [3i32, 0i32, 0i32, 0i32, 2i32, 0i32, 0i32, 1i32, 0i32, 0i32, 2i32, 0i32, 0i32, 0i32, 1i32, 0i32]
+        2 => [3i32, 1i32, 2i32, 1i32, 3i32, 1i32, 2i32, 2i32, 3i32, 1i32, 2i32, 1i32, 2i32, 3i32, 2i32, 2i32]
+        _ => [3i32, 0i32, 0i32, 1i32, 0i32, 0i32, 2i32, 0i32, 0i32, 3i32, 0i32, 0i32, 2i32, 0i32, 1i32, 1i32]
+    }
+    for bar in 0..4 { for q in 0..16 {
+        let v = pat[q]
+        if v == 0i32 { continue }
+        let t = bar.to_f32() * BAR + q.to_f32() * 0.125 + m.rnd(0.0, 0.007)
+        let g = m.rnd(0.85, 1.0)
+        match v {
+            3 => m.drum(t, 92.0, 0.7, 0.5, 0.35, 0.62 * g, -0.1)
+            2 => m.drum(t, 165.0, 0.4, 0.26, 0.8, 0.36 * g, 0.3)
+            _ => m.drum(t, 210.0, 0.25, 0.13, 0.9, 0.17 * g, 0.42)
+        }
+        if v == 2i32 && k == 2u64 { m.strike(t, audio.sfx.ModalMaterial.Metal, 640.0, 0.18, 0.8, 0.1, -0.4) }
+    } }
+    // Bones, shaken.
+    for q in 0..32 { let t = q.to_f32() * 0.25 + 0.125; m.air(t, 0.07, 5200.0, 6800.0, 2.0, if q % 2u64 == 0u64 { 0.05 } else { 0.09 }, 0.5, 0u64) }
+    m.room(0.22, 1.1, 0.4)
+    m.cut_low(40.0)
+    m.level(0.1)
+    m
+}
+
+/// The war drums, for when there are far too many of them.
+fn war(k: u64) -> Mix {
+    let m = new_mix(8.0, true, 400u64 + k)
+    let pat = match k {
+        0 => [2i32, 0i32, 0i32, 1i32, 0i32, 0i32, 2i32, 0i32, 1i32, 0i32, 2i32, 0i32, 0i32, 1i32, 1i32, 1i32]
+        1 => [2i32, 0i32, 0i32, 0i32, 0i32, 0i32, 1i32, 1i32, 2i32, 0i32, 0i32, 0i32, 1i32, 0i32, 1i32, 1i32]
+        2 => [2i32, 0i32, 1i32, 1i32, 2i32, 0i32, 1i32, 1i32, 2i32, 0i32, 2i32, 0i32, 1i32, 1i32, 1i32, 1i32]
+        _ => [2i32, 0i32, 0i32, 0i32, 2i32, 0i32, 0i32, 1i32, 0i32, 0i32, 2i32, 0i32, 1i32, 0i32, 1i32, 0i32]
+    }
+    for bar in 0..4 { for q in 0..16 {
+        let v = if bar == 3u64 && q >= 12u64 { 2i32 } else { pat[q] }
+        if v == 0i32 { continue }
+        let t = bar.to_f32() * BAR + q.to_f32() * 0.125
+        // Three drummers, never quite together.
+        for w in 0..3 {
+            let late = m.rnd(0.0, 0.014)
+            let g = m.rnd(0.8, 1.0)
+            if v == 2i32 { m.drum(t + late, 50.0 + 5.0 * w.to_f32(), 1.1, 0.95, 0.5, 0.42 * g, -0.5 + 0.5 * w.to_f32()) }
+            else { m.drum(t + late, 78.0 + 7.0 * w.to_f32(), 0.8, 0.42, 0.6, 0.24 * g, -0.6 + 0.6 * w.to_f32()) }
+        }
+        if v == 2i32 && q % 8u64 == 0u64 { m.strike(t, audio.sfx.ModalMaterial.Metal, 118.0, 1.4, 0.3, 0.1, 0.0) }
+    } }
+    // Shields, struck on the back beat.
+    for b in 0..8 { let t = b.to_f32() + 0.5; m.strike(t, audio.sfx.ModalMaterial.Wood, 300.0, 0.16, 0.9, 0.3, -0.35); m.strike(t + 0.008, audio.sfx.ModalMaterial.Metal, 910.0, 0.22, 0.7, 0.08, 0.35); m.air(t, 0.1, 1500.0, 900.0, 1.2, 0.2, 0.1, 0u64) }
+    m.room(0.35, 1.7, 0.45)
+    m.cut_low(30.0)
+    m.level(0.13)
+    m
+}
+
+/// Lurs and long horns, for jarls and guardians.
+fn horns(k: u64) -> Mix {
+    let r = SONG[k]
+    let m = new_mix(32.0, true, 500u64 + k)
+    for bar in 0..16 {
+        let d = r.road[bar]
+        let t = bar.to_f32() * BAR
+        if bar % 2u64 == 0u64 || r.road[bar] != r.road[bar - 1u64] {
+            let len: f32 = if bar % 2u64 == 0u64 && r.road[bar + 1u64] == d { 3.6 } else { 1.7 }
+            m.note(Note { t, dur: len, hz: pitch(r, d), gain: 0.34, kind: T_HORN, pan: -0.3, att: 0.12, rel: 0.4, vib: 0.003, scoop: 0.05, voices: 3u64, dark: 0.1, bright: 0.85, breath: 0.06 })
+            m.note(Note { t: t + 0.03, dur: len, hz: pitch(r, d + 4i32), gain: 0.22, kind: T_HORN, pan: 0.3, att: 0.16, rel: 0.4, vib: 0.003, scoop: 0.04, voices: 2u64, dark: 0.1, bright: 0.7, breath: 0.05 })
+        }
+        // The call over the top, every other four bars.
+        if (bar / 4u64) % 2u64 == 1u64 && bar % 4u64 < 3u64 {
+            let q = bar % 4u64
+            let deg = [7i32, 9i32, 8i32][q]
+            m.note(Note { t: t + 0.0, dur: 0.75, hz: pitch(r, d + deg), gain: 0.27, kind: T_HORN, pan: 0.05, att: 0.05, rel: 0.25, scoop: 0.09, voices: 2u64, dark: 0.2, bright: 1.0, breath: 0.05 })
+            m.note(Note { t: t + 1.0, dur: 0.85, hz: pitch(r, d + deg + 2i32), gain: 0.27, kind: T_HORN, pan: 0.05, att: 0.05, rel: 0.3, scoop: 0.06, voices: 2u64, dark: 0.2, bright: 1.0, breath: 0.05 })
+        }
+    }
+    m.room(0.5, 2.8, 0.4)
+    m.cut_low(35.0)
+    m.level(0.1)
+    m
+}
+
+/// The choir: the dead, mostly, for Ragnarok and for the edge of dying.
+fn choir(k: u64) -> Mix {
+    let r = SONG[k]
+    let m = new_mix(32.0, true, 600u64 + k)
+    for seg in 0..8 {
+        let d = r.road[seg * 2u64]
+        let t = seg.to_f32() * 4.0
+        let kind = if seg % 2u64 == 0u64 { T_AH } else { T_OO }
+        let v = [d, d + 4i32, d + 7i32, d + (if seg % 4u64 == 3u64 { 8i32 } else { 9i32 })]
+        for q in 0..4 {
+            let hz = pitch(r, v[q]) * 2.0
+            m.note(Note { t: t + 0.05 * q.to_f32(), dur: 3.3, hz, gain: [0.3f32, 0.24, 0.24, 0.18][q], kind, pan: [-0.5f32, 0.4, -0.15, 0.6][q], att: 0.8, rel: 1.1, vib: 0.006, scoop: 0.012, voices: 4u64, spread: 0.007, dark: 0.4, bright: 0.6, breath: 0.05 })
+        }
+        // Men's voices, on the beat, shouting something nobody writes down.
+        for q in 0..4 { m.note(Note { t: t + q.to_f32() + (if k == 2u64 { 0.5 } else { 0.0 }), dur: 0.22, hz: pitch(r, d), gain: if q == 0u64 { 0.42 } else { 0.24 }, kind: T_AH, att: 0.015, rel: 0.2, scoop: 0.12, voices: 5u64, spread: 0.012, dark: 0.6, bright: 0.9, breath: 0.3 }) }
+    }
+    m.room(0.7, 3.4, 0.35)
+    m.cut_low(50.0)
+    m.level(0.09)
+    m
+}
+
+/// The world with nobody in it.
+fn weather(k: u64) -> Mix {
+    let m = new_mix(12.0, true, 700u64 + k)
+    match k {
+        0 => { m.bed(300.0, 900.0, 1.0, 0.16, 2.0, -0.4); m.bed(700.0, 2400.0, 1.4, 0.06, 3.0, 0.5); for _ in 0..7 { let t = m.rnd(0.0, 11.0); let f = m.rnd(2400.0, 3400.0); let p = m.rnd(-0.8, 0.8); for q in 0..3 { m.note(Note { t: t + q.to_f32() * 0.13, dur: 0.05, hz: f * (1.0 - 0.06 * q.to_f32()), gain: 0.012, kind: T_HOLLOW, pan: p, att: 0.01, rel: 0.05, voices: 1u64, scoop: 0.1 }) } } }
+        1 => { m.bed(600.0, 2600.0, 2.6, 0.13, 2.0, -0.3); m.bed(900.0, 3600.0, 4.0, 0.08, 3.0, 0.4); m.bed(150.0, 400.0, 0.9, 0.2, 1.0, 0.0) }
+        2 => { m.bed(60.0, 160.0, 0.9, 0.4, 2.0, 0.0); m.bed(400.0, 1200.0, 0.9, 0.06, 3.0, 0.3); for _ in 0..110 { let t = m.rnd(0.0, 11.9); let f = m.rnd(1200.0, 5200.0); let g = m.rnd(0.01, 0.09); let p = m.rnd(-0.9, 0.9); m.air(t, 0.02, f, f * 0.6, 1.4, g, p, 0u64) }; for _ in 0..5 { let t = m.rnd(0.0, 11.0); m.drum(t, 44.0, 0.5, 0.5, 0.1, 0.2, 0.0) } }
+        _ => { m.bed(200.0, 700.0, 3.5, 0.12, 2.0, -0.5); m.bed(260.0, 900.0, 5.0, 0.09, 3.0, 0.5); for q in 0..4 { let t = m.rnd(0.0, 10.0); let p: f32 = if q % 2u64 == 0u64 { -0.7 } else { 0.7 }; let hz = m.rnd(240.0, 420.0); m.note(Note { t, dur: 1.6, hz, gain: 0.03, kind: T_OO, pan: p, att: 0.7, rel: 1.0, vib: 0.02, scoop: 0.06, voices: 3u64, spread: 0.01, breath: 0.5 }) } }
+    }
+    m.room(0.4, 2.2, 0.4)
+    m.cut_low(30.0)
+    m.level(0.05)
+    m
+}
+/// The fire at the landing.
+fn hearth() -> Mix {
+    let m = new_mix(9.0, true, 810u64)
+    m.bed(120.0, 420.0, 0.8, 0.2, 3.0, 0.0)
+    for _ in 0..150 { let t = m.rnd(0.0, 8.9); let f = m.rnd(900.0, 4800.0); let g = m.rnd(0.02, 0.16); let p = m.rnd(-0.6, 0.6); m.air(t, m.rng.range_f32(0.008, 0.03), f, f * 0.5, 1.2, g, p, 0u64) }
+    m.cut_low(50.0)
+    m.level(0.05)
+    m
+}

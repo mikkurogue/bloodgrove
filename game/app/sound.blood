@@ -1,0 +1,218 @@
+namespace bloodgame
+
+// The mixer's ears: turns events into sounds and the state of the hunt into music.
+// Every stem of a realm runs from the moment you land, in step, and only its loudness changes.
+
+struct Bank { name: str, base: u32, n: u32, heat: f32 = 0.0, last: u32 = 99u32 }
+
+pub struct Snd {
+    on: bool = false
+    bank: Vec<Bank> = []
+    missing: Vec<str> = []
+    stem: Vec<u32> = []
+    gain: Vec<f32> = []
+    theme: u64 = 99u64
+    duck: f32 = 0.0
+    chain: f32 = 0.0
+    chain_t: f32 = 0.0
+    talk: f32 = 1.0
+    beat: f32 = 0.0
+    burn: f32 = 0.0
+    plays: u32 = 0u32
+    rng: std.rand.Rng = std.rand.seeded(5u64)
+    ear: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    rt: V3 = V3 { x: 1.0, y: 0.0, z: 0.0 }
+    vol: f32 = 0.9
+}
+const PARTS: [str; 7] = ["drone", "lyre", "hands", "war", "horns", "choir", "weather"]
+const VOICE: [str; 13] = ["axe", "raven", "nova", "whirl", "bolt", "fall", "circle", "spear", "hammer", "breath", "wolf", "snare", ""]
+
+/// Loads the bank that was baked at build time. Without it the game is silent, and says so.
+pub fn Snd.load(mut q: Snd, dir: str, device: bool) -> str needs { std.sys.Fs, engine.Engine } {
+    let data = std.sys.Fs.read("${dir}sound.pack") catch { _ => { return "sound.pack is missing, so there is no sound" } }
+    let head = ""
+    let i: u64 = 0u64
+    while i < data.len() && i < 64u64 && data[i] != 10u8 { head.push_byte(if data[i] < 128u8 { data[i] } else { 63u8 }); i += 1u64 }
+    let w = std.text.split(head, " ")
+    if w.len() < 4u64 || w[0] != "BGSOUND" { return "sound.pack is not one of ours" }
+    let size = std.num.parse_u64(w[3]) ?? 0u64
+    let body = i + 1u64 + size
+    if body > data.len() { return "sound.pack is cut short" }
+    let text = ""
+    for k in i + 1u64..body { text.push_byte(if data[k] < 128u8 { data[k] } else { 63u8 }) }
+    if engine.Engine.audio(if device { 1u32 } else { 0u32 }) != 0i32 { return "no sound device was found" }
+    let id: u32 = 0u32
+    for l in std.text.lines(text) {
+        let c = std.text.split(l, " ")
+        if c.len() < 5u64 || id >= 512u32 { continue }
+        engine.Engine.sound_raw(id, data.view_of(), body + (std.num.parse_u64(c[3]) ?? 0u64), std.num.parse_u64(c[4]) ?? 0u64, (std.num.parse_u64(c[1]) ?? 1u64).to_u32(), (std.num.parse_u64(c[2]) ?? 32000u64).to_u32())
+        let name = std.text.split(c[0], ".")[0].clone()
+        let k = q.bank.len()
+        if k > 0u64 && q.bank[k - 1u64].name == name { q.bank[k - 1u64].n = q.bank[k - 1u64].n + 1u32 } else { q.bank.push(Bank { name, base: id, n: 1u32 }) }
+        id += 1u32
+    }
+    q.on = true
+    ""
+}
+fn Snd.find(mut q: Snd, name: str) -> u64 {
+    for i in 0..q.bank.len() { if q.bank[i].name == name { return i } }
+    let known = q.missing.any { m => m == name }
+    if !known { q.missing.push(name.clone()) }
+    999u64
+}
+/// Plays a sound. The same sound many times in a moment gets quieter each time, and then stops asking.
+fn Snd.cue(mut q: Snd, name: str, gain: f32, l: f32, r: f32, speed: f32) needs { engine.Engine } {
+    if !q.on { return }
+    let i = q.find(name)
+    if i == 999u64 { return }
+    let b = q.bank[i].clone()
+    if b.heat > 5.0 || q.plays > 14u32 { return }
+    let k = gain * q.vol / (1.0 + b.heat * 0.7)
+    if (l + r) * k < 0.012 { return }
+    let v = q.rng.below(b.n.to_u64()).to_u32()
+    if v == b.last && b.n > 1u32 { v = (v + 1u32) % b.n }
+    q.bank[i].last = v
+    q.bank[i].heat = b.heat + 1.0
+    q.plays += 1u32
+    let _ = engine.Engine.play(b.base + v, l * k, r * k, speed, 0u32)
+}
+/// A sound with no place: menus, fanfares, the hero.
+pub fn Snd.flat(mut q: Snd, name: str, gain: f32, vary: f32) needs { engine.Engine } { let s = 1.0 + q.rng.range_f32(-vary, vary); q.cue(name, gain, 0.75, 0.75, s) }
+/// A sound somewhere in the world.
+fn Snd.place(mut q: Snd, name: str, x: f32, z: f32, gain: f32, vary: f32) needs { engine.Engine } {
+    let dx = x - q.ear.x
+    let dz = z - q.ear.z
+    let d = hyp(dx, dz)
+    if d > 48.0 { return }
+    let near = 1.0 / (1.0 + sq(d / 11.0))
+    let pan = if d < 0.5 { 0.0 } else { (dx * q.rt.x + dz * q.rt.z) / d * smooth(0.5, 6.0, d) * 0.8 }
+    let a = (pan + 1.0) * PI * 0.25
+    let s = 1.0 + q.rng.range_f32(-vary, vary)
+    q.cue(name, gain * near, cos(a), sin(a), s)
+}
+
+/// Hears one tick of the simulation.
+pub fn Snd.hear(mut q: Snd, s: Sim) needs { engine.Engine } {
+    if !q.on { return }
+    let loud = 1.0 / (1.0 + s.events.len().to_f32() * 0.012)
+    for e in s.events {
+        match e.k {
+            EV_HIT => if e.w < 0.0 { q.place("crit", e.x, e.z, 0.6 * loud, 0.1) } else { q.place("hit", e.x, e.z, 0.42 * loud, 0.14) }
+            EV_KILL => {
+                let name = match e.a { K_DRAUGR | K_SHIELD | K_ARCHER | K_SKULL | K_THRALL => "bones", K_RIMLING | K_ICEHOUND => "ice", K_MAGMA => "stone", K_WRAITH => "wraith", K_NISSE => "giggle", _ => "kill" }
+                if is_big(e.a) { q.place("killbig", e.x, e.z, 1.0, 0.08) }
+                q.place(name, e.x, e.z, 0.55 * loud, 0.14)
+                if name == "bones" { q.place("kill", e.x, e.z, 0.3 * loud, 0.14) }
+            }
+            EV_DOT => if q.burn <= 0.0 { q.burn = 0.22; q.place("burn", e.x, e.z, 0.5, 0.2) }
+            EV_HURT => { q.flat("hurt", 0.9, 0.08); q.duck = fmax(q.duck, 0.3) }
+            EV_CAST => { let n = VOICE[e.a.to_u64() % 13u64].clone(); if n != "" { q.place(n, e.x, e.z, 0.5, 0.08) } }
+            EV_BLAST => if e.a != 1u8 { q.place("boom", e.x, e.z, clamp(e.w * 0.17, 0.25, 1.0), 0.12) } else { q.place("land", e.x, e.z, 0.7, 0.1) }
+            EV_TELL => if is_big(e.a) { q.place("tellbig", e.x, e.z, 1.0, 0.08) } else { q.place("tell", e.x, e.z, 0.55, 0.08) }
+            EV_JUMP => { let hop = 1.0 + 0.05 * fmin(s.hops.to_f32(), 8.0); q.cue("jump", if e.a == 1u8 { 0.8 } else { 0.6 }, 0.75, 0.75, hop * (if e.a == 1u8 { 1.25 } else { 1.0 })) }
+            EV_LAND => q.flat("land", clamp(e.v * 0.06, 0.2, 1.0), 0.1)
+            EV_DASH => q.flat("dash", 0.75, 0.08)
+            EV_STEP => q.flat(match s.realm { 0 => "stepgrass", 1 => "stepsnow", _ => "stepstone" }, 0.8, 0.12)
+            EV_SLIDE => q.flat("slide", 0.7, 0.08)
+            EV_XP => { q.chain = if q.chain_t > 0.0 { fmin(q.chain + 1.0, 21.0) } else { 0.0 }; q.chain_t = 0.55; let step = [0.0f32, 2.0, 4.0, 7.0, 9.0][(q.chain.to_u64()) % 5u64] + 12.0 * std.f32.floor(q.chain / 5.0) * 0.5; q.cue("xp", 0.5, 0.75, 0.75, std.f32.pow(2.0, step / 12.0) * 0.8) }
+            EV_SILVER => q.flat("silver", 0.6, 0.06)
+            EV_HEAL => if e.w > 4.0 { q.flat("heal", 0.6, 0.0) }
+            EV_LEVEL => { q.flat("level", 0.95, 0.0); q.duck = 0.8 }
+            EV_CHEST => { q.place("chest", e.x, e.z, 1.0, 0.0); q.duck = 0.6 }
+            EV_BLESS => { q.flat("bless", 0.9, 0.0); q.duck = 0.8 }
+            EV_WARD => if e.a == 0u8 { q.flat("wardbreak", 0.9, 0.05) } else { q.flat("wardup", 0.5, 0.0) }
+            EV_BOSS => {
+                let great = s.foes.any { f => f.rank > 1u8 }
+                if e.v < 0.5 { q.flat(if great { "wave" } else { "jarl" }, 1.0, 0.0); q.place("roar", e.x, e.z, 1.4, 0.05); q.duck = 1.6 }
+                else if e.v < 1.5 { q.flat("phase", 1.0, 0.0); q.duck = 0.9 }
+                else if e.v < 2.5 { q.flat("fell", 1.0, 0.0); q.duck = 1.8 }
+                else { q.place("howl", e.x, e.z, 1.0, 0.1) }
+            }
+            EV_EVOLVE => { q.flat("evolve", 1.0, 0.0); q.duck = 2.0 }
+            EV_RELIC => { q.flat("relic", 0.85, 0.0); q.duck = 0.7 }
+            EV_REALM => { q.flat("realm", 1.0, 0.0); q.duck = 1.5 }
+            EV_WAVE => { q.flat("wave", 1.0, 0.0); q.duck = 1.4 }
+            EV_DEATH => { q.flat("death", 1.0, 0.0); q.duck = 3.0 }
+            EV_SHOOT => q.place(match e.a { D_ARROW => "arrow", D_CURSE => "curse", D_ICE => "freeze", D_ROCK => "stone", _ => "coal" }, e.x, e.z, 0.6, 0.1)
+            EV_BREAK => q.place("wood", e.x, e.z, 0.9, 0.12)
+            EV_SPAWN => q.place("rise", e.x, e.z, 0.25 * loud, 0.14)
+            EV_CROW => { q.flat("crow", 1.0, 0.03); q.duck = 0.6 }
+            EV_THUNDER => { q.flat("thunder", 1.0, 0.06); q.duck = 1.1 }
+            EV_REVIVE => { q.flat("revive", 1.0, 0.0); q.duck = 1.2 }
+            EV_BLOCK => q.place("block", e.x, e.z, 0.6, 0.1)
+            EV_PICK => q.flat(if e.a == 1u8 { "reroll" } else { "press" }, 0.8, 0.04)
+            EV_GATE => { q.place("gate", e.x, e.z, 1.2, 0.0); q.duck = 1.0 }
+            EV_FREEZE => q.place("freeze", e.x, e.z, 0.6, 0.12)
+            EV_SAY => q.flat("say", 0.6, 0.0)
+            _ => {}
+        }
+    }
+    // Orm's drum is the hunt's drum: it comes from the ticks, so what is heard is what counts.
+    if (s.setup.hero == H_SKALD || has(s, R_DRUM)) && s.mode == .Playing && s.tick % 30u64 == 0u64 { if s.tick % 120u64 == 90u64 { q.flat("bigdrum", 0.95, 0.0) } else { q.flat("drum", 0.6, 0.0) } }
+}
+
+/// The horde talks to itself.
+fn Snd.chatter(mut q: Snd, s: Sim) needs { engine.Engine } {
+    if s.foes.len() == 0u64 { return }
+    let f = s.foes[q.rng.below(s.foes.len())]
+    if dist2(f.x, f.z, s.px, s.pz) > 900.0 { return }
+    let name = match f.k { K_WOLF | K_ICEHOUND | K_GARMR | K_FENRIR => "howl", K_TROLL | K_JOTUN | K_MAGMA | K_HRIM | K_SURTR | K_HAUGBUI => "giant", K_SKULL | K_HAG => "scream", K_WRAITH | K_VOLVA | K_NIDHOGG => "wraith", K_NISSE => "giggle", K_RAVEN => "raven", K_EMBER => "burn", _ => "groan" }
+    q.place(name, f.x, f.z, 0.75, 0.16)
+}
+
+/// Mixes the music for this frame. `scene`: 0 the landing, 1 ashore, 2 paused or choosing.
+pub fn Snd.update(mut q: Snd, s: Sim, scene: u64, c: Cam, t: Settings, focus: bool, dt: f32) needs { engine.Engine } {
+    if !q.on { return }
+    q.plays = 0u32
+    q.vol = t.sfx
+    q.ear = if scene == 0u64 { c.eye } else { v3(s.px, 0.0, s.pz) }
+    q.rt = c.rt
+    for b in mut q.bank { b.heat = fmax(b.heat - dt * 13.0, 0.0) }
+    q.duck = fmax(q.duck - dt, 0.0)
+    q.chain_t -= dt
+    q.burn -= dt
+    let theme = if scene == 0u64 { 4u64 } else { s.realm.to_u64() }
+    if theme != q.theme {
+        q.theme = theme
+        let old = q.stem.clone()
+        for v in old { engine.Engine.stop(v) }
+        q.stem.clear()
+        q.gain.clear()
+        let names: Vec<str> = []
+        for p in 0..7 { names.push(if theme == 4u64 { if p == 1u64 { "lyre4" } else if p == 4u64 { "hearth" } else { "${PARTS[p]}0" } } else { "${PARTS[p]}${theme}" }) }
+        let ids: Vec<u64> = []
+        for n in names { ids.push(q.find(n)) }
+        // Started under one lock, so no stem is ever a buffer late.
+        engine.Engine.audio_hold(1u32)
+        for i in ids { q.stem.push(if i == 999u64 { 0u32 } else { engine.Engine.play(q.bank[i].base, 0.0, 0.0, 1.0, 1u32) }); q.gain.push(0.0) }
+        engine.Engine.audio_hold(0u32)
+    }
+    let n = s.foes.len().to_f32()
+    let boss = s.foes.any { f => f.rank > 0u8 }
+    let low = scene == 1u64 && s.hp < s.st.maxhp * 0.3 && s.mode == .Playing
+    let dead = s.mode == .Dying || s.mode == .Dead
+    let doom = s.ragnarok
+    let orm = s.setup.hero == H_SKALD || has(s, R_DRUM)
+    let want: [f32; 7] = if theme == 4u64 { [0.55, 0.95, 0.0, 0.0, 0.9, 0.0, 0.6] } else if dead { [0.8, 0.0, 0.0, 0.0, 0.0, 0.7, 0.8] } else { [
+        0.8
+        if boss || doom { 0.0 } else { 0.95 - 0.6 * smooth(50.0, 150.0, n) }
+        if orm { 0.0 } else { 0.9 * smooth(8.0, 34.0, n) }
+        if orm { 0.0 } else if doom || boss { 1.0 } else { smooth(80.0, 190.0, n) }
+        if boss { 1.0 } else { 0.0 }
+        if doom { 1.0 } else if low { 0.75 } else { 0.0 }
+        0.8] }
+    let hush: f32 = (if scene == 2u64 { 0.5 } else { 1.0 }) * (1.0 - 0.55 * smooth(0.0, 0.35, q.duck))
+    for i in 0..q.stem.len() {
+        q.gain[i] = ease(q.gain[i], want[i], if want[i] > q.gain[i] { 1.1 } else { 0.6 }, dt)
+        if q.stem[i] != 0u32 { let g = q.gain[i] * hush * (if i == 6u64 || (theme == 4u64 && i == 4u64) { t.sfx * 0.9 } else { t.music }); engine.Engine.voice(q.stem[i], g, g, 1.0) }
+    }
+    if scene == 1u64 && s.mode == .Playing {
+        q.talk -= dt
+        if q.talk <= 0.0 { q.talk = q.rng.range_f32(0.5, 1.6) * (if n > 80.0 { 0.5 } else { 1.0 }); q.chatter(s) }
+        if low { q.beat -= dt; if q.beat <= 0.0 { q.beat = 0.62 + 0.9 * s.hp / s.st.maxhp; q.flat("heart", 0.9, 0.0) } }
+    }
+    engine.Engine.master(if focus { t.master } else { t.master * 0.35 }, if dead { 0.12 } else if low { 0.55 } else { 1.0 })
+}
+pub fn Snd.menu(mut q: Snd, k: u8) needs { engine.Engine } {
+    match k { 1 => q.flat("move", 0.7, 0.06), 2 => q.flat("press", 0.8, 0.04), 3 => q.flat("buy", 0.9, 0.0), 4 => q.flat("cards", 0.8, 0.0), _ => {} }
+}

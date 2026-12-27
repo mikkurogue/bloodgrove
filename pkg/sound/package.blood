@@ -1,0 +1,11 @@
+/// Bakes every sound and all the music from code into one file the game loads. Runs at build time only.
+Package {
+    name: "sound"
+    version: "0.2.0"
+    entry: "sound.main"
+    caps: [.Fs, .Stdio, .Env, .Process]
+    deps: [
+        Dep { name: "audio", source: .Blood, caps: [.Fs] }
+        Dep { name: "audio.sfx", source: .Blood, caps: [.Fs] }
+    ]
+}
