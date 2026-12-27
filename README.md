@@ -17,13 +17,13 @@ Take the newest build from the [Actions page](https://github.com/mikkurogue/bloo
 
 You need [Blood 0.0.25](https://github.com/anomalyco/blood) on your PATH. The first build also downloads the pinned native libraries, checks their hashes and bakes the sound, so it takes a few minutes. After that it takes seconds.
 
-Windows, with LLVM 18 or newer and the Visual Studio C++ build tools:
+Windows, with LLVM 19 or newer and the Visual Studio C++ build tools:
 
 ```powershell
 git clone -b viking-aaa https://github.com/mikkurogue/bloodgrove; cd bloodgrove; .\build.ps1 -Run
 ```
 
-Linux, with Clang 18 or newer, CMake and the development packages listed in [build.yml](.github/workflows/build.yml):
+Linux, with Clang 19 or newer, CMake and the development packages listed in [build.yml](.github/workflows/build.yml):
 
 ```sh
 git clone -b viking-aaa https://github.com/mikkurogue/bloodgrove && cd bloodgrove && ./build.sh run

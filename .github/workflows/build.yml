@@ -13,14 +13,14 @@ jobs:
     # The oldest runner still offered, so the game asks for no newer glibc than 2.35.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Tools and headers
         run: |
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc > /dev/null
-          echo 'deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main' | sudo tee /etc/apt/sources.list.d/llvm.list
+          echo 'deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main' | sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update -q
-          sudo apt-get install -qy clang-18 lld-18 cmake ninja-build unzip mesa-vulkan-drivers libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev libegl1-mesa-dev
-          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+          sudo apt-get install -qy clang-19 lld-19 cmake ninja-build unzip mesa-vulkan-drivers libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev libegl1-mesa-dev
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
       - name: Blood
         env:
           GH_TOKEN: ${{ github.token }}
@@ -53,7 +53,7 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Blood
         env:
           GH_TOKEN: ${{ github.token }}
