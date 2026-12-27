@@ -1,0 +1,166 @@
+namespace bloodgame
+
+// A hundred things worth boasting about. Most of them open something new; none of them make the numbers bigger.
+
+pub const QUESTS: u64 = 100u64
+pub const QS_KILLS: u8 = 0u8
+pub const QS_LIFE_KILLS: u8 = 1u8
+pub const QS_TIME: u8 = 2u8
+pub const QS_LEVEL: u8 = 3u8
+pub const QS_JARLS: u8 = 4u8
+pub const QS_REALM: u8 = 5u8
+pub const QS_WIN: u8 = 6u8
+pub const QS_WIN_HEAT: u8 = 7u8
+pub const QS_SLAIN: u8 = 8u8
+pub const QS_EVOLVE: u8 = 9u8
+pub const QS_EVOS: u8 = 10u8
+pub const QS_SURF: u8 = 11u8
+pub const QS_SPEED: u8 = 12u8
+pub const QS_AIR: u8 = 13u8
+pub const QS_JUMPS: u8 = 14u8
+pub const QS_UNHURT: u8 = 15u8
+pub const QS_COMBO: u8 = 16u8
+pub const QS_HIT: u8 = 17u8
+pub const QS_STONES: u8 = 18u8
+pub const QS_CHESTS: u8 = 19u8
+pub const QS_URNS: u8 = 20u8
+pub const QS_BURIED: u8 = 21u8
+pub const QS_CURSES: u8 = 22u8
+pub const QS_TRADES: u8 = 23u8
+pub const QS_RELICS: u8 = 24u8
+pub const QS_WAVE: u8 = 25u8
+pub const QS_RUNS: u8 = 26u8
+pub const QS_DAILY: u8 = 27u8
+
+pub const GIFT_SILVER: u8 = 0u8
+pub const GIFT_HERO: u8 = 1u8
+pub const GIFT_WEAPON: u8 = 2u8
+pub const GIFT_PASSIVE: u8 = 3u8
+pub const GIFT_RELIC: u8 = 4u8
+
+pub struct QuestDef { name: str, line: str, stat: u8, arg: u8, need: f32, gift: u8, id: u64 }
+
+pub const QUEST: [QuestDef; 100] = [
+    QuestDef { name: "First Blood", line: "Kill 100 foes in one run", stat: QS_KILLS, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 40u64 }
+    QuestDef { name: "Getting Warmed Up", line: "Kill 500 foes in one run", stat: QS_KILLS, arg: 0u8, need: 500.0, gift: GIFT_RELIC, id: 20u64 }
+    QuestDef { name: "Harvest", line: "Kill 1500 foes in one run", stat: QS_KILLS, arg: 0u8, need: 1500.0, gift: GIFT_PASSIVE, id: 21u64 }
+    QuestDef { name: "Reaper's Apprentice", line: "Kill 3000 foes in one run", stat: QS_KILLS, arg: 0u8, need: 3000.0, gift: GIFT_SILVER, id: 300u64 }
+    QuestDef { name: "The Whole Shire", line: "Kill 5000 foes in one run", stat: QS_KILLS, arg: 0u8, need: 5000.0, gift: GIFT_SILVER, id: 600u64 }
+    QuestDef { name: "Census", line: "Kill 10000 foes over your life", stat: QS_LIFE_KILLS, arg: 0u8, need: 10000.0, gift: GIFT_RELIC, id: 36u64 }
+    QuestDef { name: "Depopulation", line: "Kill 50000 foes over your life", stat: QS_LIFE_KILLS, arg: 0u8, need: 50000.0, gift: GIFT_SILVER, id: 1000u64 }
+    QuestDef { name: "Five Minutes", line: "Live for 5 minutes", stat: QS_TIME, arg: 0u8, need: 300.0, gift: GIFT_PASSIVE, id: 13u64 }
+    QuestDef { name: "Ten Minutes", line: "Live for 10 minutes", stat: QS_TIME, arg: 0u8, need: 600.0, gift: GIFT_RELIC, id: 27u64 }
+    QuestDef { name: "Quarter Hour", line: "Live for 15 minutes", stat: QS_TIME, arg: 0u8, need: 900.0, gift: GIFT_SILVER, id: 250u64 }
+    QuestDef { name: "Long Night", line: "Live for 25 minutes", stat: QS_TIME, arg: 0u8, need: 1500.0, gift: GIFT_RELIC, id: 41u64 }
+    QuestDef { name: "Longer Night", line: "Live for 40 minutes", stat: QS_TIME, arg: 0u8, need: 2400.0, gift: GIFT_SILVER, id: 900u64 }
+    QuestDef { name: "A Name to Shout", line: "Reach level 10", stat: QS_LEVEL, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 50u64 }
+    QuestDef { name: "A Name to Carve", line: "Reach level 25", stat: QS_LEVEL, arg: 0u8, need: 25.0, gift: GIFT_PASSIVE, id: 5u64 }
+    QuestDef { name: "A Name to Fear", line: "Reach level 40", stat: QS_LEVEL, arg: 0u8, need: 40.0, gift: GIFT_RELIC, id: 25u64 }
+    QuestDef { name: "A Name Nobody Can Spell", line: "Reach level 60", stat: QS_LEVEL, arg: 0u8, need: 60.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Wake a Jarl", line: "Fell one jarl", stat: QS_JARLS, arg: 0u8, need: 1.0, gift: GIFT_HERO, id: 1u64 }
+    QuestDef { name: "Two Thrones Empty", line: "Fell two jarls in one run", stat: QS_JARLS, arg: 0u8, need: 2.0, gift: GIFT_WEAPON, id: 7u64 }
+    QuestDef { name: "No Thrones Left", line: "Fell six jarls in one run", stat: QS_JARLS, arg: 0u8, need: 6.0, gift: GIFT_RELIC, id: 31u64 }
+    QuestDef { name: "Kingless", line: "Fell ten jarls in one run", stat: QS_JARLS, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 700u64 }
+    QuestDef { name: "The Bridge", line: "Cross the Bifrost into Jotunheim", stat: QS_REALM, arg: 0u8, need: 1.0, gift: GIFT_HERO, id: 2u64 }
+    QuestDef { name: "Warm Welcome", line: "Reach Muspelheim", stat: QS_REALM, arg: 0u8, need: 2.0, gift: GIFT_HERO, id: 4u64 }
+    QuestDef { name: "Cold Welcome", line: "Reach Helheim", stat: QS_REALM, arg: 0u8, need: 3.0, gift: GIFT_HERO, id: 6u64 }
+    QuestDef { name: "The Root of It", line: "Cross the last bridge", stat: QS_WIN, arg: 0u8, need: 1.0, gift: GIFT_RELIC, id: 42u64 }
+    QuestDef { name: "Heavier Horn", line: "Cross the last bridge with the horn at two or more", stat: QS_WIN_HEAT, arg: 0u8, need: 2.0, gift: GIFT_SILVER, id: 800u64 }
+    QuestDef { name: "Heaviest Horn", line: "Cross the last bridge with the horn at five", stat: QS_WIN_HEAT, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Grave Robber", line: "Fell Haugbui", stat: QS_SLAIN, arg: 18u8, need: 1.0, gift: GIFT_RELIC, id: 21u64 }
+    QuestDef { name: "Bad Dog", line: "Fell Garmr", stat: QS_SLAIN, arg: 19u8, need: 1.0, gift: GIFT_WEAPON, id: 10u64 }
+    QuestDef { name: "Giant Problem", line: "Fell Hrimthurs", stat: QS_SLAIN, arg: 20u8, need: 1.0, gift: GIFT_WEAPON, id: 9u64 }
+    QuestDef { name: "Put It Out", line: "Fell Surtr's Herald", stat: QS_SLAIN, arg: 21u8, need: 1.0, gift: GIFT_RELIC, id: 28u64 }
+    QuestDef { name: "Root Rot", line: "Fell Nidhogg", stat: QS_SLAIN, arg: 22u8, need: 1.0, gift: GIFT_RELIC, id: 30u64 }
+    QuestDef { name: "The Chain Was Fine", line: "Fell Fenrir", stat: QS_SLAIN, arg: 23u8, need: 1.0, gift: GIFT_SILVER, id: 1200u64 }
+    QuestDef { name: "Return to Sender", line: "Kill 1000 draugr", stat: QS_SLAIN, arg: 0u8, need: 1000.0, gift: GIFT_PASSIVE, id: 12u64 }
+    QuestDef { name: "Clear Skies", line: "Kill 500 corpse ravens", stat: QS_SLAIN, arg: 1u8, need: 500.0, gift: GIFT_RELIC, id: 35u64 }
+    QuestDef { name: "Bridge Toll", line: "Kill 100 trolls", stat: QS_SLAIN, arg: 2u8, need: 100.0, gift: GIFT_RELIC, id: 24u64 }
+    QuestDef { name: "Pack Leader", line: "Kill 400 wolves", stat: QS_SLAIN, arg: 3u8, need: 400.0, gift: GIFT_HERO, id: 5u64 }
+    QuestDef { name: "Quarry", line: "Kill 25 stone jotun", stat: QS_SLAIN, arg: 4u8, need: 25.0, gift: GIFT_PASSIVE, id: 19u64 }
+    QuestDef { name: "Shield Wall", line: "Kill 200 shieldbearers", stat: QS_SLAIN, arg: 5u8, need: 200.0, gift: GIFT_RELIC, id: 23u64 }
+    QuestDef { name: "Return Fire", line: "Kill 200 bone archers", stat: QS_SLAIN, arg: 6u8, need: 200.0, gift: GIFT_SILVER, id: 120u64 }
+    QuestDef { name: "Stop Singing", line: "Kill 50 volvas", stat: QS_SLAIN, arg: 7u8, need: 50.0, gift: GIFT_RELIC, id: 33u64 }
+    QuestDef { name: "Lawn Care", line: "Kill 100 lindworm whelps", stat: QS_SLAIN, arg: 8u8, need: 100.0, gift: GIFT_RELIC, id: 34u64 }
+    QuestDef { name: "Mine, Actually", line: "Catch 10 nisser", stat: QS_SLAIN, arg: 9u8, need: 10.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Catch Them All", line: "Catch 50 nisser", stat: QS_SLAIN, arg: 9u8, need: 50.0, gift: GIFT_SILVER, id: 300u64 }
+    QuestDef { name: "Snowball Fight", line: "Kill 200 rimlings", stat: QS_SLAIN, arg: 10u8, need: 200.0, gift: GIFT_SILVER, id: 120u64 }
+    QuestDef { name: "Cold Noses", line: "Kill 150 ice hounds", stat: QS_SLAIN, arg: 11u8, need: 150.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Fire Brigade", line: "Kill 300 ember imps", stat: QS_SLAIN, arg: 12u8, need: 300.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Hot Heads", line: "Kill 200 fire thralls", stat: QS_SLAIN, arg: 13u8, need: 200.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Catch This", line: "Kill 40 magma brutes", stat: QS_SLAIN, arg: 14u8, need: 40.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "Who You Gonna Call", line: "Kill 200 wraiths", stat: QS_SLAIN, arg: 15u8, need: 200.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "Never Just One", line: "Kill 600 screaming skulls", stat: QS_SLAIN, arg: 16u8, need: 600.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "Hag Reflex", line: "Kill 50 barrow hags", stat: QS_SLAIN, arg: 17u8, need: 50.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "Skullsplitter", line: "Evolve the Rune-Axe", stat: QS_EVOLVE, arg: 0u8, need: 1.0, gift: GIFT_PASSIVE, id: 22u64 }
+    QuestDef { name: "Parliament in Session", line: "Evolve Huginn and Muninn", stat: QS_EVOLVE, arg: 1u8, need: 1.0, gift: GIFT_SILVER, id: 100u64 }
+    QuestDef { name: "Three Winters", line: "Evolve Niflheim Nova", stat: QS_EVOLVE, arg: 2u8, need: 1.0, gift: GIFT_HERO, id: 3u64 }
+    QuestDef { name: "Red Harvest", line: "Evolve the Bloodaxe Whirl", stat: QS_EVOLVE, arg: 3u8, need: 1.0, gift: GIFT_PASSIVE, id: 20u64 }
+    QuestDef { name: "Allthunder", line: "Evolve Thor's Fury", stat: QS_EVOLVE, arg: 4u8, need: 1.0, gift: GIFT_WEAPON, id: 8u64 }
+    QuestDef { name: "Surtr Sends Regards", line: "Evolve Muspel Fire", stat: QS_EVOLVE, arg: 5u8, need: 1.0, gift: GIFT_SILVER, id: 100u64 }
+    QuestDef { name: "A Tree Grows", line: "Evolve the Rune Circle", stat: QS_EVOLVE, arg: 6u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "It Comes Back", line: "Evolve the Spear of Gungnir", stat: QS_EVOLVE, arg: 7u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Unbound", line: "Evolve Mjolnir's Flight", stat: QS_EVOLVE, arg: 8u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Deep Breath", line: "Evolve Fimbul Breath", stat: QS_EVOLVE, arg: 9u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Who Let Them Out", line: "Evolve Geri and Freki", stat: QS_EVOLVE, arg: 10u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Hedge Trimming", line: "Evolve the Thurisaz Snares", stat: QS_EVOLVE, arg: 11u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Burn the Bridge", line: "Evolve Bifrost", stat: QS_EVOLVE, arg: 12u8, need: 1.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Fully Grown", line: "Evolve two weapons in one run", stat: QS_EVOS, arg: 0u8, need: 2.0, gift: GIFT_WEAPON, id: 12u64 }
+    QuestDef { name: "Overgrown", line: "Evolve four weapons in one run", stat: QS_EVOS, arg: 0u8, need: 4.0, gift: GIFT_SILVER, id: 600u64 }
+    QuestDef { name: "Sled Dog", line: "Surf 300 metres in one run", stat: QS_SURF, arg: 0u8, need: 300.0, gift: GIFT_PASSIVE, id: 14u64 }
+    QuestDef { name: "No Brakes", line: "Surf 1500 metres in one run", stat: QS_SURF, arg: 0u8, need: 1500.0, gift: GIFT_SILVER, id: 250u64 }
+    QuestDef { name: "Terminal Velocity", line: "Reach a speed of 24", stat: QS_SPEED, arg: 0u8, need: 24.0, gift: GIFT_RELIC, id: 37u64 }
+    QuestDef { name: "Faster Than Sense", line: "Reach a speed of 34", stat: QS_SPEED, arg: 0u8, need: 34.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Hang Time", line: "Stay in the air for 3 seconds", stat: QS_AIR, arg: 0u8, need: 3.0, gift: GIFT_RELIC, id: 32u64 }
+    QuestDef { name: "Practically a Bird", line: "Stay in the air for 5 seconds", stat: QS_AIR, arg: 0u8, need: 5.0, gift: GIFT_HERO, id: 7u64 }
+    QuestDef { name: "Hop To It", line: "Jump 200 times in one run", stat: QS_JUMPS, arg: 0u8, need: 200.0, gift: GIFT_SILVER, id: 80u64 }
+    QuestDef { name: "Untouchable", line: "Go 90 seconds without a scratch", stat: QS_UNHURT, arg: 0u8, need: 90.0, gift: GIFT_PASSIVE, id: 18u64 }
+    QuestDef { name: "Unbothered", line: "Go 4 minutes without a scratch", stat: QS_UNHURT, arg: 0u8, need: 240.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "On a Roll", line: "Reach a combo of 100", stat: QS_COMBO, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 80u64 }
+    QuestDef { name: "On a Rampage", line: "Reach a combo of 500", stat: QS_COMBO, arg: 0u8, need: 500.0, gift: GIFT_RELIC, id: 38u64 }
+    QuestDef { name: "Stop Counting", line: "Reach a combo of 1500", stat: QS_COMBO, arg: 0u8, need: 1500.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Big Number", line: "Land one blow for 1000", stat: QS_HIT, arg: 0u8, need: 1000.0, gift: GIFT_RELIC, id: 29u64 }
+    QuestDef { name: "Bigger Number", line: "Land one blow for 10000", stat: QS_HIT, arg: 0u8, need: 10000.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Read the Stones", line: "Wake 3 runestones in one run", stat: QS_STONES, arg: 0u8, need: 3.0, gift: GIFT_WEAPON, id: 6u64 }
+    QuestDef { name: "Well Read", line: "Wake 5 runestones in one run", stat: QS_STONES, arg: 0u8, need: 5.0, gift: GIFT_PASSIVE, id: 2u64 }
+    QuestDef { name: "Locksmith", line: "Open 4 chests in one run", stat: QS_CHESTS, arg: 0u8, need: 4.0, gift: GIFT_RELIC, id: 22u64 }
+    QuestDef { name: "Hoarder", line: "Open 12 chests in one run", stat: QS_CHESTS, arg: 0u8, need: 12.0, gift: GIFT_SILVER, id: 250u64 }
+    QuestDef { name: "Clumsy", line: "Break 20 urns in one run", stat: QS_URNS, arg: 0u8, need: 20.0, gift: GIFT_RELIC, id: 26u64 }
+    QuestDef { name: "Antique Dealer", line: "Break 60 urns in one run", stat: QS_URNS, arg: 0u8, need: 60.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "X Marks Nothing", line: "Dig up something buried", stat: QS_BURIED, arg: 0u8, need: 1.0, gift: GIFT_RELIC, id: 40u64 }
+    QuestDef { name: "Treasure Map", line: "Dig up four things in one run", stat: QS_BURIED, arg: 0u8, need: 4.0, gift: GIFT_SILVER, id: 300u64 }
+    QuestDef { name: "Sign Here", line: "Take a cursed bargain", stat: QS_CURSES, arg: 0u8, need: 1.0, gift: GIFT_RELIC, id: 39u64 }
+    QuestDef { name: "Read the Fine Print", line: "Take three cursed bargains in one run", stat: QS_CURSES, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 350u64 }
+    QuestDef { name: "Loyal Customer", line: "Buy 3 relics in one run", stat: QS_TRADES, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Magpie", line: "Hold 6 relics at once", stat: QS_RELICS, arg: 0u8, need: 6.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Museum Piece", line: "Hold 14 relics at once", stat: QS_RELICS, arg: 0u8, need: 14.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "It Begins", line: "See Ragnarok", stat: QS_WAVE, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 80u64 }
+    QuestDef { name: "It Continues", line: "Reach Ragnarok X", stat: QS_WAVE, arg: 0u8, need: 10.0, gift: GIFT_WEAPON, id: 11u64 }
+    QuestDef { name: "It Will Not Stop", line: "Reach Ragnarok XXV", stat: QS_WAVE, arg: 0u8, need: 25.0, gift: GIFT_SILVER, id: 700u64 }
+    QuestDef { name: "Back Again", line: "Finish 5 runs", stat: QS_RUNS, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 100u64 }
+    QuestDef { name: "One More", line: "Finish 25 runs", stat: QS_RUNS, arg: 0u8, need: 25.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "One More, Really", line: "Finish 100 runs", stat: QS_RUNS, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Tomorrow's Problem", line: "Finish a daily hunt", stat: QS_DAILY, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 200u64 }
+]
+
+/// The longship: silver buys new choices, never plain strength.
+pub const HALLS: u64 = 8u64
+pub const HALL_REROLL: u64 = 0u64
+pub const HALL_MAP: u64 = 1u64
+pub const HALL_GODS: u64 = 2u64
+pub const HALL_RACK: u64 = 3u64
+pub const HALL_HORN: u64 = 4u64
+pub const HALL_DYE: u64 = 5u64
+pub const HALL_MOOR: u64 = 6u64
+pub const HALL_LEDGER: u64 = 7u64
+pub struct HallDef { name: str, line: str, flavour: str, cost: [u32; 3], max: u32, rune: u64 }
+pub const HALL: [HallDef; 8] = [
+    HallDef { name: "Knucklebones", line: "One more reroll in every run", flavour: "The oarsmen insist they are fair.", cost: [120u32, 350u32, 900u32], max: 3u32, rune: 13u64 }
+    HallDef { name: "Carved Map", line: "Chests, traders and altars are marked from the start, and buried things glint", flavour: "North is wherever the carver was facing.", cost: [180u32, 0u32, 0u32], max: 1u32, rune: 4u64 }
+    HallDef { name: "Fourth Seat", line: "One more god turns up to make you an offer", flavour: "They argue over who sits where.", cost: [300u32, 0u32, 0u32], max: 1u32, rune: 3u64 }
+    HallDef { name: "Weapon Rack", line: "Start with any weapon you have unlocked", flavour: "Everything on it is sharp, including the rack.", cost: [450u32, 0u32, 0u32], max: 1u32, rune: 16u64 }
+    HallDef { name: "Heavy Horn", line: "Blow it before you sail: harder hunts, more silver, five notches", flavour: "The first note is for them. The rest are for you.", cost: [400u32, 0u32, 0u32], max: 1u32, rune: 8u64 }
+    HallDef { name: "Dye Vat", line: "Choose the colour of your cloak", flavour: "Smells of onion skins and bad decisions.", cost: [90u32, 0u32, 0u32], max: 1u32, rune: 22u64 }
+    HallDef { name: "Bifrost Mooring", line: "Begin in any realm you have already reached", flavour: "Tie up the ship. The bridge will not hold it.", cost: [700u32, 0u32, 0u32], max: 1u32, rune: 18u64 }
+    HallDef { name: "Skald's Ledger", line: "Shows what each weapon is doing while it does it", flavour: "He rounds up.", cost: [100u32, 0u32, 0u32], max: 1u32, rune: 19u64 }
+]

@@ -1,0 +1,310 @@
+namespace bloodgame
+
+// What outlives a run: unlocks, boasts, silver, settings. Stored as plain lines of numbers with a checksum,
+// written to a new file and swapped in, with the previous good save kept beside it.
+
+pub const SAVE_VERSION: u64 = 1u64
+
+pub struct Score { hero: u64, time: u64, kills: u64, level: u64, realm: u64, wave: u64, god: u64, won: u64, daily: u64 }
+pub const BOARD: u64 = 10u64
+
+pub struct Settings {
+    mode: u64 = 1u64
+    size: u64 = 2u64
+    vsync: bool = true
+    cap: u64 = 0u64
+    quality: u64 = 2u64
+    fov: f32 = 64.0
+    sens: f32 = 1.0
+    pad_sens: f32 = 1.0
+    invert: bool = false
+    master: f32 = 0.8
+    music: f32 = 0.7
+    sfx: f32 = 0.9
+    shake: f32 = 1.0
+    flash: f32 = 1.0
+    rumble: bool = true
+    numbers: bool = true
+    danger: u64 = 0u64
+    scale: f32 = 1.0
+    fps: bool = false
+    binds: Vec<u32> = []
+}
+
+pub struct Progress {
+    silver: u64 = 0u64
+    heroes: u64 = 1u64
+    weapons: u64 = 63u64
+    passives: u64 = 0u64
+    relics: u64 = 1048575u64
+    done: Vec<u64> = []
+    have: Vec<f32> = []
+    slain: Vec<u64> = []
+    seen_foes: u64 = 0u64
+    seen_relics: u64 = 0u64
+    seen_evos: u64 = 0u64
+    halls: Vec<u64> = []
+    runs: u64 = 0u64
+    kills: u64 = 0u64
+    secs: u64 = 0u64
+    wins: u64 = 0u64
+    deepest: u64 = 0u64
+    daily: u64 = 0u64
+    hero: u64 = 0u64
+    first: u64 = 255u64
+    realm: u64 = 0u64
+    heat: u64 = 0u64
+    dye: u64 = 0u64
+    taught: u64 = 0u64
+    board: Vec<Score> = []
+    set: Settings = Settings {}
+}
+
+/// Passives that must be earned; the rest are there from the first run.
+const LOCKED_PASSIVES: [u64; 10] = [P_REACH, P_EYE, P_THORNS, P_WARD, P_WINGS, P_HEL, P_JOTUN, P_DRINK, P_HUNGER, P_RAGE]
+
+pub fn new_progress() -> Progress {
+    let p = Progress {}
+    p.passives = 16777215u64
+    for k in LOCKED_PASSIVES { p.passives = p.passives & ~(1u64 << k) }
+    for _ in 0..QUESTS { p.done.push(0u64); p.have.push(0.0) }
+    for _ in 0..FOES { p.slain.push(0u64) }
+    for _ in 0..HALLS { p.halls.push(0u64) }
+    p.set.binds = default_binds()
+    p
+}
+pub fn bit(m: u64, k: u64) -> bool { (m >> k) & 1u64 == 1u64 }
+
+// ---- quests ---------------------------------------------------------------------------------------
+
+/// How far a run has come on a quest. Totals over a life add what was banked before this run.
+fn quest_now(p: Progress, s: Sim, q: u64) -> f32 {
+    let a = QUEST[q].arg.to_u64()
+    match QUEST[q].stat {
+        QS_KILLS => s.kills.to_f32()
+        QS_LIFE_KILLS => (p.kills + s.kills.to_u64()).to_f32()
+        QS_TIME => s.time
+        QS_LEVEL => s.level.to_f32()
+        QS_JARLS => s.jarls.to_f32()
+        QS_REALM => if s.setup.realm < a.to_u8() || s.realm > s.setup.realm { s.realm.to_f32() } else { 0.0 }
+        QS_WIN => if s.mode == .Won { 1.0 } else { 0.0 }
+        QS_WIN_HEAT => if s.mode == .Won { s.setup.heat.to_f32() } else { 0.0 }
+        QS_SLAIN => (p.slain[a] + s.slain[a].to_u64()).to_f32()
+        QS_EVOLVE => if s.evolved[a] { 1.0 } else { 0.0 }
+        QS_EVOS => s.evolutions.to_f32()
+        QS_SURF => s.surfed
+        QS_SPEED => s.top_speed
+        QS_AIR => s.air_time
+        QS_JUMPS => s.jumps.to_f32()
+        QS_UNHURT => s.unhurt_best
+        QS_COMBO => s.best_combo.to_f32()
+        QS_HIT => s.best_hit
+        QS_STONES => s.stones.to_f32()
+        QS_CHESTS => s.chests.to_f32()
+        QS_URNS => s.urns.to_f32()
+        QS_BURIED => s.buried.to_f32()
+        QS_CURSES => s.curses.to_f32()
+        QS_TRADES => s.trades.to_f32()
+        QS_RELICS => s.relic_order.len().to_f32()
+        QS_WAVE => s.wave.to_f32()
+        _ => 0.0
+    }
+}
+fn quest_reward(mut p: Progress, q: u64) {
+    p.done[q] = 1u64
+    let id = QUEST[q].id
+    match QUEST[q].gift {
+        GIFT_SILVER => p.silver += id
+        GIFT_HERO => p.heroes = p.heroes | (1u64 << id)
+        GIFT_WEAPON => { p.weapons = p.weapons | (1u64 << id); p.passives = p.passives | (1u64 << WEAPON[id].key) }
+        GIFT_PASSIVE => p.passives = p.passives | (1u64 << id)
+        _ => p.relics = p.relics | (1u64 << id)
+    }
+}
+/// Checks every open quest against the run and returns the ones that were just finished.
+pub fn check_quests(mut p: Progress, s: Sim) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for q in 0..QUESTS {
+        if p.done[q] != 0u64 { continue }
+        let v = quest_now(p, s, q)
+        if v > p.have[q] { p.have[q] = v }
+        if p.have[q] >= QUEST[q].need { quest_reward(mut p, q); out.push(q) }
+    }
+    out
+}
+pub fn gift_name(q: u64) -> str {
+    let id = QUEST[q].id
+    match QUEST[q].gift {
+        GIFT_SILVER => "${id} silver"
+        GIFT_HERO => HERO[id].name.clone()
+        GIFT_WEAPON => WEAPON[id].name.clone()
+        GIFT_PASSIVE => PASSIVE[id].name.clone()
+        _ => RELIC[id].name.clone()
+    }
+}
+/// Silver carried home: what was found, a little for the slain, more for depth and for a heavier horn.
+pub fn silver_home(s: Sim) -> u64 {
+    let base = s.silver_all.to_f32() + s.kills.to_f32() * 0.05 + 40.0 * s.jarls.to_f32() + 60.0 * (s.realm - s.setup.realm).to_f32() + (if s.mode == .Won { 300.0 } else { 0.0 })
+    (base * (1.0 + 0.3 * s.setup.heat.to_f32())).to_u64()
+}
+/// Folds a finished run into a life. Returns the quests it completed.
+pub fn bank(mut p: Progress, s: Sim) -> Vec<u64> {
+    let won = check_quests(mut p, s)
+    p.runs += 1u64
+    if s.setup.daily { p.daily += 1u64 }
+    p.kills += s.kills.to_u64()
+    p.secs += s.time.to_u64()
+    if s.mode == .Won { p.wins += 1u64 }
+    if s.realm.to_u64() > p.deepest { p.deepest = s.realm.to_u64() }
+    for k in 0..FOES { p.slain[k] = p.slain[k] + s.slain[k].to_u64() }
+    p.silver += silver_home(s)
+    for q in 0..QUESTS {
+        if p.done[q] != 0u64 { continue }
+        if QUEST[q].stat == QS_RUNS { p.have[q] = p.runs.to_f32() }
+        if QUEST[q].stat == QS_DAILY { p.have[q] = p.daily.to_f32() }
+        if p.have[q] >= QUEST[q].need { quest_reward(mut p, q); won.push(q) }
+    }
+    let row = Score { hero: s.setup.hero.to_u64(), time: s.time.to_u64(), kills: s.kills.to_u64(), level: s.level.to_u64(), realm: s.realm.to_u64(), wave: s.wave.to_u64(), god: s.god_of.to_u64(), won: if s.mode == .Won { 1u64 } else { 0u64 }, daily: if s.setup.daily { 1u64 } else { 0u64 } }
+    let at: u64 = 0u64
+    while at < p.board.len() && score_of(p.board[at]) >= score_of(row) { at += 1u64 }
+    if at < BOARD { p.board.insert(at, move row) ?? (); p.board.truncate(BOARD) }
+    won
+}
+pub fn score_of(r: Score) -> u64 { r.kills + r.realm * 2000u64 + r.wave * 150u64 + r.won * 8000u64 + r.level * 10u64 }
+
+pub fn setup_for(p: Progress, seed: u64, daily: bool) -> Setup {
+    if daily {
+        // Everyone gets the same hunt: same seed, same hero, everything unlocked.
+        return Setup { seed, hero: (seed % HEROES).to_u8(), daily: true }
+    }
+    Setup {
+        seed, hero: p.hero.to_u8(), weapons: p.weapons, passives: p.passives, relics: p.relics
+        first: if p.halls[HALL_RACK] > 0u64 && p.first < WEAPONS && bit(p.weapons, p.first) { p.first.to_u8() } else { 255u8 }
+        realm: if p.halls[HALL_MOOR] > 0u64 && p.realm <= p.deepest { p.realm.to_u8() } else { 0u8 }
+        heat: if p.halls[HALL_HORN] > 0u64 { p.heat.to_u8() } else { 0u8 }
+        rerolls: p.halls[HALL_REROLL].to_u32(), gods: 3u64 + p.halls[HALL_GODS]
+    }
+}
+/// Buys the next rank of something on the longship.
+pub fn buy_hall(mut p: Progress, h: u64) -> bool {
+    let r = p.halls[h]
+    if r >= HALL[h].max.to_u64() { return false }
+    let c = HALL[h].cost[r].to_u64()
+    if p.silver < c { return false }
+    p.silver -= c
+    p.halls[h] = r + 1u64
+    true
+}
+
+// ---- the save file --------------------------------------------------------------------------------
+
+fn hash_text(t: str) -> u64 { let h: u64 = 14695981039346656037u64; for i in 0..t.len() { h = std.rand.splitmix_mix(h ^ t.byte(i).to_u64()) }; h }
+fn milli(x: f32) -> u64 { std.f32.round(fmax(x, 0.0) * 1000.0).to_u64() }
+fn yes(b: bool) -> u64 { if b { 1u64 } else { 0u64 } }
+fn line(mut o: str, key: str, v: [u64]) { o.push(key); for x in v { o.push(" ${x}") }; o.push("\n") }
+
+pub fn save_text(p: Progress) -> str {
+    let o = ""
+    line(mut o, "bloodgrove", [SAVE_VERSION])
+    line(mut o, "life", [p.silver, p.heroes, p.weapons, p.passives, p.relics, p.seen_foes, p.seen_relics, p.seen_evos, p.runs, p.kills, p.secs, p.wins, p.deepest, p.daily, p.taught])
+    line(mut o, "last", [p.hero, p.first, p.realm, p.heat, p.dye])
+    line(mut o, "done", p.done.view_of())
+    let have: Vec<u64> = []
+    for x in p.have { have.push(milli(x)) }
+    line(mut o, "have", have.view_of())
+    line(mut o, "slain", p.slain.view_of())
+    line(mut o, "halls", p.halls.view_of())
+    for r in p.board { line(mut o, "score", [r.hero, r.time, r.kills, r.level, r.realm, r.wave, r.god, r.won, r.daily]) }
+    let t = p.set
+    line(mut o, "set", [t.mode, t.size, yes(t.vsync), t.cap, t.quality, milli(t.fov), milli(t.sens), milli(t.pad_sens), yes(t.invert), milli(t.master), milli(t.music), milli(t.sfx), milli(t.shake), milli(t.flash), yes(t.rumble), yes(t.numbers), t.danger, milli(t.scale), yes(t.fps)])
+    let b: Vec<u64> = []
+    for x in t.binds { b.push(x.to_u64()) }
+    line(mut o, "binds", b.view_of())
+    let h = hash_text(o)
+    line(mut o, "end", [h])
+    o
+}
+
+fn fill(mut to: Vec<u64>, v: Vec<u64>) { for i in 0..to.len() { if i < v.len() { to[i] = v[i] } } }
+
+/// Reads a save. Nothing comes back unless the file is whole; unknown lines are skipped so older games can read newer saves.
+pub fn parse_save(text: str) -> Option<Progress> {
+    let cut = std.text.rfind(text, "end ") ?? 0u64
+    if cut == 0u64 { return .None }
+    let body = std.text.with_capacity(cut)
+    for i in 0..cut { body.push_byte(if text.byte(i) < 128u8 { text.byte(i) } else { 63u8 }) }
+    let p = new_progress()
+    let good = false
+    let first = true
+    for l in std.text.lines(text) {
+        let w = std.text.split(l, " ")
+        let v: Vec<u64> = []
+        for i in 1..w.len() { v.push(std.num.parse_u64(w[i].trim()) ?? 0u64) }
+        if first { if w[0] != "bloodgrove" { return .None }; first = false; continue }
+        let n = v.len()
+        if w[0] == "end" { good = n == 1u64 && v[0] == hash_text(body) }
+        else if w[0] == "life" && n >= 15u64 {
+            p.silver = v[0]
+            p.heroes = v[1] | 1u64
+            p.weapons = v[2]
+            p.passives = v[3]
+            p.relics = v[4]
+            p.seen_foes = v[5]
+            p.seen_relics = v[6]
+            p.seen_evos = v[7]
+            p.runs = v[8]
+            p.kills = v[9]
+            p.secs = v[10]
+            p.wins = v[11]
+            p.deepest = if v[12] < REALMS { v[12] } else { 0u64 }
+            p.daily = v[13]
+            p.taught = v[14]
+        }
+        else if w[0] == "last" && n >= 5u64 {
+            p.hero = if v[0] < HEROES { v[0] } else { 0u64 }
+            p.first = v[1]
+            p.realm = if v[2] < REALMS { v[2] } else { 0u64 }
+            p.heat = if v[3] < 6u64 { v[3] } else { 0u64 }
+            p.dye = if v[4] < DYES { v[4] } else { 0u64 }
+        }
+        else if w[0] == "done" { fill(mut p.done, v) }
+        else if w[0] == "have" { for i in 0..n { if i < p.have.len() { p.have[i] = v[i].to_f32() / 1000.0 } } }
+        else if w[0] == "slain" { fill(mut p.slain, v) }
+        else if w[0] == "halls" { fill(mut p.halls, v) }
+        else if w[0] == "score" && n >= 9u64 && v[0] < HEROES && v[4] < REALMS && p.board.len() < BOARD { p.board.push(Score { hero: v[0], time: v[1], kills: v[2], level: v[3], realm: v[4], wave: v[5], god: v[6], won: v[7], daily: v[8] }) }
+        else if w[0] == "set" && n >= 19u64 {
+            let b = p.set.binds.clone()
+            p.set = Settings {
+                mode: v[0] % 3u64, size: v[1] % SIZES, vsync: v[2] == 1u64, cap: v[3] % 5u64, quality: v[4] % 4u64
+                fov: clamp(v[5].to_f32() / 1000.0, 50.0, 100.0), sens: clamp(v[6].to_f32() / 1000.0, 0.1, 4.0), pad_sens: clamp(v[7].to_f32() / 1000.0, 0.1, 4.0), invert: v[8] == 1u64
+                master: clamp(v[9].to_f32() / 1000.0, 0.0, 1.0), music: clamp(v[10].to_f32() / 1000.0, 0.0, 1.0), sfx: clamp(v[11].to_f32() / 1000.0, 0.0, 1.0)
+                shake: clamp(v[12].to_f32() / 1000.0, 0.0, 1.5), flash: clamp(v[13].to_f32() / 1000.0, 0.0, 1.0), rumble: v[14] == 1u64, numbers: v[15] == 1u64, danger: v[16] % DANGERS
+                scale: clamp(v[17].to_f32() / 1000.0, 0.7, 1.4), fps: v[18] == 1u64, binds: b
+            }
+        }
+        else if w[0] == "binds" { for i in 0..n { if i < p.set.binds.len() { p.set.binds[i] = v[i].to_u32() } } }
+    }
+    if good { .Some(p) } else { .None }
+}
+
+/// Loads the save, or its backup when the save is damaged. The note says what happened, for the title screen.
+pub fn load_progress(dir: str) -> (Progress, str) needs { std.sys.Fs } {
+    let a = std.sys.Fs.read_text("${dir}save.txt") ?? ""
+    if a != "" { if parse_save(a) is .Some(p) { return (p, "") } }
+    let b = std.sys.Fs.read_text("${dir}save.bak") ?? ""
+    if b != "" { if parse_save(b) is .Some(p) { return (p, if a == "" { "The save was missing, so the backup was used." } else { "The save was damaged. The backup from one run earlier was used." }) } }
+    if a != "" || b != "" {
+        // Never write over something a person might still want to rescue.
+        std.sys.Fs.write_atomic("${dir}save.broken.txt", std.bytes.of_str(a).view_of()) ?? ()
+        return (new_progress(), "The save could not be read. It was kept as save.broken.txt and a new one was started.")
+    }
+    (new_progress(), "")
+}
+pub fn store_progress(dir: str, p: Progress) -> bool needs { std.sys.Fs } {
+    let old = std.sys.Fs.read_text("${dir}save.txt") ?? ""
+    if parse_save(old) is .Some(_) { std.sys.Fs.write_atomic("${dir}save.bak", std.bytes.of_str(old).view_of()) ?? () }
+    let text = save_text(p)
+    let ok = true
+    std.sys.Fs.write_atomic("${dir}save.txt", std.bytes.of_str(text).view_of()) catch { _ => { ok = false } }
+    ok
+}

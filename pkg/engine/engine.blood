@@ -17,6 +17,9 @@ pub extern service Engine {
     fn base_dir(mut out: [u8]) -> u32 = "eng_base_dir"
     fn now() -> u64 = "eng_now"
     fn sleep(ns: u64) = "eng_sleep"
+    /// Seconds since 1970, for the daily hunt and fresh seeds.
+    fn clock() -> u64 = "eng_clock"
+    fn log(path: [u8]) = "eng_log"
 
     fn mesh(slot: i32, verts: [f32], idx: [u32]) -> i32 = "eng_mesh"
     fn heights(h: [f32], side: u32) = "eng_heights"

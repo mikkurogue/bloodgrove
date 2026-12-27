@@ -96,8 +96,8 @@ fn ground_albedo(p: vec2<f32>, n: vec3<f32>, h: f32, m: vec4<f32>, facet: f32) -
   c = mix(c, F.gcol4.rgb * (0.94 + 0.1 * facet), cover);
   c = mix(c, vec3(0.86, 0.93, 1.0) * 0.8, m.a * 0.75);
   c = mix(c, vec3(0.028, 0.022, 0.02), m.g * 0.88);
-  let bl = smoothstep(0.12, 0.5, m.r + (small - 0.5) * 0.18);
-  c = mix(c, vec3(0.2, 0.004, 0.008) * (0.75 + 0.5 * small), bl * 0.92);
+  let bl = smoothstep(0.2, 0.42, m.r + (vnoise(p * 3.1) - 0.5) * 0.3 + (small - 0.5) * 0.12);
+  c = mix(c, vec3(0.085, 0.003, 0.005) * (0.7 + 0.6 * small), bl * 0.88);
   return c;
 }
 
@@ -169,7 +169,7 @@ fn shade(s: Surf, wp: vec3<f32>) -> vec3<f32> {
   var c = s.alb * li;
   let h = normalize(F.sun.xyz + v);
   c += sunl * s.spec * pow(max(dot(s.n, h), 0.0), 40.0) * step(0.0, l0);
-  let fr = pow(1.0 - max(dot(s.n, v), 0.0), 3.0);
+  let fr = pow(clamp(1.0 - dot(s.n, v), 0.0, 1.0), 3.0);
   c += (F.amb_up.rgb * 0.9 + sunl * 0.35) * fr * s.rim;
   return c;
 }

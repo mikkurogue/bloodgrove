@@ -1,0 +1,277 @@
+namespace bloodgame
+
+/// A point in the world, on the screen. The last value is false when it is behind the camera.
+pub fn project(u: Ui, c: Cam, p: V3) -> (f32, f32, bool) {
+    let d = p.sub(c.eye)
+    let z = d.dot(c.fw)
+    let q = if z < 0.1 { 0.1 } else { z }
+    (u.w * (0.5 + 0.5 * d.dot(c.rt) / (q * c.tan * c.aspect)), u.h * (0.5 - 0.5 * d.dot(c.up) / (q * c.tan)), z > 0.1)
+}
+fn icon(mut u: Ui, x: f32, y: f32, z: f32, rune: u64, c: Ink, e: Ink) {
+    u.edge(x, y, z, z, 4.0, PLATE, e, 1.4)
+    u.rune(rune, x + z * 0.5, y + z * 0.5, z * 0.56, fmax(z * 0.055, 1.6), c)
+}
+
+pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
+    // Numbers that float off whatever was struck.
+    for n in v.nums {
+        let (x, y, ok) = project(u, c, n.p)
+        if !ok { continue }
+        let k = 1.0 - smooth(0.45, 0.8, n.t)
+        let pop = 1.0 + 0.7 * fmax(1.0 - n.t * 9.0, 0.0)
+        match n.k {
+            1 => u.rim(F_BOLD, 34.0 * pop, x, y, big_n(n.val), ink(1.0, 0.84, 0.32, k))
+            2 => u.rim(F_BOLD, 19.0, x, y, big_n(n.val), ink(1.0, 0.58, 0.32, k * 0.85))
+            3 => u.rim(F_BOLD, 26.0 * pop, x, y, "+${big_n(n.val)}", ink(0.55, 0.95, 0.5, k))
+            _ => u.rim(F_BOLD, 22.0 * pop, x, y, big_n(n.val), BONE_C.dim(k * 0.92))
+        }
+    }
+    // Health over champions and jarls.
+    for f in s.foes {
+        if !f.champion || f.rank > 0u8 || f.hp >= f.maxhp || f.spawn > 0.0 { continue }
+        let (x, y, ok) = project(u, c, v3(f.x, ground_h(s, f.x, f.z) + f.y + FOE[f.k.to_u64()].tall * 1.25, f.z))
+        if ok { u.box(x - 36.0, y, 72.0, 7.0, 2.0, BLACK_C.dim(0.7)); u.box(x - 35.0, y + 1.0, 70.0 * clamp(f.hp / f.maxhp, 0.0, 1.0), 5.0, 1.0, GOLD_C) }
+    }
+
+    // Experience runs along the very top edge.
+    u.fill(0.0, 0.0, u.w, 12.0, BLACK_C.dim(0.72), BLACK_C.dim(0.72))
+    u.fill(0.0, 0.0, u.w * clamp(s.xp / s.xp_next, 0.0, 1.0), 10.0, ICE_C, ink(0.3, 0.5, 0.68, 1.0))
+
+    // Health, bottom left, with the second skin drawn over it.
+    let bx: f32 = 44.0
+    let by = u.h - 92.0
+    let bw: f32 = 380.0
+    let hp = clamp(s.hp / s.st.maxhp, 0.0, 1.0)
+    let low = hp < 0.35
+    u.shade(bx, by, bw, 34.0, 4.0, 14.0, 0.5)
+    u.edge(bx, by, bw, 34.0, 4.0, ink(0.05, 0.03, 0.035, 0.9), if low { RED_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 9.0)) } else { EDGE.dim(2.0) }, 1.4)
+    u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * hp, 28.0, ink(0.8, 0.17, 0.13, 1.0), ink(0.55, 0.08, 0.08, 1.0))
+    if s.skin > 0.0 { u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * clamp(s.skin / s.st.maxhp, 0.0, 1.0), 7.0, GOLD_C, GOLD_C) }
+    let _ = u.type_at(F_BOLD, 23.0, bx + 14.0, by + 25.0, "${std.f32.ceil(fmax(s.hp, 0.0)).to_u64()} / ${s.st.maxhp.to_u64()}", BONE_C, 1.6)
+    let lv = "Level ${s.level}"
+    let _ = u.type_at(F_BOLD, 23.0, bx + bw - 14.0 - u.width(F_BOLD, 23.0, lv), by + 25.0, lv, BONE_C, 1.6)
+    // Dash and thunder sit beside it.
+    let dx = bx + bw + 34.0
+    let dash = clamp(1.0 - s.dash_cd / 2.2, 0.0, 1.0)
+    u.ring(dx, by + 17.0, 19.0, 0.0, 1.0, PLATE)
+    u.ring(dx, by + 17.0, 19.0, 0.8, dash, if dash >= 1.0 { BONE_C } else { DIM_C })
+    u.rune(18u64, dx, by + 17.0, 18.0, 2.0, if dash >= 1.0 { BONE_C } else { DIM_C.dim(0.6) })
+    let tx = dx + 56.0
+    let ready = s.bomb > 0u32
+    u.ring(tx, by + 17.0, 23.0, 0.0, 1.0, PLATE)
+    u.ring(tx, by + 17.0, 23.0, 0.82, clamp(s.charge, 0.0, 1.0), GOLD_C)
+    u.rune(15u64, tx, by + 17.0, 22.0, 2.4, if ready { GOLD_C } else { DIM_C.dim(0.6) })
+    if ready { let _ = u.type_at(F_BOLD, 23.0, tx + 29.0, by + 25.0, "${s.bomb}", GOLD_C, 1.8) }
+
+    // The build: weapons large, passives small, both above the health.
+    let ix = bx
+    let iy = by - 68.0
+    for w in s.order {
+        let evo = s.evolved[w]
+        let ready2 = can_evolve(s, w)
+        icon(mut u, ix, iy, 52.0, WEAPON[w].rune, if evo { GOLD_C } else { BONE_C }, if ready2 { GOLD_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 6.0)) } else if evo { GOLD_C.dim(0.8) } else { EDGE.dim(2.0) })
+        let lvl = s.weapons[w].to_u64()
+        for k in 0..8 { u.fill(ix + 3.0 + k.to_f32() * 5.8, iy + 55.0, 4.6, 4.0, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }) }
+        ix += 60.0
+    }
+    ix += 14.0
+    for k in 0..PASSIVES {
+        let n = s.passives[k]
+        if n == 0u32 { continue }
+        icon(mut u, ix, iy + 18.0, 34.0, PASSIVE[k].rune, tier_ink(PASSIVE[k].tier), EDGE.dim(1.6))
+        let _ = u.type_at(F_BOLD, 16.0, ix + 23.0, iy + 58.0, "${n}", BONE_C, 1.6)
+        ix += 40.0
+    }
+    // Relics, a quiet row above.
+    let rx = bx
+    let ry = iy - 44.0
+    for r in s.relic_order {
+        icon(mut u, rx, ry, 32.0, RELIC[r].rune, tier_ink(RELIC[r].tier), tier_ink(RELIC[r].tier).dim(0.35))
+        if s.relics[r] > 1u32 { let _ = u.type_at(F_BOLD, 15.0, rx + 21.0, ry + 33.0, "${s.relics[r]}", BONE_C, 1.6) }
+        rx += 36.0
+        if rx > bx + 500.0 { rx = bx; ry -= 38.0 }
+    }
+
+    // The clock, and what it is counting toward.
+    let mid = u.w * 0.5
+    let left = if s.ragnarok { s.rt } else { fmax(RAGNAROK_AT - s.rt, 0.0) }
+    let what = if s.ragnarok { "RAGNAROK ${roman(s.wave.to_u64())}" } else if s.boss_down { "THE BRIDGE IS OPEN" } else if s.boss_up { "THE GUARDIAN IS AWAKE" } else { "UNTIL RAGNAROK" }
+    u.rim(F_HEAD, 50.0, mid, 66.0, clock(left), if s.ragnarok { ink(1.0, 0.36, 0.28, 1.0) } else { BONE_C })
+    u.rim(F_BOLD, 17.0, mid, 88.0, what, if s.ragnarok { ink(1.0, 0.36, 0.28, 0.9) } else { BONE_C.dim(0.75) })
+    // Jarls and guardians get a proper bar.
+    let bossy: f32 = 116.0
+    for f in s.foes {
+        if !(f.rank > 0u8 || (f.champion && is_big(f.k) && f.rank > 0u8)) || f.spawn > 0.0 || bossy > 220.0 { continue }
+        let w: f32 = 620.0
+        u.rim(F_HEAD, 25.0, mid, bossy + 16.0, FOE[f.k.to_u64()].name, BONE_C)
+        u.edge(mid - w * 0.5, bossy + 26.0, w, 15.0, 2.0, ink(0.05, 0.03, 0.035, 0.92), EDGE.dim(2.4), 1.2)
+        u.fill(mid - w * 0.5 + 2.0, bossy + 28.0, (w - 4.0) * clamp(f.hp / f.maxhp, 0.0, 1.0), 11.0, ink(0.85, 0.2, 0.14, 1.0), ink(0.6, 0.09, 0.08, 1.0))
+        for q in 1..3 { let qx = mid - w * 0.5 + w * q.to_f32() / 3.0; u.fill(qx, bossy + 27.0, 2.0, 13.0, BLACK_C.dim(0.8), BLACK_C.dim(0.8)) }
+        bossy += 54.0
+    }
+
+    // The tally, top right, under the map.
+    let map_r: f32 = 92.0
+    let cx = u.w - 40.0 - map_r
+    let cy: f32 = 46.0 + map_r
+    draw_map(mut u, s, v, p, cx, cy, map_r, danger)
+    let ty = cy + map_r + 38.0
+    let kn = big_n(s.kills.to_f32())
+    let _ = u.type_at(F_HEAD, 34.0, u.w - 40.0 - u.width(F_HEAD, 34.0, kn), ty, kn, BONE_C, 2.0)
+    let _ = u.type_at(F_BOLD, 17.0, u.w - 48.0 - u.width(F_HEAD, 34.0, kn) - u.width(F_BOLD, 17.0, "SLAIN"), ty - 2.0, "SLAIN", BONE_C.dim(0.7), 1.5)
+    let sn = "${s.silver}"
+    let _ = u.type_at(F_HEAD, 26.0, u.w - 40.0 - u.width(F_HEAD, 26.0, sn), ty + 32.0, sn, ink(0.85, 0.87, 0.92, 1.0), 2.0)
+    let _ = u.type_at(F_BOLD, 17.0, u.w - 48.0 - u.width(F_HEAD, 26.0, sn) - u.width(F_BOLD, 17.0, "SILVER"), ty + 31.0, "SILVER", BONE_C.dim(0.7), 1.5)
+    if s.combo > 24u32 {
+        let k = clamp(s.combo_t / 2.0, 0.0, 1.0)
+        let cs = "${s.combo}"
+        let size = 44.0 + fmin(s.combo.to_f32() * 0.03, 26.0)
+        let _ = u.type_at(F_HEAD, size, u.w - 40.0 - u.width(F_HEAD, size, cs), ty + 104.0, cs, GOLD_C.mix(RED_C, clamp(s.combo.to_f32() / 800.0, 0.0, 1.0)).dim(0.4 + 0.6 * k), 2.4)
+        u.fill(u.w - 150.0, ty + 114.0, 110.0, 4.0, BLACK_C.dim(0.6), BLACK_C.dim(0.6))
+        u.fill(u.w - 40.0 - 110.0 * k, ty + 114.0, 110.0 * k, 4.0, GOLD_C, GOLD_C)
+    }
+    if p.halls[HALL_LEDGER] > 0u64 { draw_ledger(mut u, s, u.w - 300.0, ty + 150.0, 260.0) }
+
+    // Arrows to what matters and is out of sight.
+    for a in s.sites { if a.k == SITE_GATE && (s.boss_down || (s.rt > 300.0 && !s.boss_up)) { point_to(mut u, s, c, a.x, a.z, if s.boss_down { ink(0.8, 0.72, 1.0, 1.0) } else { ink(0.6, 0.55, 0.75, 1.0) }, 22u64) } }
+    for f in s.foes { if f.rank > 0u8 { point_to(mut u, s, c, f.x, f.z, ink(1.0, 0.4, 0.3, 1.0), 11u64) } else if f.k == K_NISSE { point_to(mut u, s, c, f.x, f.z, ICE_C, 0u64) } }
+
+    // Orm's drum.
+    if s.setup.hero == H_SKALD || has(s, R_DRUM) {
+        let beat = s.tick % 120u64
+        for q in 0..4 { let on = beat / 30u64 == q; let r: f32 = if q == 3u64 { 9.0 } else { 6.0 }; u.ring(mid - 48.0 + q.to_f32() * 32.0, u.h - 200.0, if on { r * 1.4 } else { r }, 0.0, 1.0, if on { if q == 3u64 { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.55) }) }
+    }
+
+    // One line at a time across the upper third.
+    if v.banners.len() > 0u64 {
+        let b = v.banners[0]
+        let a = smooth(0.0, 0.25, b.t) * (1.0 - smooth(b.dur - 0.5, b.dur, b.t))
+        let c1 = ink(b.col.r, b.col.g, b.col.b, a)
+        if b.big {
+            let y = u.h * 0.3
+            u.fill(0.0, y - 84.0, mid, 136.0, BLACK_C.dim(0.0), BLACK_C.dim(0.0))
+            u.rim(F_HEAD, 78.0 + 12.0 * (1.0 - smooth(0.0, 0.4, b.t)), mid, y, b.text, c1)
+            let lw = 170.0 * smooth(0.1, 0.6, b.t)
+            u.fill(mid - lw, y + 18.0, lw * 2.0, 2.0, c1.dim(0.7), c1.dim(0.7))
+            if b.sub != "" { u.rim(F_TEXT, 28.0, mid, y + 52.0, b.sub, BONE_C.dim(a)) }
+        } else {
+            u.rim(F_BOLD, 31.0, mid, u.h * 0.235, b.text, c1)
+            if b.sub != "" { u.rim(F_TEXT, 22.0, mid, u.h * 0.235 - 34.0, b.sub, BONE_C.dim(a * 0.8)) }
+        }
+    }
+}
+
+/// What each weapon has done so far, best first.
+pub fn draw_ledger(mut u: Ui, s: Sim, x: f32, y0: f32, w: f32) {
+    let y = y0
+    let used: Vec<u64> = []
+    let top: f32 = 1.0
+    for _ in 0..7 {
+        let best: u64 = 99u64
+        for k in 0..SRC_COUNT { if s.dealt[k] > 0.5 && !used.contains(k) && (best == 99u64 || s.dealt[k] > s.dealt[best]) { best = k } }
+        if best == 99u64 { break }
+        if used.len() == 0u64 { top = s.dealt[best] }
+        used.push(best)
+        u.fill(x, y - 18.0, w, 25.0, BLACK_C.dim(0.42), BLACK_C.dim(0.42))
+        u.fill(x, y - 18.0, w * s.dealt[best] / top, 25.0, RED_C.dim(0.6), RED_C.dim(0.45))
+        let _ = u.type_at(F_BOLD, 18.0, x + 8.0, y, source_name(s, best), BONE_C, 1.4)
+        let n = big_n(s.dealt[best])
+        let _ = u.type_at(F_BOLD, 18.0, x + w - 8.0 - u.width(F_BOLD, 18.0, n), y, n, BONE_C, 1.4)
+        y += 29.0
+    }
+}
+pub fn source_name(s: Sim, k: u64) -> str {
+    if k < WEAPONS { return if s.evolved[k] { WEAPON[k].evo.clone() } else { WEAPON[k].name.clone() } }
+    match k { 13 => "Thunder", 14 => "Fire", 15 => "Bleeding", 16 => "Thorns", 17 => "Hel's Claim", 18 => "Running them over", 19 => "Relics", _ => "The goose" }
+}
+
+fn draw_map(mut u: Ui, s: Sim, v: View, p: Progress, cx: f32, cy: f32, r: f32, danger: Rgb) {
+    u.ring(cx, cy, r + 3.0, 0.0, 1.0, BLACK_C.dim(0.62))
+    u.ring(cx, cy, r + 3.0, 0.97, 1.0, BONE_C.dim(0.35))
+    let span: f32 = 62.0
+    let co = cos(v.yaw)
+    let si = sin(v.yaw)
+    let map = p.halls[HALL_MAP] > 0u64
+    for a in s.sites {
+        if a.done || a.k == SITE_URN { continue }
+        if a.k == SITE_BURIED && !map { continue }
+        let dx = a.x - s.px
+        let dz = a.z - s.pz
+        let fwd = (dx * co + dz * si) / span
+        let rt = (dz * co - dx * si) / span
+        let d = hyp(fwd, rt)
+        let gate = a.k == SITE_GATE
+        if d > 0.92 && !gate && !(map && a.k != SITE_STONE && a.k != SITE_JARL) { continue }
+        let q = if d > 0.92 { 0.92 / d } else { 1.0 }
+        let x = cx + rt * q * r
+        let y = cy - fwd * q * r
+        let c0 = site_color(a)
+        let c = ink(fmin(c0.r + 0.2, 1.0), fmin(c0.g + 0.2, 1.0), fmin(c0.b + 0.2, 1.0), 1.0)
+        match a.k {
+            SITE_GATE => u.ring(x, y, if s.boss_down { 8.0 + 2.0 * sin(u.t * 5.0) } else { 7.0 }, 0.55, 1.0, ink(0.85, 0.75, 1.0, 1.0))
+            SITE_CHEST => u.box(x - 5.0, y - 4.0, 10.0, 8.0, 1.0, c)
+            SITE_JARL => u.quad([x, y - 6.0, x + 5.0, y + 4.0, x - 5.0, y + 4.0, x, y - 6.0], RED_C)
+            SITE_BURIED => { u.line(x - 4.0, y - 4.0, x + 4.0, y + 4.0, 2.2, GOLD_C); u.line(x + 4.0, y - 4.0, x - 4.0, y + 4.0, 2.2, GOLD_C) }
+            _ => u.ring(x, y, 5.0, 0.0, 1.0, c)
+        }
+    }
+    for f in s.foes {
+        if f.rank == 0u8 && !f.champion && f.k != K_NISSE { continue }
+        let dx = f.x - s.px
+        let dz = f.z - s.pz
+        let fwd = (dx * co + dz * si) / span
+        let rt = (dz * co - dx * si) / span
+        let d = hyp(fwd, rt)
+        let q = if d > 0.92 { 0.92 / d } else { 1.0 }
+        u.ring(cx + rt * q * r, cy - fwd * q * r, if f.rank > 0u8 { 7.0 } else { 4.5 }, 0.0, 1.0, if f.rank > 0u8 { ink(danger.r, danger.g, danger.b, 1.0) } else { GOLD_C })
+    }
+    let a = turn(v.yaw, s.face)
+    let fx = sin(a)
+    let fy = -cos(a)
+    u.quad([cx + fx * 9.0, cy + fy * 9.0, cx - fx * 5.0 - fy * 6.0, cy - fy * 5.0 + fx * 6.0, cx - fx * 2.0, cy - fy * 2.0, cx - fx * 5.0 + fy * 6.0, cy - fy * 5.0 - fx * 6.0], BONE_C)
+}
+
+fn point_to(mut u: Ui, s: Sim, c: Cam, x: f32, z: f32, col: Ink, rune: u64) {
+    let (sx, sy, ok) = project(u, c, v3(x, ground_h(s, x, z) + 2.0, z))
+    if ok && sx > 60.0 && sy > 60.0 && sx < u.w - 60.0 && sy < u.h - 60.0 { return }
+    let dx = (x - c.eye.x) * c.rt.x + (z - c.eye.z) * c.rt.z
+    let dz = (x - c.eye.x) * c.fw.x + (z - c.eye.z) * c.fw.z
+    let l = fmax(hyp(dx, dz), 0.01)
+    let rx = u.w * 0.4
+    let ry = u.h * 0.36
+    let px = u.w * 0.5 + dx / l * rx
+    let py = u.h * 0.5 - dz / l * ry
+    let ax = dx / l
+    let ay = -dz / l
+    u.ring(px, py, 22.0, 0.0, 1.0, BLACK_C.dim(0.6))
+    u.rune(rune, px, py, 20.0, 2.2, col)
+    u.quad([px + ax * 38.0, py + ay * 38.0, px + ax * 25.0 - ay * 9.0, py + ay * 25.0 + ax * 9.0, px + ax * 28.0, py + ay * 28.0, px + ax * 25.0 + ay * 9.0, py + ay * 25.0 - ax * 9.0], col)
+}
+
+/// The first run explains itself: one line, only while it is true, gone once it has been done.
+pub fn lesson(s: Sim, p: Progress, pad: bool) -> (u64, str) {
+    if s.mode != .Playing { return (99u64, "") }
+    let t = p.taught
+    if !bit(t, 0u64) { return (0u64, if pad { "Left stick to run. Your weapons swing by themselves" } else { "WASD to run. Your weapons swing by themselves" }) }
+    if !bit(t, 1u64) && s.drops.len() > 4u64 { return (1u64, "Walk over the crystals. They are what is left of somebody's strength") }
+    if !bit(t, 2u64) && s.time > 14.0 { return (2u64, if pad { "A to jump. Clear rings on the ground, or things that are rude" } else { "Space to jump. Clear rings on the ground, or things that are rude" }) }
+    if !bit(t, 3u64) && s.time > 26.0 { return (3u64, if pad { "Hold the left trigger going downhill. The shield does the rest" } else { "Hold Ctrl going downhill. The shield does the rest" }) }
+    if !bit(t, 4u64) && s.zones.len() > 0u64 { return (4u64, "Marked ground is about to be hit. Be somewhere else") }
+    if !bit(t, 5u64) && s.time > 45.0 { return (5u64, if pad { "X to dash. Nothing can touch you while you do" } else { "Shift to dash. Nothing can touch you while you do" }) }
+    if !bit(t, 6u64) && s.time > 60.0 && s.bomb > 0u32 && s.foes.len() > 24u64 { return (6u64, if pad { "Right trigger calls the thunder. You have one strike. Kills charge another" } else { "E calls the thunder. You have one strike. Kills charge another" }) }
+    if !bit(t, 7u64) && s.rt > 330.0 { return (7u64, "The gate is stirring. Beat its guardian and the bridge opens") }
+    (99u64, "")
+}
+/// Whether a lesson has sunk in.
+pub fn learned(s: Sim, k: u64, shown: f32) -> bool {
+    match k {
+        0 => hyp(s.vx, s.vz) > 5.0 && shown > 3.0
+        1 => shown > 5.0
+        2 => (s.jumps > 1u32 && shown > 1.5) || shown > 14.0
+        3 => s.surfed > 8.0 || shown > 14.0
+        4 => shown > 6.0
+        5 => s.dash_t > 0.0 || shown > 12.0
+        6 => s.bomb == 0u32 || shown > 14.0
+        _ => shown > 8.0
+    }
+}

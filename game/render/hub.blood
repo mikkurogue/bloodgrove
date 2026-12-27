@@ -1,0 +1,83 @@
+namespace bloodgame
+
+// The landing place behind the menus: a beached longship, a fire, and whoever has joined the crew so far.
+
+pub fn seat(h: u64) -> (f32, f32, f32) {
+    let a = 0.35 + h.to_f32() * 0.62
+    let r: f32 = 3.5
+    (cos(a) * r, sin(a) * r, a + PI)
+}
+pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64) {
+    for o in s.props { if hyp(o.x, o.z) < 15.0 { continue }; let y = ground_h(s, o.x, o.z); if f.visible(v3(o.x, y + o.h * 0.5, o.z), fmax(o.h * 0.6, o.s * 2.2)) { draw_prop(mut f, o, y, s.realm, f.lo) } }
+    let t = v.t
+    f.cls = 0u64
+    f.lo = false
+    // The fire.
+    let g = ground_h(s, 0.0, 0.0)
+    let c = v3(0.0, g, 0.0)
+    for k in 0..7 { let a = k.to_f32() * TAU / 7.0; f.rock(v3(cos(a) * 0.85, g + 0.08, sin(a) * 0.85), basis(a), 0.24, 0.2, 0.24, rgb(0.3, 0.3, 0.32), k.to_f32(), 0.0) }
+    for k in 0..4 { let a = k.to_f32() * 1.6; f.tube(v3(cos(a) * 0.6, g + 0.05, sin(a) * 0.6), v3(-cos(a) * 0.1, g + 0.62, -sin(a) * 0.1), 0.1, 0.08, rgb(0.2, 0.12, 0.08), 0.0, 0.0, 0.0) }
+    f.glowball(c.add(v3(0.0, 0.3, 0.0)), 0.24, rgb(1.0, 0.45, 0.12), 2.6)
+    f.light(c.add(v3(0.0, 1.5, 0.0)), 16.0, rgb(1.0, 0.52, 0.2), 5.0 + 0.6 * sin(t * 11.0) + 0.4 * sin(t * 17.0))
+    f.decal(0.0, 0.0, 2.6, 0.0, rgb(1.2, 0.4, 0.1), 0.35, 5.0, 0.0, 0.0, 1.0)
+    draw_ship(mut f, v3(-7.6, ground_h(s, -7.6, -4.0) + 0.1, -4.0), basis(0.75).roll(0.1), t)
+    for h in 0..HEROES {
+        let (x, z, face) = seat(h)
+        let have = bit(p.heroes, h)
+        let pick = h == chosen
+        let pose = Pose { t: t + h.to_f32() * 1.7, cast: if pick { 0.35 + 0.25 * sin(t * 1.6) } else { 0.0 }, drag: v3(0.25 * sin(t * 0.8 + h.to_f32()), 0.0, 0.2), dye: if pick { p.dye.to_u8() } else { 0u8 } }
+        let foot = v3(x, ground_h(s, x, z) + 0.02, z)
+        // The ones who have not come yet are only shapes in the mist.
+        if !have { f.fade = 0.3; f.mat = MAT_SPIRIT }
+        draw_hero(mut f, h.to_u8(), foot, if pick { angle_to(x, z, v.eye.x, v.eye.z) } else { face }, pose)
+        f.fade = 1.0
+        f.mat = 0.0
+        if pick { f.decal(x, z, 1.15, t * 0.2, if have { rgb(1.1, 0.7, 0.3) } else { rgb(0.4, 0.6, 0.8) }, 0.7, 2.0, 0.0, 0.0, 1.0); f.light(foot.add(v3(cos(face + 2.6) * -2.0, 2.4, sin(face + 2.6) * -2.0)), 6.0, rgb(1.0, 0.8, 0.6), 1.2) }
+    }
+}
+fn draw_ship(mut f: Frame, p: V3, b: Basis, t: f32) {
+    let wood = rgb(0.4, 0.26, 0.16)
+    let n: u64 = 12u64
+    // Five strakes a side, bent from stem to stern.
+    for side in 0..2 {
+        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
+        for r in 0..5 {
+            let h = r.to_f32() / 4.0
+            let prev = V3 { x: 0.0, y: 0.0, z: 0.0 }
+            for i in 0..=n {
+                let u = i.to_f32() / n.to_f32() * 2.0 - 1.0
+                let wide = (1.0 - u * u * u * u) * (0.35 + 0.95 * std.f32.sqrt(h)) 
+                let q = b.at(p, u * 5.4, 0.12 + h * 1.0 + sq(u * u) * (0.7 + 0.5 * h), wide * sg)
+                if i > 0u64 { let d = q.sub(prev); let l = d.len(); let x = d.scale(1.0 / l); let up = b.up.sub(x.scale(b.up.dot(x))).norm(); f.obox(prev.add(q).scale(0.5), Basis { fw: x, up, sd: x.cross(up) }, l * 0.52, 0.17, 0.045, wood.mul(0.82 + 0.09 * ((r + i) % 3u64).to_f32()), 0.0, 0.0) }
+                prev = q
+            }
+        }
+        for i in 0..7 { let u = -0.66 + i.to_f32() * 0.22; let c = b.at(p, u * 5.4, 1.16 + sq(u * u) * 1.1, (1.0 - u * u * u * u) * 1.36 * sg); f.tube(c, c.add(b.sd.scale(0.06 * sg)), 0.36, 0.36, if i % 2u64 == 0u64 { rgb(0.66, 0.13, 0.1) } else { rgb(0.86, 0.72, 0.34) }, 0.0, 0.0, 0.0); f.ball(c.add(b.sd.scale(0.08 * sg)), 0.1, IRON, 0.0, 1.0) }
+    }
+    for i in 0..8 { let u = -0.7 + i.to_f32() * 0.2; f.obox(b.at(p, u * 5.4, 0.62, 0.0), b, 0.14, 0.04, 1.0, wood.mul(1.15), 0.0, 0.0) }
+    // Prow and tail, both of them watching.
+    for e in 0..2 {
+        let sg: f32 = if e == 0u64 { 1.0 } else { -1.0 }
+        let q0 = b.at(p, 5.2 * sg, 1.5, 0.0)
+        let q1 = b.at(p, 6.0 * sg, 2.7, 0.0)
+        let q2 = b.at(p, 5.75 * sg, 3.7, 0.0)
+        f.limb(b.at(p, 4.6 * sg, 0.7, 0.0), q0, 0.22, 0.2, wood.mul(0.8), 0.0)
+        f.limb(q0, q1, 0.2, 0.17, wood.mul(0.8), 0.0)
+        f.limb(q1, q2, 0.17, 0.14, wood.mul(0.8), 0.0)
+        if e == 0u64 { let hb = b.tilt(-0.1); f.ell(q2, hb, 0.36, 0.2, 0.18, wood.mul(0.9), 0.0, 0.0); f.tube(hb.at(q2, 0.2, 0.02, 0.0), hb.at(q2, 0.8, -0.08, 0.0), 0.15, 0.08, wood.mul(0.9), 0.0, 0.0, 0.0); for k in 0..2 { let z: f32 = if k == 0u64 { 0.14 } else { -0.14 }; f.glowball(hb.at(q2, 0.24, 0.1, z), 0.045, rgb(1.0, 0.55, 0.2), 2.0); f.spike(hb.at(q2, -0.1, 0.14, z), hb.at(q2, -0.55, 0.5, z * 1.6), 0.06, BONE, 0.0, 0.0, 0.0) } }
+        else { f.ring_tail(q2, b, wood.mul(0.8)) }
+    }
+    let foot = b.at(p, 0.2, 0.5, 0.0)
+    let top = b.at(p, 0.2, 7.0, 0.0)
+    f.tube(foot, top, 0.14, 0.09, wood.mul(0.9), 0.0, 0.0, 0.0)
+    f.tube(b.at(p, 0.2, 6.2, -2.7), b.at(p, 0.2, 6.2, 2.7), 0.08, 0.08, wood, 0.0, 0.0, 0.0)
+    // The sail, half furled and restless.
+    f.vw.clear()
+    for r in 0..6 { for c in 0..9 { let u = c.to_f32() / 8.0 * 2.0 - 1.0; let w = r.to_f32() / 5.0; let belly = sin(w * PI) * (0.7 + 0.14 * sin(t * 1.3 + u * 2.0)) * (1.0 - u * u * 0.6); f.vw.push(b.at(p, 0.3 + belly, 6.15 - w * 3.3 + 0.1 * sin(t * 2.0 + u * 3.0) * w, u * (2.6 - 0.25 * w))) } }
+    f.cloth(9u64, 6u64, rgb(0.74, 0.14, 0.11), rgb(0.88, 0.82, 0.7), 99u64, 0.0)
+    for k in 0..2 { let z: f32 = if k == 0u64 { 2.6 } else { -2.6 }; f.tube(b.at(p, 0.2, 6.2, z), b.at(p, -3.4, 1.2, z * 0.42), 0.02, 0.02, rgb(0.5, 0.42, 0.3), 0.0, 0.0, 0.0) }
+}
+fn Frame.ring_tail(mut f: Frame, p: V3, b: Basis, c: Rgb) {
+    let prev = p
+    for k in 1..8 { let a = k.to_f32() * 0.75; let r = 0.5 - 0.055 * k.to_f32(); let q = b.at(p, -0.0 + (1.0 - cos(a)) * r, sin(a) * r, 0.0); f.limb(prev, q, 0.13 - 0.012 * k.to_f32(), 0.12 - 0.012 * k.to_f32(), c, 0.0); prev = q }
+}

@@ -11,6 +11,7 @@ pub fn hyp(x: f32, z: f32) -> f32 { std.f32.sqrt(x * x + z * z) }
 pub fn dist2(ax: f32, az: f32, bx: f32, bz: f32) -> f32 { (ax - bx) * (ax - bx) + (az - bz) * (az - bz) }
 pub fn sq(x: f32) -> f32 { x * x }
 pub fn sin(x: f32) -> f32 { std.f32.sin(x) }
+pub fn atan2(y: f32, x: f32) -> f32 { std.f32.atan2(y, x) }
 pub fn cos(x: f32) -> f32 { std.f32.cos(x) }
 pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
     let t = clamp((x - a) / (b - a), 0.0, 1.0)

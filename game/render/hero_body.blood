@@ -2,7 +2,7 @@ namespace bloodgame
 
 /// How the hero is holding themselves this frame.
 @derive(Copy)
-pub struct Pose { run: f32 = 0.0, speed: f32 = 0.0, cast: f32 = 0.0, air: f32 = 0.0, surf: f32 = 0.0, dash: f32 = 0.0, bank: f32 = 0.0, flash: f32 = 0.0, t: f32 = 0.0, drag: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }, pitch: f32 = 0.0, swing: f32 = 0.0 }
+pub struct Pose { run: f32 = 0.0, speed: f32 = 0.0, cast: f32 = 0.0, air: f32 = 0.0, surf: f32 = 0.0, dash: f32 = 0.0, bank: f32 = 0.0, flash: f32 = 0.0, t: f32 = 0.0, drag: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }, pitch: f32 = 0.0, dye: u8 = 0u8 }
 
 struct Look { skin: Rgb, cloak: Rgb, cloth: Rgb, hair: Rgb, fur: Rgb, trim: Rgb, metal: Rgb, build: f32, tall: f32 }
 const LOOKS: [Look; 8] = [
@@ -19,6 +19,7 @@ const LOOKS: [Look; 8] = [
 pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     if h == H_ROOSTER { draw_rooster(mut f, foot, heading, p); return }
     let k = LOOKS[h.to_u64()]
+    if p.dye > 0u8 && p.dye.to_u64() < DYES { k.cloak = DYE[p.dye.to_u64()] }
     let fl = p.flash
     let w = k.build
     let woman = h == H_SHIELD || h == H_SEER || h == H_SMITH || h == H_GRAVE
@@ -298,6 +299,7 @@ fn draw_held(mut f: Frame, h: u8, hr: V3, hl: V3, b: Basis, k: Look, cast: f32, 
 /// Gullinkambi. He is a rooster. He knows.
 pub fn draw_rooster(mut f: Frame, foot: V3, heading: f32, p: Pose) {
     let k = LOOKS[7]
+    if p.dye > 0u8 && p.dye.to_u64() < DYES { k.cloak = DYE[p.dye.to_u64()] }
     let fl = p.flash
     let amp = clamp(p.speed / 9.0, 0.0, 1.2) * (1.0 - p.air)
     let b = basis(heading).roll(p.bank * 0.5).tilt(0.12 * amp - 0.2 * p.air + 0.4 * p.dash)

@@ -1,0 +1,295 @@
+namespace bloodgame
+
+// Starting up, the live loop, and the tools: offscreen shots, bursts of frames, the benchmark.
+
+fn dir_of(which: u64) -> str needs { engine.Engine } {
+    let b = Vec.filled(2048u64, 0u8)
+    let n = if which == 0u64 { engine.Engine.pref_dir(mut b.slice_mut(0u64, 2048u64)) } else { engine.Engine.base_dir(mut b.slice_mut(0u64, 2048u64)) }
+    text_of(b, n)
+}
+fn say(t: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$t\n") ?? () }
+fn flag(args: [str], name: str) -> bool { args.any { q => q == name } }
+
+/// Fonts, meshes and the first realm. Answers with what went wrong, or nothing.
+fn App.load(mut a: App) -> str needs { engine.Engine } {
+    a.u.m = Vec.filled(2280u64, 0.0f32)
+    if engine.Engine.fonts(mut a.u.m.slice_mut(0u64, 2280u64)) != 0i32 { return "The lettering could not be drawn. ${engine_error()}" }
+    if !load_meshes() { return "The shapes could not be sent to the graphics card. ${engine_error()}" }
+    a.info = engine_info()
+    ""
+}
+
+/// Everything a flag can ask of a run before it is shown.
+fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
+    let god = flag(args, "--god")
+    let stress = if flag(args, "--stress") { arg_n(args, "--stress", 500u64) } else { 0u64 }
+    a.s.god = god
+    a.s.stress = stress
+    let hero = arg_n(args, "--hero", a.p.hero)
+    let set = setup_for(a.p, arg_n(args, "--seed", a.seed), flag(args, "--daily"))
+    set.hero = (hero % HEROES).to_u8()
+    if arg(args, "--first") is .Some(_) { set.first = arg_n(args, "--first", 0u64).to_u8() }
+    set.heat = arg_n(args, "--heat", set.heat.to_u64()).to_u8()
+    if flag(args, "--all") { set.weapons = 8191u64; set.passives = 16777215u64; set.relics = 8796093022207u64 }
+    a.begin(set)
+    let realm = arg_n(args, "--realm", 0u64)
+    for r in 0..realm { if r + 1u64 < REALMS { enter_realm(mut a.s, r.to_u8() + 1u8) } }
+    if arg(args, "--give") is .Some(list) {
+        // Weapon ids 0 to 12, gifts from 100, relics from 200. A weapon given twice is evolved.
+        for part in std.text.split(list, ",") {
+            let id = std.num.parse_u64(part.trim()) ?? 9999u64
+            if id < WEAPONS { if a.s.weapons[id] == 0u32 { a.s.order.push(id) }; if a.s.weapons[id] >= WEAPON_MAX { a.s.evolved[id] = true }; a.s.weapons[id] = WEAPON_MAX }
+            else if id >= 100u64 && id < 100u64 + PASSIVES { a.s.passives[id - 100u64] = PASSIVE[id - 100u64].max }
+            else if id >= 200u64 && id < 200u64 + RELICS { take_relic(mut a.s, id - 200u64) }
+        }
+        refresh(mut a.s)
+        a.s.hp = a.s.st.maxhp
+    }
+    let ticks = arg_n(args, "--warp", 0u64) * TICKS
+    let trace = flag(args, "--trace")
+    let t0 = std.perf.now_ns()
+    for i in 0..ticks {
+        let inp = bot_think(a.s, mut a.b)
+        if i + 600u64 > ticks { a.v.t += DT; a.step(inp); a.v.update(a.s, DT, 1.0); if i + 90u64 < ticks { a.v.parts.clear(); a.v.chunks.clear() } }
+        else { tick(mut a.s, inp); if a.s.realm.to_u64() != a.built { a.built = 99u64 } }
+        if trace && i % 600u64 == 599u64 { say(trace_line(a.s)) }
+    }
+    a.v.intro = 0.0
+    a.v.stop = 0.0
+    if trace && ticks > 0u64 { say("warp ${ticks} ticks, ${(std.perf.now_ns() - t0) / 1000u64 / ticks} us each with the bot") }
+    if flag(args, "--phase") { a.phase(arg(args, "--phase") ?? "") }
+}
+pub fn trace_line(s: Sim) -> str { "t=${s.time.to_u64()} realm=${s.realm} kills=${s.kills} lvl=${s.level} hp=${s.hp.to_u64()} foes=${s.foes.len()} jarls=${s.jarls} evo=${s.evolutions} dealt=${s.dealt_all.to_u64()} wave=${s.wave} digest=${digest(s)}" }
+
+/// Jumps straight to a moment or a screen, for looking at it.
+fn App.phase(mut a: App, name: str) {
+    match name {
+        "title" => a.harbour()
+        "heroes" => { a.harbour(); a.go(SC_HEROES) }
+        "hall" => { a.harbour(); a.go(SC_HALL) }
+        "boasts" => { a.harbour(); a.go(SC_BOASTS) }
+        "codex" => { a.harbour(); a.go(SC_CODEX) }
+        "settings" => { a.harbour(); a.go(SC_SET) }
+        "controls" => { a.harbour(); a.go(SC_SET); a.tab = 2u64 }
+        "pause" => a.go(SC_PAUSE)
+        "end" | "dead" => { a.s.last_by = K_JOTUN; a.s.mode = .Dead; a.finish_run(); a.go(SC_END); a.end_t = 2.0 }
+        "won" => { a.s.mode = .Won; a.finish_run(); a.go(SC_END); a.end_t = 2.0 }
+        "levelup" => { deal(mut a.s, WHY_LEVEL); a.card_t = 1.0 }
+        "chest" => { deal(mut a.s, WHY_CHEST); a.card_t = 1.0 }
+        "curse" => { deal(mut a.s, WHY_CURSE); a.card_t = 1.0 }
+        "trader" => { a.s.silver = 90u32; deal(mut a.s, WHY_TRADE); a.card_t = 1.0 }
+        "god" => a.card_t = 1.0
+        "ragnarok" => { a.s.rt = RAGNAROK_AT - 0.1 }
+        "guardian" => { a.s.rt = GUARDIAN_AT - 0.1 }
+        _ => {}
+    }
+}
+fn rich_progress() -> Progress {
+    let p = new_progress()
+    for q in 0..62 { p.have[q] = QUEST[q].need; quest_reward(mut p, q) }
+    for q in 62..QUESTS { p.have[q] = QUEST[q].need * hash01(q) * 0.9 }
+    p.silver = 1240u64
+    p.runs = 31u64
+    p.kills = 48210u64
+    p.deepest = 2u64
+    p.seen_relics = 1048575u64
+    p.seen_evos = 77u64
+    for k in 0..21 { p.slain[k] = 40u64 + k * 7u64 }
+    for h in 0..HALLS { p.halls[h] = 1u64 }
+    for i in 0..6 { p.board.push(Score { hero: i, time: 1500u64 - i * 140u64, kills: 5200u64 - i * 600u64, level: 50u64, realm: 3u64 - i / 2u64, wave: 0u64, god: 1u64, won: if i == 0u64 { 1u64 } else { 0u64 }, daily: 0u64 }) }
+    p
+}
+fn App.key_names(mut a: App) needs { engine.Engine } {
+    if a.names.len() == a.p.set.binds.len() { return }
+    a.names.clear()
+    let b: Vec<u8> = []
+    for c in a.p.set.binds.clone() { let n = key_text(c, mut b); a.names.push(n) }
+}
+
+/// --shot out.png: one picture of any state. --burst N --every K writes a run of them for a contact sheet.
+fn run_shot(args: [str], path: str) needs { std.sys.Stdio, engine.Engine } {
+    let w = arg_n(args, "--w", 1920u64)
+    let h = arg_n(args, "--h", 1080u64)
+    let a = App {}
+    a.p = if flag(args, "--rich") { rich_progress() } else { new_progress() }
+    if !flag(args, "--teach") { a.p.taught = 255u64 }
+    a.p.set.quality = arg_n(args, "--quality", 2u64) % 4u64
+    a.p.set.danger = arg_n(args, "--danger", 0u64) % DANGERS
+    a.day = arg_n(args, "--day", 20000u64)
+    let q = PRESET[a.p.set.quality]
+    let rc = engine.Engine.open(std.bytes.of_str("Bloodgrove").view_of(), w.to_u32(), h.to_u32(), 1u32, arg_n(args, "--backend", 0u64).to_u32(), q.msaa, q.shadow)
+    if rc != 0i32 { say("open $rc: ${engine_error()}"); return }
+    let bad = a.load()
+    if bad != "" { say(bad); return }
+    say(a.info)
+    a.prepare(args)
+    a.key_names()
+    if arg(args, "--yaw") is .Some(_) { a.v.yaw = arg_n(args, "--yaw", 270u64).to_f32() * PI / 180.0 }
+    if arg(args, "--pitch") is .Some(_) { a.v.pitch = arg_n(args, "--pitch", 24u64).to_f32() * PI / 180.0 }
+    if arg(args, "--dist") is .Some(_) { a.v.dist = arg_n(args, "--dist", 84u64).to_f32() / 10.0 }
+    if arg(args, "--focus") is .Some(_) { a.u.focus = arg_n(args, "--focus", 0u64) }
+    if a.screen == SC_HEROES && arg(args, "--hero") is .Some(_) { a.p.hero = arg_n(args, "--hero", 0u64) % HEROES; a.u.focus = 200u64 + a.p.hero }
+    if !a.ashore() { a.v.t = 6.0; a.hub_camera(0.0) }
+    let n = arg_n(args, "--burst", 1u64)
+    let every = arg_n(args, "--every", 4u64)
+    // Two quiet frames first, so layouts that depend on focus have settled.
+    let r0 = a.draw(w.to_f32(), h.to_f32())
+    for i in 0..n {
+        if i > 0u64 || n > 1u64 {
+            for _ in 0..every { if a.screen == SC_PLAY { let inp = bot_think(a.s, mut a.b); a.v.t += DT; a.step(inp); a.v.update(a.s, DT, 1.0); if a.s.mode == .Cards { a.card_t += DT } } else { a.v.t += DT; a.end_t += DT } }
+        }
+        let r1 = a.draw(w.to_f32(), h.to_f32())
+        if r0 != 0i32 || r1 != 0i32 { say("frame $r1: ${engine_error()}") }
+        let to = if n == 1u64 { path.clone() } else { "${std.text.replace(path, ".png", "")}_${i / 10u64}${i % 10u64}.png" }
+        let r2 = engine.Engine.shot(std.bytes.of_str(to).view_of())
+        if r2 != 0i32 { say("shot $r2: ${engine_error()}") }
+    }
+    say("insts ${a.f.insts.len()} ${trace_line(a.s)}")
+}
+
+fn at_share(v: Vec<u64>, k: f32) -> u64 { if v.len() == 0u64 { 0u64 } else { v[((v.len() - 1u64).to_f32() * k).to_u64()] } }
+fn ms(ns: u64) -> str { let u = ns / 10000u64; "${u / 100u64}.${u / 10u64 % 10u64}${u % 10u64}" }
+
+/// --bench SECS: the real frame, drawn offscreen as fast as it goes, with the horde held at --stress.
+fn run_bench(args: [str]) needs { std.sys.Stdio, engine.Engine } {
+    let w = arg_n(args, "--w", 2560u64)
+    let h = arg_n(args, "--h", 1440u64)
+    let a = App {}
+    a.p = new_progress()
+    a.p.taught = 255u64
+    a.p.set.quality = arg_n(args, "--quality", 2u64) % 4u64
+    let q = PRESET[a.p.set.quality]
+    let rc = engine.Engine.open(std.bytes.of_str("Bloodgrove").view_of(), w.to_u32(), h.to_u32(), 1u32, arg_n(args, "--backend", 0u64).to_u32(), q.msaa, q.shadow)
+    if rc != 0i32 { say("open $rc: ${engine_error()}"); return }
+    engine.Engine.quality(q.msaa, q.shadow, q.scale, 0u32)
+    let bad = a.load()
+    if bad != "" { say(bad); return }
+    a.prepare(args)
+    a.bot = true
+    let ticks: Vec<u64> = []
+    let cpu: Vec<u64> = []
+    let gpu: Vec<u64> = []
+    let all: Vec<u64> = []
+    let foes: u64 = 0u64
+    let frames = arg_n(args, "--bench", 5u64) * 120u64
+    for i in 0..frames + 30u64 {
+        let t0 = std.perf.now_ns()
+        // Half the frames carry a tick, as on a 120 Hz screen.
+        if i % 2u64 == 0u64 { let inp = bot_think(a.s, mut a.b); let t = std.perf.now_ns(); a.step(inp); if a.s.mode == .Playing && i >= 30u64 { ticks.push(std.perf.now_ns() - t) } }
+        a.v.t += 1.0 / 120.0
+        a.v.update(a.s, 1.0 / 120.0, 0.5)
+        let _ = a.draw(w.to_f32(), h.to_f32())
+        let t1 = std.perf.now_ns()
+        engine.Engine.wait()
+        let t2 = std.perf.now_ns()
+        if i >= 30u64 { cpu.push(t1 - t0); gpu.push(engine.Engine.gpu_ns()); all.push(t2 - t0); foes += a.s.foes.len() }
+    }
+    ticks.sort()
+    cpu.sort()
+    gpu.sort()
+    all.sort()
+    say("${a.info}")
+    say("${w}x${h} ${QUALITY_NAME[a.p.set.quality]}, ${foes / frames} foes on average, ${a.f.insts.len()} pieces, ${frames} frames")
+    say("sim tick   p50 ${ms(at_share(ticks, 0.5))}  p99 ${ms(at_share(ticks, 0.99))} ms")
+    say("cpu frame  p50 ${ms(at_share(cpu, 0.5))}  p99 ${ms(at_share(cpu, 0.99))} ms")
+    say("gpu frame  p50 ${ms(at_share(gpu, 0.5))}  p99 ${ms(at_share(gpu, 0.99))} ms")
+    say("one after the other  p50 ${ms(at_share(all, 0.5))}  p99 ${ms(at_share(all, 0.99))} ms")
+}
+
+/// The game itself.
+fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
+    let a = App {}
+    a.dir = arg(args, "--save") ?? dir_of(0u64)
+    if a.dir != "" { engine.Engine.log(std.bytes.of_str("${a.dir}bloodgrove.log").view_of()) }
+    let (p, note) = load_progress(a.dir)
+    a.p = p
+    a.note = note
+    if flag(args, "--novsync") { a.p.set.vsync = false }
+    if flag(args, "--windowed") { a.p.set.mode = 0u64 }
+    let now0 = engine.Engine.clock()
+    a.day = now0 / 86400u64
+    a.seed = std.rand.splitmix_mix(now0 * 1000003u64 + std.perf.now_ns())
+    a.bot = flag(args, "--autopilot")
+    let deaf = flag(args, "--no-input")
+    let set = a.p.set.clone()
+    let q = PRESET[set.quality]
+    let size = SIZE[set.size]
+    let flags = (if set.vsync { 2u32 } else { 0u32 }) + (if set.mode > 0u64 { 4u32 } else { 0u32 }) + (if flag(args, "--hidden") { 8u32 } else { 0u32 })
+    let rc = engine.Engine.open(std.bytes.of_str("Bloodgrove").view_of(), arg_n(args, "--w", size[0].to_u64()).to_u32(), arg_n(args, "--h", size[1].to_u64()).to_u32(), flags, arg_n(args, "--backend", 0u64).to_u32(), q.msaa, q.shadow)
+    let why = if rc != 0i32 { engine_error() } else { a.load() }
+    if why != "" || rc != 0i32 {
+        say("could not start ($rc): $why")
+        engine.Engine.message(std.bytes.of_str("Bloodgrove could not start on this graphics card.\n\n$why\n\nIt needs Direct3D 12 or Vulkan. Updating the graphics driver usually fixes this. Details are in ${a.dir}bloodgrove.log").view_of())
+        return
+    }
+    say(a.info)
+    engine.Engine.quality(q.msaa, q.shadow, q.scale, if set.vsync { 1u32 } else { 0u32 })
+    if set.mode == 2u64 { engine.Engine.window(2u32, size[0], size[1]) }
+    a.harbour()
+    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero"].any { k => flag(args, k) }
+    if a.bot || asked { a.prepare(args) }
+    a.hub_camera(0.0)
+    let until = arg_n(args, "--exit-after", 0u64).to_f32()
+    let last = engine.Engine.now()
+    let ran: f32 = 0.0
+    let locked = false
+    let slow: f32 = 0.0
+    let shown = Vec.filled(4u64, 0.0f32)
+    let frame: u64 = 0u64
+    while !a.quit {
+        let now = engine.Engine.now()
+        let dt = fmin((now - last).to_f32() / 1.0e9, 0.1)
+        last = now
+        ran += dt
+        frame += 1u64
+        slow = lerp(slow, dt, 0.05)
+        a.fps = 1.0 / fmax(slow, 0.0001)
+        a.pad.poll(dt)
+        if deaf { a.pad.dx = 0.0; a.pad.dy = 0.0; for k in mut a.pad.down { k = false }; for k in mut a.pad.hit { k = false } }
+        if a.pad.quit || (until > 0.0 && ran > until) { break }
+        a.u.mx = a.pad.mx
+        a.u.my = a.pad.my
+        a.u.moved = a.pad.moved || a.pad.struck(1001u64)
+        a.u.click = a.pad.struck(1001u64) && !locked
+        a.u.ok = a.pad.accept() && a.bind == 0u64
+        a.u.nx = if a.bind == 0u64 { a.pad.nx } else { 0.0 }
+        a.u.ny = if a.bind == 0u64 { a.pad.ny } else { 0.0 }
+        a.u.pad = a.pad.pad
+        if a.screen == SC_SET { a.key_names() }
+        a.update(dt)
+        let want = a.screen == SC_PLAY && a.s.mode != .Cards && a.pad.focus && !a.bot
+        if want != locked { locked = want; engine.Engine.mouse_lock(if want { 1u32 } else { 0u32 }) }
+        if a.window {
+            a.window = false
+            let t = a.p.set
+            let q2 = PRESET[t.quality]
+            engine.Engine.quality(q2.msaa, q2.shadow, q2.scale, if t.vsync { 1u32 } else { 0u32 })
+            engine.Engine.window(t.mode.to_u32(), SIZE[t.size][0], SIZE[t.size][1])
+        }
+        engine.Engine.size(mut shown.slice_mut(0u64, 4u64))
+        if shown[0] >= 16.0 && shown[1] >= 16.0 {
+            let r = a.draw(shown[0], shown[1])
+            if r < 0i32 && engine.Engine.alive() == 0u32 {
+                if a.dirty { let _ = store_progress(a.dir, a.p) }
+                engine.Engine.message(std.bytes.of_str("The graphics driver stopped answering, so Bloodgrove had to close. Your unlocks are saved.\n\n${engine_error()}").view_of())
+                return
+            }
+        } else { engine.Engine.sleep(20000000u64) }
+        if a.v.rumble_lo + a.v.rumble_hi > 0.0 { if a.p.set.rumble && a.pad.pad { engine.Engine.rumble(a.v.rumble_lo, a.v.rumble_hi, 140u32) }; a.v.rumble_lo = 0.0; a.v.rumble_hi = 0.0 }
+        // Unlocks are written the moment they matter and never in the middle of a fight's frame budget twice.
+        if a.dirty && (a.screen != SC_PLAY || a.s.mode == .Cards) { a.dirty = false; if !store_progress(a.dir, a.p) { a.note = "The save could not be written. Check that the disk is not full." } }
+        if flag(args, "--trace") && frame % 120u64 == 0u64 { say("${a.fps.to_u64()} fps on ${shown[3].to_u64()} Hz, gpu ${ms(engine.Engine.gpu_ns())} ms, ${trace_line(a.s)}") }
+        let cap = CAPS[a.p.set.cap]
+        if cap > 0u64 { let spent = engine.Engine.now() - now; let whole = 1000000000u64 / cap; if spent < whole { engine.Engine.sleep(whole - spent) } }
+        if a.screen == SC_END && a.bot && a.end_t > 4.0 && flag(args, "--loop") { a.start() }
+    }
+    let _ = store_progress(a.dir, a.p)
+}
+
+pub fn run_app(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
+    let path = arg(args, "--shot") ?? ""
+    if path != "" { run_shot(args, path) }
+    else if flag(args, "--bench") { run_bench(args) }
+    else { run_live(args) }
+    engine.Engine.close()
+}

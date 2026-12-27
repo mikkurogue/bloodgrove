@@ -63,3 +63,26 @@ pub fn weapon_next(w: u64, lvl: u32) -> str {
     }
     "+28% damage$more"
 }
+
+/// What the step to level `l` changes, for the card.
+pub fn level_line(w: u64, l: u32) -> str {
+    let more = (weapon_dmg(w, l, false) / weapon_dmg(w, l - 1u32, false) * 100.0 - 100.0 + 0.5).to_u64()
+    let half = l % 2u32 == 0u32
+    let third = l % 3u32 == 0u32
+    let extra = match w {
+        0 => if half { ", one more rune" } else { "" }
+        1 => if !half { ", one more raven" } else { ", wider flight" }
+        2 => ", four more shards"
+        3 => ", quicker and wider"
+        4 => ", one more leap"
+        5 => if !half { ", one more star" } else { ", bigger craters" }
+        6 => ", a wider circle"
+        7 => if third { ", one more spear" } else { ", quicker, pierces one more" }
+        8 => if third { ", one more hammer" } else { ", flies further" }
+        9 => ", reaches further"
+        10 => if third { ", one more wolf" } else { ", quicker bites" }
+        11 => ", quicker, two more at once"
+        _ => if third { ", one more beam" } else { ", longer" }
+    }
+    "+$more% damage$extra"
+}

@@ -1,0 +1,55 @@
+namespace bloodgame
+
+test "a save survives a round trip" {
+    let p = new_progress()
+    p.silver = 1234u64
+    p.halls[HALL_REROLL] = 2u64
+    p.set.fov = 77.5
+    p.set.binds[0] = 99u32
+    p.have[3] = 12.25
+    p.board.push(Score { hero: 2u64, time: 300u64, kills: 900u64, level: 20u64, realm: 1u64, wave: 0u64, god: 3u64, won: 0u64, daily: 0u64 })
+    if parse_save(save_text(p)) is .Some(q) {
+        assert q.silver == 1234u64 && q.halls[HALL_REROLL] == 2u64 && q.set.fov == 77.5 && q.set.binds[0] == 99u32
+        assert q.have[3] == 12.25 && q.board.len() == 1u64 && q.board[0].kills == 900u64
+        assert save_text(q) == save_text(p)
+    } else { assert false }
+}
+test "a damaged save is refused" {
+    let t = save_text(new_progress())
+    let bad = std.text.replace(t, "life 0 ", "life 9 ")
+    assert bad != t
+    assert parse_save(bad) is .None
+    assert parse_save("") is .None
+    assert parse_save("bloodgrove 1\nlife 5") is .None
+}
+test "every quest can be reached and opens something real" {
+    let open = new_progress()
+    for q in 0..QUESTS {
+        assert QUEST[q].need > 0.0
+        quest_reward(mut open, q)
+        assert gift_name(q) != ""
+    }
+    assert open.heroes == 255u64
+    assert open.weapons == 8191u64
+    assert open.passives == 16777215u64
+    assert open.relics == 8796093022207u64
+}
+test "finishing a run pays out once" {
+    let p = new_progress()
+    let s = Sim {}
+    start_run(mut s, setup_for(p, 5u64, false))
+    s.kills = 120u32
+    let a = bank(mut p, s)
+    assert a.contains(0u64)
+    let silver = p.silver
+    let b = check_quests(mut p, s)
+    assert !b.contains(0u64)
+    assert p.silver == silver && p.runs == 1u64 && p.board.len() == 1u64
+}
+test "the longship never sells on credit" {
+    let p = new_progress()
+    assert !buy_hall(mut p, HALL_REROLL)
+    p.silver = 120u64
+    assert buy_hall(mut p, HALL_REROLL)
+    assert p.silver == 0u64 && p.halls[HALL_REROLL] == 1u64
+}

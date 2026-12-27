@@ -17,7 +17,7 @@ fn terrain_at(s: Sim, x: f32, z: f32, p: [f32]) -> f32 {
     let a = std.f32.atan2(z, x)
     let ridge = 0.5 + 0.5 * sin(a * 7.0 + p[5]) * cos(a * 3.0 + p[2])
     let jag = std.f32.abs(sin(a * 23.0 + p[0]) * cos(d0 * 0.21 + p[3]))
-    let edge = 46.0 * (1.0 - std.f32.exp(-far * far / 420.0)) * (0.7 + 0.55 * ridge + 0.2 * jag) + far * 0.14
+    let edge = 17.0 * (1.0 - std.f32.exp(-far * far / 520.0)) * (0.55 + 0.8 * ridge + 0.25 * jag) + far * 0.1
     let k = smooth(5.0, 15.0, d0)
     let roll = 1.5 * sin(x * 0.075 + p[0]) * sin(z * 0.083 + p[1]) + 1.7 * sin(x * 0.034 + p[3]) * cos(z * 0.041 + p[4]) + 0.35 * sin((x - z) * 0.19 + p[2])
     let base = match s.realm {

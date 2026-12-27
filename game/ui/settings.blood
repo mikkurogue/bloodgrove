@@ -1,0 +1,116 @@
+namespace bloodgame
+
+/// One line of a list that steps through values. Returns -1, 0 or 1.
+pub fn App.row(mut a: App, id: u64, x: f32, y: f32, w: f32, name: str, val: str) -> i32 {
+    let (on, hit) = a.u.spot(id, x, y, w, 50.0)
+    a.u.edge(x, y, w, 50.0, 3.0, if on { ink(0.15, 0.14, 0.15, 0.96) } else { PLATE }, if on { BONE_C.dim(0.75) } else { EDGE }, 1.2)
+    a.u.text(F_BOLD, 23.0, x + 20.0, y + 33.0, name, if on { BONE_C } else { BONE_C.dim(0.75) })
+    let vx = x + w - 150.0
+    a.u.mid(F_BOLD, 23.0, vx, y + 33.0, val, GOLD_C)
+    if !on { return 0i32 }
+    a.u.quad([x + w - 14.0, y + 25.0, x + w - 25.0, y + 17.0, x + w - 25.0, y + 33.0, x + w - 14.0, y + 25.0], BONE_C)
+    a.u.quad([x + w - 286.0, y + 25.0, x + w - 275.0, y + 17.0, x + w - 275.0, y + 33.0, x + w - 286.0, y + 25.0], BONE_C)
+    if a.u.nx != 0.0 { let d = if a.u.nx > 0.0 { 1i32 } else { -1i32 }; a.u.nx = 0.0; a.u.beep = 2u8; return d }
+    if hit { return if a.u.click && a.u.mx / a.u.k < vx && a.u.mx / a.u.k > x + w - 300.0 { -1i32 } else { 1i32 } }
+    0i32
+}
+fn turn_n(v: u64, n: u64, k: i32) -> u64 { if k > 0i32 { (v + 1u64) % n } else if k < 0i32 { (v + n - 1u64) % n } else { v } }
+fn slide_v(v: f32, step: f32, lo: f32, hi: f32, k: i32) -> f32 { let q = v + step * k.to_f32(); clamp(std.f32.round(q / step) * step, lo, hi) }
+fn on_off(b: bool) -> str { if b { "On" } else { "Off" } }
+fn pct(v: f32) -> str { "${(v * 100.0 + 0.5).to_u64()}%" }
+
+fn settings_ui(mut a: App) {
+    a.u.header("Settings", "Changes take hold at once and are kept.")
+    a.tabs(["Picture", "Sound", "Controls", "Comfort"], 214.0)
+    let x: f32 = 96.0
+    let w = fmin(a.u.w - 192.0, 860.0)
+    let y: f32 = 296.0
+    let rows: Vec<(str, str)> = []
+    let t = a.p.set.clone()
+    match a.tab {
+        0 => {
+            rows.push(("Window", ["Windowed", "Borderless", "Fullscreen"][t.mode].clone()))
+            rows.push(("Resolution", if t.mode == 1u64 { "Desktop" } else { "${SIZE[t.size][0]} x ${SIZE[t.size][1]}" }))
+            rows.push(("Quality", QUALITY_NAME[t.quality].clone()))
+            rows.push(("Vertical sync", on_off(t.vsync)))
+            rows.push(("Frame limit", if t.cap == 0u64 { "None" } else { "${CAPS[t.cap]}" }))
+            rows.push(("Field of view", "${t.fov.to_u64()}"))
+            rows.push(("Show frame rate", on_off(t.fps)))
+        }
+        1 => { rows.push(("Everything", pct(t.master))); rows.push(("Music", pct(t.music))); rows.push(("Effects", pct(t.sfx))) }
+        2 => {
+            rows.push(("Mouse speed", pct(t.sens)))
+            rows.push(("Stick speed", pct(t.pad_sens)))
+            rows.push(("Turn up and down", if t.invert { "Inverted" } else { "Normal" }))
+            rows.push(("Rumble", on_off(t.rumble)))
+        }
+        _ => {
+            rows.push(("Screen shake", pct(t.shake)))
+            rows.push(("Flashes", pct(t.flash)))
+            rows.push(("Damage numbers", on_off(t.numbers)))
+            rows.push(("Danger colour", DANGER_NAME[t.danger].clone()))
+            rows.push(("Text and panel size", pct(t.scale)))
+        }
+    }
+    for i in 0..rows.len() {
+        let (name, val) = rows[i].clone()
+        let k = a.row(1u64 + i, x, y, w, name, val)
+        y += 56.0
+        if k == 0i32 { continue }
+        a.dirty = true
+        match a.tab * 10u64 + i {
+            0 => { a.p.set.mode = turn_n(t.mode, 3u64, k); a.window = true }
+            1 => { a.p.set.size = turn_n(t.size, SIZES, k); a.window = true }
+            2 => { a.p.set.quality = turn_n(t.quality, 4u64, k); a.window = true }
+            3 => { a.p.set.vsync = !t.vsync; a.window = true }
+            4 => a.p.set.cap = turn_n(t.cap, 5u64, k)
+            5 => a.p.set.fov = slide_v(t.fov, 2.0, 50.0, 100.0, k)
+            6 => a.p.set.fps = !t.fps
+            10 => a.p.set.master = slide_v(t.master, 0.05, 0.0, 1.0, k)
+            11 => a.p.set.music = slide_v(t.music, 0.05, 0.0, 1.0, k)
+            12 => a.p.set.sfx = slide_v(t.sfx, 0.05, 0.0, 1.0, k)
+            20 => a.p.set.sens = slide_v(t.sens, 0.05, 0.1, 4.0, k)
+            21 => a.p.set.pad_sens = slide_v(t.pad_sens, 0.05, 0.1, 4.0, k)
+            22 => a.p.set.invert = !t.invert
+            23 => a.p.set.rumble = !t.rumble
+            30 => a.p.set.shake = slide_v(t.shake, 0.1, 0.0, 1.5, k)
+            31 => a.p.set.flash = slide_v(t.flash, 0.1, 0.0, 1.0, k)
+            32 => a.p.set.numbers = !t.numbers
+            33 => a.p.set.danger = turn_n(t.danger, DANGERS, k)
+            _ => a.p.set.scale = slide_v(t.scale, 0.05, 0.7, 1.4, k)
+        }
+    }
+    if a.tab == 3u64 { let c = DANGER[t.danger]; a.u.ring(x + w + 80.0, 480.0, 46.0, 0.8, 1.0, ink(c.r, c.g, c.b, 1.0)); a.u.ring(x + w + 80.0, 480.0, 46.0, 0.0, 1.0, ink(c.r, c.g, c.b, 0.3)) }
+    if a.tab == 2u64 { a.binds_ui(x, y + 14.0, w) }
+    let hx = a.u.hint(96.0, if a.u.pad { "Left / Right" } else { "Arrows or click" }, "Change")
+    let _ = a.u.hint(hx, if a.u.pad { "B" } else { "Esc" }, "Back")
+    if a.back { a.dirty = true; let to = a.from; a.from = SC_TITLE; a.go(if to == SC_PAUSE { SC_PAUSE } else { SC_TITLE }) }
+}
+
+fn App.binds_ui(mut a: App, x: f32, y0: f32, w: f32) {
+    a.u.text(F_TEXT, 21.0, x + 4.0, y0 + 14.0, "Press a key's box, then the new key. Esc keeps the old one.", DIM_C)
+    let y = y0 + 34.0
+    let cw = (w - 20.0) * 0.5
+    for i in 0..ACTIONS {
+        let cx = x + (i % 2u64).to_f32() * (cw + 20.0)
+        let cy = y + (i / 2u64).to_f32() * 50.0
+        a.u.text(F_BOLD, 21.0, cx + 6.0, cy + 30.0, ACTION_NAME[i], BONE_C.dim(0.8))
+        for q in 0..2 {
+            let slot = i + q * ACTIONS
+            let wait = a.bind == slot + 1u64
+            let bx = cx + cw - 250.0 + q.to_f32() * 126.0
+            if a.u.button(40u64 + slot, bx, cy, 120.0, 42.0, if wait { "..." } else if slot < a.names.len() { a.names[slot].clone() } else { "" }, true) && a.bind == 0u64 { a.bind = slot + 1u64; a.pad.any = 0u32; return }
+            if wait && a.pad.any != 0u32 {
+                if a.pad.any != 41u32 {
+                    // A key does one thing: whoever had it before lets go.
+                    for o in 0..a.p.set.binds.len() { if a.p.set.binds[o] == a.pad.any { a.p.set.binds[o] = 0u32 } }
+                    a.p.set.binds[slot] = a.pad.any
+                    a.names.clear()
+                    a.dirty = true
+                }
+                a.bind = 0u64
+                a.pad.any = 0u32
+            }
+        }
+    }
+}

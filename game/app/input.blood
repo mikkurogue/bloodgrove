@@ -1,0 +1,130 @@
+namespace bloodgame
+
+// Keyboard, mouse and gamepad, turned into named actions. Codes under 1000 are scancodes, 1000 and up mouse buttons.
+
+pub const A_FWD: u64 = 0u64
+pub const A_BACK: u64 = 1u64
+pub const A_LEFT: u64 = 2u64
+pub const A_RIGHT: u64 = 3u64
+pub const A_JUMP: u64 = 4u64
+pub const A_SLIDE: u64 = 5u64
+pub const A_DASH: u64 = 6u64
+pub const A_POWER: u64 = 7u64
+pub const A_PAUSE: u64 = 8u64
+pub const ACTIONS: u64 = 9u64
+pub const ACTION_NAME: [str; 9] = ["Forward", "Back", "Left", "Right", "Jump", "Slide and surf", "Dash", "Thunder", "Pause"]
+/// Gamepad button per action, 100 for the left trigger and 101 for the right.
+const PAD: [u32; 9] = [11u32, 12u32, 13u32, 14u32, 0u32, 100u32, 2u32, 101u32, 6u32]
+
+pub fn default_binds() -> Vec<u32> { [26u32, 22u32, 4u32, 7u32, 44u32, 224u32, 225u32, 8u32, 41u32, 82u32, 81u32, 80u32, 79u32, 0u32, 1001u32, 1003u32, 9u32, 19u32] }
+
+pub struct Pad {
+    down: Vec<bool> = []
+    hit: Vec<bool> = []
+    axis: [f32; 6] = [0.0; 6]
+    dx: f32 = 0.0
+    dy: f32 = 0.0
+    mx: f32 = 0.0
+    my: f32 = 0.0
+    moved: bool = false
+    wheel: f32 = 0.0
+    quit: bool = false
+    focus: bool = true
+    lost: bool = false
+    /// The last thing touched was a gamepad.
+    pad: bool = false
+    on: bool = false
+    any: u32 = 0u32
+    nav_t: f32 = 0.0
+    nx: f32 = 0.0
+    ny: f32 = 0.0
+    raw: Vec<f32> = []
+}
+const CODES: u64 = 1200u64
+const PADB: u64 = 1100u64
+
+pub fn Pad.poll(mut p: Pad, dt: f32) needs { engine.Engine } {
+    while p.down.len() < CODES { p.down.push(false); p.hit.push(false) }
+    while p.raw.len() < 2048u64 { p.raw.push(0.0) }
+    for h in mut p.hit { h = false }
+    p.dx = 0.0
+    p.dy = 0.0
+    p.wheel = 0.0
+    p.moved = false
+    p.lost = false
+    p.any = 0u32
+    let n = engine.Engine.poll(mut p.raw.slice_mut(0u64, 2048u64)).to_u64()
+    for i in 0..n {
+        let code = p.raw[i * 4u64 + 1u64]
+        let x = p.raw[i * 4u64 + 2u64]
+        let y = p.raw[i * 4u64 + 3u64]
+        match p.raw[i * 4u64].to_u64() {
+            1 => p.quit = true
+            2 => { p.pad = false; if x < 0.5 { p.press(code.to_u64(), true); p.any = code.to_u32() } }
+            3 => p.press(code.to_u64(), false)
+            4 => { p.dx += x; p.dy += y; if std.f32.abs(x) + std.f32.abs(y) > 1.5 { p.pad = false } }
+            5 => { p.pad = false; p.press(1000u64 + code.to_u64(), true); p.any = 1000u32 + code.to_u32() }
+            6 => p.press(1000u64 + code.to_u64(), false)
+            7 => p.wheel += y
+            9 => { p.focus = code > 0.5; if !p.focus { p.lost = true; for d in mut p.down { d = false } } }
+            10 => { p.pad = true; p.press(PADB + code.to_u64(), true) }
+            11 => p.press(PADB + code.to_u64(), false)
+            12 => {
+                let a = code.to_u64()
+                if a < 6u64 {
+                    p.axis[a] = x
+                    if std.f32.abs(x) > 0.4 { p.pad = true }
+                    if a >= 4u64 { let k = PADB + 40u64 + a; let on = if p.down[k] { x > 0.35 } else { x > 0.55 }; if on != p.down[k] { p.press(k, on) } }
+                }
+            }
+            13 => { p.on = code > 0.5; if !p.on { p.axis = [0.0; 6]; p.lost = true } }
+            14 => { if std.f32.abs(p.mx - x) + std.f32.abs(p.my - y) > 0.5 { p.moved = true }; p.mx = x; p.my = y }
+            _ => {}
+        }
+    }
+    // Menus move one step at a time and repeat when held.
+    let x: f32 = (if p.held(80u64) || p.held(PADB + 13u64) || p.axis[0] < -0.55 { -1.0 } else { 0.0 }) + (if p.held(79u64) || p.held(PADB + 14u64) || p.axis[0] > 0.55 { 1.0 } else { 0.0 })
+    let y: f32 = (if p.held(82u64) || p.held(PADB + 11u64) || p.axis[1] < -0.55 { -1.0 } else { 0.0 }) + (if p.held(81u64) || p.held(PADB + 12u64) || p.axis[1] > 0.55 { 1.0 } else { 0.0 })
+    p.nx = 0.0
+    p.ny = 0.0
+    if x == 0.0 && y == 0.0 { p.nav_t = 0.0 }
+    else {
+        if p.nav_t <= 0.0 { p.nx = x; p.ny = y; p.nav_t = if p.nav_t == 0.0 { 0.34 } else { 0.11 } }
+        p.nav_t -= dt
+        if p.nav_t == 0.0 { p.nav_t = -0.0001 }
+    }
+}
+fn Pad.press(mut p: Pad, c: u64, on: bool) { if c < CODES { if on && !p.down[c] { p.hit[c] = true }; p.down[c] = on } }
+pub fn Pad.held(p: Pad, c: u64) -> bool { c < p.down.len() && p.down[c] }
+pub fn Pad.struck(p: Pad, c: u64) -> bool { c < p.hit.len() && p.hit[c] }
+fn pad_code(a: u64) -> u64 { if PAD[a] >= 100u32 { PADB + 44u64 + PAD[a].to_u64() - 100u64 } else { PADB + PAD[a].to_u64() } }
+pub fn Pad.act(p: Pad, b: Vec<u32>, a: u64) -> bool { p.held(b[a].to_u64()) || (b[a + ACTIONS] > 0u32 && p.held(b[a + ACTIONS].to_u64())) || (a > 3u64 && p.held(pad_code(a))) || (a == A_SLIDE && p.held(PADB + 1u64)) || (a == A_DASH && p.held(PADB + 10u64)) || (a == A_POWER && p.held(PADB + 3u64)) }
+pub fn Pad.acted(p: Pad, b: Vec<u32>, a: u64) -> bool { p.struck(b[a].to_u64()) || (b[a + ACTIONS] > 0u32 && p.struck(b[a + ACTIONS].to_u64())) || (a > 3u64 && p.struck(pad_code(a))) || (a == A_DASH && p.struck(PADB + 10u64)) || (a == A_POWER && p.struck(PADB + 3u64)) }
+pub fn Pad.accept(p: Pad) -> bool { p.struck(40u64) || p.struck(44u64) || p.struck(88u64) || p.struck(PADB) }
+pub fn Pad.back(p: Pad) -> bool { p.struck(41u64) || p.struck(PADB + 1u64) }
+
+/// This tick's intent, with movement turned to face the way the camera looks.
+pub fn Pad.intent(p: Pad, b: Vec<u32>, yaw: f32) -> Input {
+    let f: f32 = (if p.act(b, A_FWD) { 1.0 } else { 0.0 }) - (if p.act(b, A_BACK) { 1.0 } else { 0.0 })
+    let r: f32 = (if p.act(b, A_RIGHT) { 1.0 } else { 0.0 }) - (if p.act(b, A_LEFT) { 1.0 } else { 0.0 })
+    let ax = p.axis[0]
+    let ay = p.axis[1]
+    let m = hyp(ax, ay)
+    if m > 0.18 { let k = fmin((m - 0.18) / 0.74, 1.0) / m; r = ax * k; f = -ay * k }
+    let l = hyp(f, r)
+    if l > 1.0 { f = f / l; r = r / l }
+    Input { mx: cos(yaw) * f - sin(yaw) * r, mz: sin(yaw) * f + cos(yaw) * r, jump: p.acted(b, A_JUMP), hold: p.act(b, A_JUMP), slide: p.act(b, A_SLIDE), dash: p.acted(b, A_DASH), power: p.acted(b, A_POWER) }
+}
+pub fn key_text(c: u32, mut buf: Vec<u8>) -> str needs { engine.Engine } {
+    match c {
+        0 => return "none"
+        1001 => return "Left mouse"
+        1002 => return "Middle mouse"
+        1003 => return "Right mouse"
+        _ => {}
+    }
+    if c >= 1000u32 { return "Mouse ${c - 1000u32}" }
+    while buf.len() < 64u64 { buf.push(0u8) }
+    let n = engine.Engine.key_name(c, mut buf.slice_mut(0u64, 64u64))
+    text_of(buf, n)
+}

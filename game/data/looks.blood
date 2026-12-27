@@ -1,0 +1,25 @@
+namespace bloodgame
+
+/// Cloak colours from the dye vat. The first keeps each hero's own.
+pub const DYES: u64 = 8u64
+pub const DYE_NAME: [str; 8] = ["Their own", "Rowan", "Woad", "Weld", "Lichen", "Heather", "Ash", "Bog oak"]
+pub const DYE: [Rgb; 8] = [Rgb { r: 0.0, g: 0.0, b: 0.0 }, Rgb { r: 0.74, g: 0.1, b: 0.08 }, Rgb { r: 0.12, g: 0.28, b: 0.62 }, Rgb { r: 0.86, g: 0.62, b: 0.12 }, Rgb { r: 0.3, g: 0.5, b: 0.2 }, Rgb { r: 0.52, g: 0.22, b: 0.55 }, Rgb { r: 0.76, g: 0.76, b: 0.74 }, Rgb { r: 0.1, g: 0.09, b: 0.1 }]
+
+/// The one colour that means danger. Nothing else on the ground may use it.
+pub const DANGERS: u64 = 4u64
+pub const DANGER_NAME: [str; 4] = ["Blood red", "Amber", "Cyan", "Magenta"]
+pub const DANGER: [Rgb; 4] = [Rgb { r: 1.0, g: 0.1, b: 0.06 }, Rgb { r: 1.0, g: 0.62, b: 0.02 }, Rgb { r: 0.05, g: 0.85, b: 1.0 }, Rgb { r: 1.0, g: 0.1, b: 0.8 }]
+
+pub const SIZES: u64 = 6u64
+pub const SIZE: [[u32; 2]; 6] = [[1280u32, 720u32], [1366u32, 768u32], [1600u32, 900u32], [1920u32, 1080u32], [2560u32, 1440u32], [3840u32, 2160u32]]
+pub const CAPS: [u64; 5] = [0u64, 60u64, 90u64, 144u64, 240u64]
+pub const QUALITY_NAME: [str; 4] = ["Low", "Medium", "High", "Ultra"]
+
+/// msaa, shadow map size, render scale, near grass, far grass, weather share.
+pub struct Preset { msaa: u32, shadow: u32, scale: f32, grass: bool, far: bool, weather: f32 }
+pub const PRESET: [Preset; 4] = [
+    Preset { msaa: 1u32, shadow: 1024u32, scale: 0.75, grass: true, far: false, weather: 0.35 }
+    Preset { msaa: 1u32, shadow: 1024u32, scale: 1.0, grass: true, far: true, weather: 0.6 }
+    Preset { msaa: 4u32, shadow: 2048u32, scale: 1.0, grass: true, far: true, weather: 1.0 }
+    Preset { msaa: 4u32, shadow: 4096u32, scale: 1.0, grass: true, far: true, weather: 1.0 }
+]

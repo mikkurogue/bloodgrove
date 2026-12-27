@@ -66,6 +66,7 @@ pub struct View {
     mask: Vec<u8> = []
     y0: u64 = 512u64
     y1: u64 = 0u64
+    cool: u64 = 0u64
     rng: std.rand.Rng = std.rand.seeded(99u64)
     load: f32 = 0.0
     numbers: bool = true
@@ -177,7 +178,7 @@ fn View.gore(mut v: View, k: u8, p: V3, a: f32, n: u64, force: f32) {
             12 | 13 | 14 | 21 => v.part(p, vel, v.rn(0.4, 1.0), rgb(2.0, 0.7, 0.15), v.rn(0.03, 0.08), 9.0, 1.2, 0.0)
             15 | 16 => v.part(p, vel.scale(0.5), v.rn(0.6, 1.3), rgb(0.35, 1.5, 0.9), v.rn(0.04, 0.09), -1.5, 1.8, 3.0)
             4 => v.part(p, vel.scale(0.6), v.rn(0.4, 0.9), rgb(0.35, 0.33, 0.3), v.rn(0.2, 0.45), 2.0, 2.0, 1.0)
-            _ => v.part(p, vel, v.rn(1.2, 3.2), rgb(0.42, 0.01, 0.018), v.rn(0.045, 0.12), 19.0, 0.3, 2.0)
+            _ => v.part(p, vel, v.rn(1.2, 3.2), rgb(0.2, 0.004, 0.008), v.rn(0.04, 0.1), 19.0, 0.3, 2.0)
         }
     }
 }
@@ -542,6 +543,11 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
         for _ in 0..(6.0 * v.thin()).to_u64() + 2u64 { let q = b.a + v.rn(-1.2, 1.2); let k = v.rn(1.0, 5.0); let up = v.rn(1.0, 5.0); let m = v.rn(0.0, 0.7); v.chunk(c, v3(cos(q) * k, up, sin(q) * k), v.rng.range_f32(1.2, 2.8), if bleeds(b.f.k) { tone.mix(rgb(0.5, 0.04, 0.05), m) } else { tone }, v.rng.range_f32(0.08, 0.19) * fmax(b.f.r, 0.6) * 1.2, 0.0) }
     }
     v.bodies.retain { b => b.t < 3.0 }
+    // Embers in scorched ground go out within half a minute, a few rows at a time.
+    if v.mask.len() > 0u64 {
+        v.cool = (v.cool + 4u64) % MASK_N
+        for i in v.cool * MASK_N..(v.cool + 4u64) * MASK_N { let g = v.mask[i * 4u64 + 1u64]; if g > 150u8 { v.mask[i * 4u64 + 1u64] = g - 8u8; v.y0 = if v.cool < v.y0 { v.cool } else { v.y0 }; v.y1 = if v.cool + 4u64 > v.y1 { v.cool + 4u64 } else { v.y1 } } }
+    }
     // Places in the world that smoke and glitter by themselves.
     if v.rng.unit_f32() < dt * 26.0 { let ang = v.rn(0.0, TAU); let d = v.rn(3.0, 18.0); let px = x + cos(ang) * d; let pz = z + sin(ang) * d; v.part(v3(px, ground_h(s, px, pz) + v.rng.range_f32(0.2, 2.2), pz), v3(0.2, 0.15, 0.1), 3.0, match s.realm { 0 => rgb(0.7, 0.95, 0.35), 1 => rgb(0.7, 0.9, 1.2), 2 => rgb(1.6, 0.55, 0.12), _ => rgb(0.3, 1.1, 0.7) }, 0.045, -0.06, 0.4, 3.0) }
     for p in s.pools {

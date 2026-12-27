@@ -54,7 +54,7 @@ fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16
   if (mat == 5) { s.rim = 0.55; }
   var c = shade(s, v.wp);
   if (mat == 4) {
-    let fr = pow(1.0 - abs(dot(s.n, eyev)), 1.6);
+    let fr = pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 1.6);
     c = v.col.rgb * (0.25 + 2.2 * fr) + v.col.rgb * 0.25;
   }
   c = mix(c, v.col.rgb * max(v.par.x, 1.0) * 1.6, clamp(v.par.x, 0.0, 1.0));
@@ -84,11 +84,11 @@ struct TO { @builtin(position) pos: vec4<f32>, @location(0) wp: vec3<f32>, @loca
     let q = v.wp.xz * 0.22; let w = q + vec2(fbm(q * 1.7), fbm(q * 1.7 + 9.0)) * 1.4;
     let r = abs(fbm(w) - 0.47);
     let pulse = 0.7 + 0.3 * sin(F.eye.w * 1.3 + v.wp.x * 0.3 + v.wp.z * 0.2);
-    let crack = smoothstep(0.022, 0.0, r) * smoothstep(0.75, 0.95, sn.y);
-    c = mix(c, vec3(0.01), smoothstep(0.05, 0.015, r) * 0.7 * smoothstep(0.75, 0.95, sn.y));
+    let crack = smoothstep(0.013, 0.0, r) * smoothstep(0.75, 0.95, sn.y);
+    c = mix(c, vec3(0.01), smoothstep(0.04, 0.01, r) * 0.8 * smoothstep(0.75, 0.95, sn.y));
     c += F.gcol0.rgb * 0.0 + F.suncol.rgb * 0.0 + mix(vec3(3.2, 0.7, 0.09), vec3(0.1, 1.5, 0.75), step(1.5, F.gcol4.a)) * crack * pulse * fract(F.gcol4.a + 0.0001) * 2.0;
   }
-  c += vec3(2.6, 0.55, 0.08) * smoothstep(0.55, 1.0, m.g) * step(0.62, vnoise(v.wp.xz * 5.0 + F.eye.w * 0.35)) * 0.55;
+  c += vec3(1.5, 0.26, 0.04) * smoothstep(0.62, 1.0, m.g) * smoothstep(0.62, 0.95, vnoise(v.wp.xz * 6.0 + F.eye.w * 0.25)) * 0.5;
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 
@@ -172,7 +172,7 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
     let t = clamp(uv.x, 0.0, 1.0); let h = vec3(abs(t * 6.0 - 3.0) - 1.0, 2.0 - abs(t * 6.0 - 2.0), 2.0 - abs(t * 6.0 - 4.0));
     c = clamp(h, vec3(0.0), vec3(1.0)) * 1.5 * (0.75 + 0.5 * vnoise(vec2(uv.y * 3.0 - F.eye.w * 14.0, t * 9.0))) + 0.12; a *= smoothstep(0.0, 0.12, t) * smoothstep(1.0, 0.88, t);
   } else if (k == 4) { // light pillars
-    let e = abs(uv.x * 2.0 - 1.0); a *= pow(1.0 - e, 2.2) * (1.0 - uv.y) * (0.75 + 0.25 * vnoise(vec2(uv.x * 6.0, uv.y * 5.0 - F.eye.w * 0.8)));
+    let e = abs(uv.x * 2.0 - 1.0); a *= pow(max(1.0 - e, 0.0), 2.2) * clamp(1.0 - uv.y, 0.0, 1.0) * (0.75 + 0.25 * vnoise(vec2(uv.x * 6.0, uv.y * 5.0 - F.eye.w * 0.8)));
   }
   else if (k == 5) { // soft orbs of light
     let e = length(uv * 2.0 - 1.0); a *= pow(max(1.0 - e, 0.0), 2.2);
@@ -256,7 +256,7 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
     size *= 0.5 + 1.6 * sqrt(t); a = (1.0 - t) * smoothstep(0.0, 0.12, t); w.y = max(w.y, gy + size * 0.3);
     let s = sin(g.w * 6.28 + t * 1.5); let co = cos(g.w * 6.28 + t * 1.5); let r = ax; ax = r * co + ay * s; ay = ay * co - r * s;
   } else if (kind == 2) { // blood drop: stretched in flight, flat when it lands
-    if (landed) { w.y = gy + 0.05; ax = vec3(1.0, 0.0, 0.0); ay = vec3(0.0, 0.0, 1.0); size *= 1.8; a = 1.0 - smoothstep(0.6, 1.0, t); }
+    if (landed) { w.y = gy + 0.05; ax = vec3(1.0, 0.0, 0.0); ay = vec3(0.0, 0.0, 1.0); size *= 1.3; a = 1.0 - smoothstep(0.6, 1.0, t); }
     else { let w2 = part_at(i, max(age - 0.04, 0.0)); let dir = w - w2; let l = length(dir); if (l > 0.001) { ay = dir / l; ax = normalize(cross(ay, F.eye.xyz - w)); len = 1.0 + min(l / size, 5.0) * 0.5; } }
   } else if (kind == 3) { // floating mote
     w += vec3(sin(age * 2.0 + g.w * 20.0), sin(age * 1.3 + g.w * 9.0) * 0.5, cos(age * 1.7 + g.w * 14.0)) * 0.25; a = sin(t * 3.14159); if (landed) { w.y = gy + 0.05; }
@@ -272,13 +272,13 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
 @fragment fn fs_part(v: PO) -> @location(0) vec4<f32> {
   let r = length(v.q); let k = i32(v.k.x); if (r > 1.0) { discard; }
   var a = v.col.a; var c = v.col.rgb; var add = 1.0;
-  if (k == 0) { a *= pow(1.0 - r, 1.4); c = mix(c, vec3(max(max(c.r, c.g), c.b)), smoothstep(0.5, 0.0, r) * 0.6); }
+  if (k == 0) { a *= pow(max(1.0 - r, 0.0), 1.4); c = mix(c, vec3(max(max(c.r, c.g), c.b)), smoothstep(0.5, 0.0, r) * 0.6); }
   else if (k == 1) {
     let n = vnoise(v.q * 1.8 + v.k.y * 40.0); a *= smoothstep(1.0, 0.25, r + (n - 0.5) * 0.7) * 0.5; add = 0.0;
     let li = F.suncol.rgb * F.sun.w * 0.35 + F.amb_up.rgb + point_lights(v.wp, vec3(0.0, 1.0, 0.0), 1.0); c = fog_apply(c * li, v.wp);
-  } else if (k == 2) { a *= step(r, 0.95); add = 0.0; let li = F.suncol.rgb * F.sun.w * 0.5 + F.amb_up.rgb; c = c * li * (0.8 + 0.6 * step(length(v.q - vec2(-0.3, 0.35)), 0.3)); c = fog_apply(c, v.wp); }
-  else if (k == 3) { a *= pow(1.0 - r, 2.0); }
-  else if (k == 4) { a *= pow(1.0 - r, 1.6); }
+  } else if (k == 2) { a *= step(r + (vnoise(v.q * 2.6 + v.k.y * 50.0) - 0.5) * 0.9, 0.72); add = 0.0; let li = F.suncol.rgb * F.sun.w * 0.5 + F.amb_up.rgb; c = c * li * (0.8 + 0.6 * step(length(v.q - vec2(-0.3, 0.35)), 0.3)); c = fog_apply(c, v.wp); }
+  else if (k == 3) { a *= pow(max(1.0 - r, 0.0), 2.0); }
+  else if (k == 4) { a *= pow(max(1.0 - r, 0.0), 1.6); }
   else { let n = vnoise(v.q * 2.2 + vec2(v.k.y * 30.0, -F.eye.w * 4.0)); a *= smoothstep(1.0, 0.2, r + n * 0.35); c = mix(c, vec3(1.6, 1.1, 0.35) * max(c.r, 0.6), smoothstep(0.7, 0.0, r)); }
   return vec4(c * a, a * (1.0 - add));
 }

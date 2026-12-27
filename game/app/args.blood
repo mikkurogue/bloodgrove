@@ -1,0 +1,10 @@
+namespace bloodgame
+
+pub fn arg(args: [str], name: str) -> Option<str> {
+    for i in 0..args.len() { if args[i] == name && i + 1u64 < args.len() { return .Some(args[i + 1u64].clone()) } }
+    .None
+}
+pub fn arg_n(args: [str], name: str, or: u64) -> u64 { if arg(args, name) is .Some(v) { return std.num.parse_u64(v) ?? or }; or }
+fn text_of(b: Vec<u8>, n: u32) -> str { let o: Vec<u8> = []; for i in 0..n.to_u64() { if i < b.len() { o.push(b[i]) } }; std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move o)) }
+fn engine_error() -> str needs { engine.Engine } { let b = Vec.filled(2048u64, 0u8); let n = engine.Engine.error(mut b.slice_mut(0u64, 2048u64)); text_of(b, n) }
+fn engine_info() -> str needs { engine.Engine } { let b = Vec.filled(512u64, 0u8); let n = engine.Engine.info(mut b.slice_mut(0u64, 512u64)); text_of(b, n) }

@@ -1,0 +1,202 @@
+namespace bloodgame
+
+// The drawing kit for every screen: flat plates, hairlines, runes and type. Lengths are in units of a 1080 line
+// screen, so layouts hold at any size; `k` turns them into pixels.
+
+@derive(Copy) pub struct Ink { r: f32, g: f32, b: f32, a: f32 }
+pub fn ink(r: f32, g: f32, b: f32, a: f32) -> Ink { Ink { r, g, b, a } }
+pub fn Ink.dim(c: Ink, k: f32) -> Ink { Ink { r: c.r, g: c.g, b: c.b, a: c.a * k } }
+pub fn Ink.mix(a: Ink, b: Ink, t: f32) -> Ink { Ink { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t), a: lerp(a.a, b.a, t) } }
+pub const BONE_C: Ink = Ink { r: 0.93, g: 0.89, b: 0.81, a: 1.0 }
+pub const DIM_C: Ink = Ink { r: 0.64, g: 0.62, b: 0.58, a: 1.0 }
+pub const GOLD_C: Ink = Ink { r: 0.88, g: 0.68, b: 0.3, a: 1.0 }
+pub const RED_C: Ink = Ink { r: 0.78, g: 0.15, b: 0.12, a: 1.0 }
+pub const ICE_C: Ink = Ink { r: 0.52, g: 0.75, b: 0.88, a: 1.0 }
+pub const LEAF_C: Ink = Ink { r: 0.5, g: 0.74, b: 0.38, a: 1.0 }
+pub const EPIC_C: Ink = Ink { r: 0.72, g: 0.5, b: 0.9, a: 1.0 }
+pub const PLATE: Ink = Ink { r: 0.055, g: 0.058, b: 0.07, a: 0.9 }
+pub const PLATE2: Ink = Ink { r: 0.1, g: 0.102, b: 0.118, a: 0.95 }
+pub const EDGE: Ink = Ink { r: 0.93, g: 0.89, b: 0.81, a: 0.14 }
+pub const BLACK_C: Ink = Ink { r: 0.0, g: 0.0, b: 0.0, a: 1.0 }
+
+pub const F_HEAD: u64 = 0u64
+pub const F_TEXT: u64 = 1u64
+pub const F_BOLD: u64 = 2u64
+
+@derive(Copy) struct Item { id: u64, x: f32, y: f32, w: f32, h: f32 }
+
+pub struct Ui {
+    q: Vec<f32> = []
+    m: Vec<f32> = []
+    k: f32 = 1.0
+    w: f32 = 1920.0
+    h: f32 = 1080.0
+    t: f32 = 0.0
+    // what the player is doing with it
+    mx: f32 = 0.0
+    my: f32 = 0.0
+    click: bool = false
+    drag: bool = false
+    moved: bool = false
+    ok: bool = false
+    nx: f32 = 0.0
+    ny: f32 = 0.0
+    pad: bool = false
+    focus: u64 = 0u64
+    items: Vec<Item> = []
+    clip: [f32; 4] = [0.0; 4]
+    /// Sounds the menus want: 1 moved, 2 pressed.
+    beep: u8 = 0u8
+}
+
+pub fn Ui.begin(mut u: Ui, w: f32, h: f32, scale: f32) {
+    u.q.clear()
+    u.items.clear()
+    u.beep = 0u8
+    u.k = fmin(h / 1080.0, w / 1700.0) * scale
+    u.w = w / u.k
+    u.h = h / u.k
+    u.clip = [0.0; 4]
+}
+fn Ui.raw(mut u: Ui, a: [f32; 8], c0: Ink, c1: Ink, p: [f32; 4]) {
+    let k = u.k
+    for i in 0..8 { u.q.push(a[i]) }
+    for v in [c0.r, c0.g, c0.b, c0.a, c1.r, c1.g, c1.b, c1.a] { u.q.push(v) }
+    for i in 0..4 { u.q.push(p[i]) }
+    for i in 0..4 { u.q.push(u.clip[i] * k) }
+}
+pub fn Ui.fill(mut u: Ui, x: f32, y: f32, w: f32, h: f32, c0: Ink, c1: Ink) { let k = u.k; u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], c0, c1, [0.0, 0.0, 0.0, 0.0]) }
+pub fn Ui.box(mut u: Ui, x: f32, y: f32, w: f32, h: f32, r: f32, c: Ink) { let k = u.k; u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], c, c, [0.0, r * k, 0.0, 0.0]) }
+pub fn Ui.edge(mut u: Ui, x: f32, y: f32, w: f32, h: f32, r: f32, c: Ink, e: Ink, b: f32) { let k = u.k; u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], c, e, [0.0, r * k, fmax(b * k, 1.0), 0.0]) }
+pub fn Ui.shade(mut u: Ui, x: f32, y: f32, w: f32, h: f32, r: f32, soft: f32, a: f32) { let k = u.k; u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], BLACK_C.dim(a), BLACK_C, [0.0, r * k, 0.0, soft * k]) }
+/// A plate: soft shadow, brushed face, one hairline.
+pub fn Ui.plate(mut u: Ui, x: f32, y: f32, w: f32, h: f32, c: Ink, e: Ink) {
+    let k = u.k
+    u.shade(x, y + 5.0, w, h, 5.0, 16.0, 0.42)
+    u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], c, c, [4.0, 4.0 * k, 0.0, 0.0])
+    u.raw([x * k, y * k, w * k, h * k, 0.0, 0.0, 0.0, 0.0], c.dim(0.0), e, [0.0, 4.0 * k, fmax(1.2 * k, 1.0), 0.0])
+}
+pub fn Ui.line(mut u: Ui, x0: f32, y0: f32, x1: f32, y1: f32, w: f32, c: Ink) { let k = u.k; u.raw([fmax(w * k, 1.0), 0.0, 0.0, 0.0, x0 * k, y0 * k, x1 * k, y1 * k], c, c, [2.0, 0.0, 0.0, 0.0]) }
+/// A ring, or a wedge of one. `hole` is the inner radius as a share; `part` runs clockwise from the top.
+pub fn Ui.ring(mut u: Ui, x: f32, y: f32, r: f32, hole: f32, part: f32, c: Ink) { let k = u.k; u.raw([(x - r) * k, (y - r) * k, 2.0 * r * k, 2.0 * r * k, 0.0, 0.0, 0.0, 0.0], c, c, [3.0, hole, part, 0.0]) }
+pub fn Ui.quad(mut u: Ui, p: [f32; 8], c: Ink) { let k = u.k; let q = p; for i in 0..8 { q[i] = p[i] * k }; u.raw(q, c, c, [5.0, 0.0, 0.0, 0.0]) }
+pub fn Ui.rune(mut u: Ui, r: u64, x: f32, y: f32, size: f32, w: f32, c: Ink) {
+    for i in 0..rune_strokes(r) { let (x0, y0, x1, y1) = rune_stroke(r, i); u.line(x + (x0 - 0.5) * size, y + (y0 - 0.5) * size, x + (x1 - 0.5) * size, y + (y1 - 0.5) * size, w, c) }
+}
+
+fn Ui.adv(u: Ui, f: u64, c: u8) -> f32 { let i = (f * 95u64 + (if c < 32u8 || c > 126u8 { 0u64 } else { c.to_u64() - 32u64 })) * 8u64 + 7u64; if i < u.m.len() { u.m[i] } else { 0.5 } }
+pub fn Ui.width(u: Ui, f: u64, size: f32, s: str) -> f32 { let w: f32 = 0.0; for i in 0..s.len() { w += u.adv(f, s.byte(i)) }; w * size }
+/// Draws one line with its baseline at `y` and returns where it ended.
+pub fn Ui.type_at(mut u: Ui, f: u64, size: f32, x0: f32, y: f32, s: str, c: Ink, outline: f32) -> f32 {
+    if u.m.len() < 2280u64 { return x0 }
+    let k = u.k
+    let z = size / 72.0
+    let x = x0
+    for i in 0..s.len() {
+        let ch = s.byte(i)
+        if ch < 32u8 || ch > 126u8 { continue }
+        let g = (f * 95u64 + ch.to_u64() - 32u64) * 8u64
+        let aw = u.m[g + 2u64]
+        let ah = u.m[g + 3u64]
+        if aw > 0.0 {
+            let ax = u.m[g]
+            let ay = u.m[g + 1u64]
+            u.raw([(x + u.m[g + 4u64] * size) * k, (y + u.m[g + 5u64] * size) * k, aw * z * k, ah * z * k, ax / 1536.0, ay / 1536.0, (ax + aw) / 1536.0, (ay + ah) / 1536.0], c, BLACK_C.dim(c.a * 0.8), [1.0, 20.0 * z * k, outline * k, 0.0])
+        }
+        x += u.m[g + 7u64] * size
+    }
+    x
+}
+pub fn Ui.text(mut u: Ui, f: u64, size: f32, x: f32, y: f32, s: str, c: Ink) { let _ = u.type_at(f, size, x, y, s, c, 0.0) }
+pub fn Ui.mid(mut u: Ui, f: u64, size: f32, x: f32, y: f32, s: str, c: Ink) { let w = u.width(f, size, s); let _ = u.type_at(f, size, x - w * 0.5, y, s, c, 0.0) }
+pub fn Ui.right(mut u: Ui, f: u64, size: f32, x: f32, y: f32, s: str, c: Ink) { let w = u.width(f, size, s); let _ = u.type_at(f, size, x - w, y, s, c, 0.0) }
+/// Type over the world, with a dark rim so it reads on snow and on fire.
+pub fn Ui.rim(mut u: Ui, f: u64, size: f32, x: f32, y: f32, s: str, c: Ink) { let w = u.width(f, size, s); let _ = u.type_at(f, size, x - w * 0.5, y, s, c, 2.2) }
+/// Breaks `s` over lines no wider than `w`. Returns the baseline under the last one.
+pub fn Ui.wrap(mut u: Ui, f: u64, size: f32, x: f32, y0: f32, w: f32, s: str, c: Ink, center: bool) -> f32 {
+    let y = y0
+    let run = ""
+    for word in std.text.split(s, " ") {
+        let next = if run == "" { word.clone() } else { "$run $word" }
+        if run != "" && u.width(f, size, next) > w {
+            if center { u.mid(f, size, x + w * 0.5, y, run, c) } else { u.text(f, size, x, y, run, c) }
+            y += size * 1.22
+            run = word.clone()
+        } else { run = next }
+    }
+    if run != "" { if center { u.mid(f, size, x + w * 0.5, y, run, c) } else { u.text(f, size, x, y, run, c) } }
+    y + size * 1.22
+}
+
+// ---- things to press ------------------------------------------------------------------------------
+
+pub fn Ui.over(u: Ui, x: f32, y: f32, w: f32, h: f32) -> bool { let px = u.mx / u.k; let py = u.my / u.k; px >= x && py >= y && px <= x + w && py <= y + h }
+/// Registers a spot that can be pointed at or walked to. Returns whether it has the focus and whether it was pressed.
+pub fn Ui.spot(mut u: Ui, id: u64, x: f32, y: f32, w: f32, h: f32) -> (bool, bool) {
+    u.items.push(Item { id, x, y, w, h })
+    let over = u.over(x, y, w, h)
+    if over && (u.moved || u.click) && u.focus != id { u.focus = id; u.beep = 1u8 }
+    let on = u.focus == id
+    let hit = on && (u.ok || (u.click && over))
+    if hit { u.beep = 2u8 }
+    (on, hit)
+}
+/// Moves the focus with the keys or the stick, once every item on the screen is known.
+pub fn Ui.settle(mut u: Ui) {
+    if u.items.len() == 0u64 { return }
+    let at: u64 = 999u64
+    for i in 0..u.items.len() { if u.items[i].id == u.focus { at = i } }
+    if at == 999u64 { u.focus = u.items[0].id; return }
+    if u.nx == 0.0 && u.ny == 0.0 { return }
+    let a = u.items[at]
+    let best: f32 = 1.0e9
+    let to = at
+    for i in 0..u.items.len() {
+        if i == at { continue }
+        let b = u.items[i]
+        let dx = (b.x + b.w * 0.5) - (a.x + a.w * 0.5)
+        let dy = (b.y + b.h * 0.5) - (a.y + a.h * 0.5)
+        let along = dx * u.nx + dy * u.ny
+        // How far the two miss each other across the direction of travel.
+        let across = if u.nx != 0.0 { fmax(std.f32.abs(dy) - (a.h + b.h) * 0.5, 0.0) } else { fmax(std.f32.abs(dx) - (a.w + b.w) * 0.5, 0.0) }
+        if along < 4.0 { continue }
+        let d = along + across * 5.0 + 0.1 * (if u.nx != 0.0 { std.f32.abs(dy) } else { std.f32.abs(dx) })
+        if d < best { best = d; to = i }
+    }
+    if to != at { u.focus = u.items[to].id; u.beep = 1u8 }
+}
+/// A menu line: large type, a red notch when it has the focus.
+pub fn Ui.entry(mut u: Ui, id: u64, x: f32, y: f32, w: f32, s: str, size: f32) -> bool {
+    let h = size * 1.5
+    let (on, hit) = u.spot(id, x, y, w, h)
+    if on { u.fill(x, y, w, h, RED_C.dim(0.85), RED_C.dim(0.0).mix(ink(0.3, 0.04, 0.04, 0.7), 0.5)); u.fill(x, y, 5.0, h, BONE_C, BONE_C) }
+    u.text(F_HEAD, size, x + 24.0, y + h * 0.5 + size * 0.34, s, if on { BONE_C } else { BONE_C.dim(0.72) })
+    hit
+}
+/// A flat button.
+pub fn Ui.button(mut u: Ui, id: u64, x: f32, y: f32, w: f32, h: f32, s: str, live: bool) -> bool {
+    let (on, hit) = u.spot(id, x, y, w, h)
+    u.edge(x, y, w, h, 4.0, if on && live { RED_C } else { PLATE2 }, if on { BONE_C } else { EDGE }, 1.4)
+    u.mid(F_BOLD, 24.0, x + w * 0.5, y + h * 0.5 + 8.0, s, if live { BONE_C } else { DIM_C.dim(0.6) })
+    hit && live
+}
+pub fn Ui.header(mut u: Ui, title: str, sub: str) {
+    u.fill(0.0, 0.0, u.w, u.h, ink(0.02, 0.022, 0.03, 0.82), ink(0.02, 0.022, 0.03, 0.9))
+    u.text(F_HEAD, 74.0, 96.0, 122.0, title, BONE_C)
+    u.fill(96.0, 146.0, 150.0, 4.0, RED_C, RED_C)
+    u.text(F_TEXT, 27.0, 98.0, 188.0, sub, DIM_C)
+}
+pub fn Ui.hint(mut u: Ui, x0: f32, key: str, what: str) -> f32 {
+    let y = u.h - 44.0
+    let w = u.width(F_BOLD, 21.0, key) + 20.0
+    u.edge(x0, y - 23.0, w, 32.0, 4.0, PLATE2, EDGE.dim(2.0), 1.2)
+    u.text(F_BOLD, 21.0, x0 + 10.0, y, key, BONE_C)
+    u.type_at(F_TEXT, 22.0, x0 + w + 10.0, y, what, DIM_C, 1.5) + 30.0
+}
+pub fn clock(t: f32) -> str { let s = t.to_u64(); let r = s % 60u64; if r < 10u64 { "${s / 60u64}:0$r" } else { "${s / 60u64}:$r" } }
+pub fn big_n(v: f32) -> str {
+    if v >= 1.0e6 { let t = (v / 1.0e5).to_u64(); return "${t / 10u64}.${t % 10u64}M" }
+    if v >= 10000.0 { let t = (v / 100.0).to_u64(); return "${t / 10u64}.${t % 10u64}K" }
+    "${v.to_u64()}"
+}
+pub fn tier_ink(t: u8) -> Ink { match t { 0 => BONE_C, 1 => ICE_C, _ => EPIC_C } }

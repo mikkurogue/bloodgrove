@@ -230,7 +230,7 @@ pub const EV_SAY: u8 = 36u8      // a line for the banner, see `say_text`
 
 /// What the player brings to a run: chosen hero, seed, and what has been unlocked.
 @derive(Copy)
-pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = 8191u64, passives: u64 = 16777215u64, relics: u64 = 8796093022207u64, daily: bool = false }
+pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = 8191u64, passives: u64 = 16777215u64, relics: u64 = 8796093022207u64, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64 }
 
 /// The hero's strength after every passive, blessing, relic and god has had its say.
 @derive(Copy)

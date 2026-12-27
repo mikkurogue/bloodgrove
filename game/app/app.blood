@@ -1,0 +1,303 @@
+namespace bloodgame
+
+// The program around the game: which screen is up, what the player pressed, and one picture per frame.
+// The window and the offscreen shots both go through `App.draw`, so a screenshot shows exactly what a player sees.
+
+pub const SC_TITLE: u64 = 0u64
+pub const SC_HEROES: u64 = 1u64
+pub const SC_HALL: u64 = 2u64
+pub const SC_BOASTS: u64 = 3u64
+pub const SC_CODEX: u64 = 4u64
+pub const SC_SET: u64 = 5u64
+pub const SC_PLAY: u64 = 6u64
+pub const SC_PAUSE: u64 = 7u64
+pub const SC_END: u64 = 8u64
+
+pub const SFX_NONE: u8 = 0u8
+pub const SFX_MOVE: u8 = 1u8
+pub const SFX_PRESS: u8 = 2u8
+pub const SFX_BUY: u8 = 3u8
+pub const SFX_CARDS: u8 = 4u8
+
+pub struct App {
+    u: Ui = Ui {}
+    p: Progress = Progress {}
+    pad: Pad = Pad {}
+    s: Sim = Sim {}
+    v: View = View {}
+    f: Frame = Frame {}
+    b: Bot = Bot {}
+    screen: u64 = SC_TITLE
+    /// Where settings go back to.
+    from: u64 = SC_TITLE
+    tab: u64 = 0u64
+    scroll: f32 = 0.0
+    sel_t: f32 = 0.0
+    quit: bool = false
+    back: bool = false
+    daily: bool = false
+    day: u64 = 0u64
+    seed: u64 = 1u64
+    note: str = ""
+    dir: str = ""
+    dirty: bool = false
+    say: u8 = 0u8
+    /// The display settings changed and the window has to follow.
+    window: bool = false
+    bot: bool = false
+    /// Which action is waiting for a key, plus one.
+    bind: u64 = 0u64
+    names: Vec<str> = []
+    // the run in progress
+    pick: u8 = 255u8
+    card_t: f32 = 0.0
+    dealt: u32 = 0u32
+    fresh: Vec<u64> = []
+    gain: u64 = 0u64
+    end_t: f32 = 0.0
+    banked: bool = false
+    lesson: u64 = 99u64
+    lesson_t: f32 = 0.0
+    acc: f32 = 0.0
+    jump: bool = false
+    dash: bool = false
+    power: bool = false
+    look: V3 = V3 { x: 0.0, y: 1.2, z: 0.0 }
+    eye: V3 = V3 { x: 9.0, y: 3.4, z: 5.0 }
+    info: str = ""
+    fps: f32 = 0.0
+    o: Vec<f32> = []
+    built: u64 = 99u64
+}
+
+pub fn daily_seed(day: u64) -> u64 { std.rand.splitmix_mix(day * 7919u64 + 13u64) }
+
+pub fn App.go(mut a: App, sc: u64) {
+    a.screen = sc
+    a.scroll = 0.0
+    a.tab = 0u64
+    a.bind = 0u64
+    a.u.focus = match sc { SC_HEROES => 200u64 + a.p.hero, SC_TITLE => 100u64, _ => 0u64 }
+}
+/// Opens the landing place behind the menus.
+pub fn App.harbour(mut a: App) {
+    a.s.god = false
+    a.s.stress = 0u64
+    start_run(mut a.s, Setup { seed: 4u64 })
+    a.s.mode = .Playing
+    a.s.rt = 215.0
+    a.v = View {}
+    a.v.wipe()
+    a.daily = false
+    a.built = 99u64
+    a.go(SC_TITLE)
+}
+/// Goes ashore.
+pub fn App.start(mut a: App) {
+    if !a.daily && !bit(a.p.heroes, a.p.hero) { return }
+    let seed = if a.daily { daily_seed(a.day) } else { a.seed = std.rand.splitmix_mix(a.seed + 1u64); a.seed }
+    let setup = setup_for(a.p, seed, a.daily)
+    a.begin(setup)
+}
+pub fn App.begin(mut a: App, setup: Setup) {
+    start_run(mut a.s, setup)
+    a.v = View {}
+    a.v.wipe()
+    a.v.intro = 1.0
+    a.b = Bot {}
+    a.go(SC_PLAY)
+    a.fresh.clear()
+    a.gain = 0u64
+    a.end_t = 0.0
+    a.banked = false
+    a.lesson = 99u64
+    a.acc = 0.0
+    a.card_t = 0.0
+    a.pick = 255u8
+    a.built = 99u64
+    a.dirty = true
+}
+fn App.finish_run(mut a: App) {
+    if a.banked { return }
+    a.banked = true
+    a.gain = silver_home(a.s)
+    let more = bank(mut a.p, a.s)
+    for q in more { a.fresh.push(q) }
+    a.dirty = true
+}
+
+/// One tick of the run, and everything that listens to it.
+pub fn App.step(mut a: App, inp: Input) {
+    let realm = a.s.realm
+    tick(mut a.s, inp)
+    a.v.hear(a.s)
+    if a.s.realm != realm { a.built = 99u64; a.v.wipe() }
+    for e in a.s.events {
+        match e.k {
+            EV_RELIC => a.p.seen_relics = a.p.seen_relics | (1u64 << e.a.to_u64())
+            EV_EVOLVE => a.p.seen_evos = a.p.seen_evos | (1u64 << e.a.to_u64())
+            _ => {}
+        }
+    }
+    if a.s.tick % 30u64 == 0u64 && a.s.mode == .Playing {
+        for q in check_quests(mut a.p, a.s) { a.fresh.push(q); a.v.say(QUEST[q].name, "Boast fulfilled, ${gift_name(q)}", 3.0, rgb(0.95, 0.78, 0.4), false) }
+    }
+}
+
+/// Everything between two pictures: reads the pad, runs the ticks that are due.
+pub fn App.update(mut a: App, dt: f32) {
+    a.u.t += dt
+    a.sel_t += dt
+    a.say = a.u.beep
+    a.back = a.pad.back() && a.bind == 0u64
+    let live = a.screen == SC_PLAY
+    if !live { a.v.t += dt; a.end_t += dt; if a.screen < SC_PLAY && a.from != SC_PAUSE { a.hub_camera(dt) }; return }
+    let t = a.p.set
+    let y: f32 = if t.invert { -1.0 } else { 1.0 }
+    if a.s.mode != .Cards {
+        a.v.yaw += a.pad.dx * 0.0024 * t.sens
+        a.v.pitch += a.pad.dy * 0.0019 * t.sens * y
+        let rx = a.pad.axis[2]
+        let ry = a.pad.axis[3]
+        let m = hyp(rx, ry)
+        if m > 0.16 { let k = sq((m - 0.16) / 0.84) / m * t.pad_sens * dt; a.v.yaw += rx * k * 3.4; a.v.pitch += ry * k * 2.1 * y }
+        a.v.pitch = clamp(a.v.pitch, -0.12, 1.2)
+        a.v.dist = clamp(a.v.dist - a.pad.wheel * 0.7, 5.6, 13.0)
+    }
+    if (a.pad.acted(t.binds, A_PAUSE) || (a.pad.lost && !a.bot)) && a.s.mode != .Dead && a.s.mode != .Won { a.back = false; a.go(SC_PAUSE); return }
+    a.jump = a.jump || a.pad.acted(t.binds, A_JUMP)
+    a.dash = a.dash || a.pad.acted(t.binds, A_DASH)
+    a.power = a.power || a.pad.acted(t.binds, A_POWER)
+    // Big blows hold the world for a breath; level-ups and falling bosses stretch it.
+    let rate: f32 = 1.0
+    if a.v.stop > 0.0 { a.v.stop -= dt; rate = 0.0 }
+    else if a.v.slow > 0.0 { a.v.slow -= dt; rate = 0.35 }
+    a.acc = fmin(a.acc + dt * rate, DT * 5.0)
+    if a.s.mode == .Cards {
+        if a.card_t == 0.0 { a.u.focus = 0u64; a.say = SFX_CARDS }
+        a.card_t += dt
+        a.v.t += dt * 0.25
+        a.acc = 0.0
+        a.jump = false
+        a.dash = false
+        a.power = false
+        let pick = if a.bot { if a.card_t > 0.9 { bot_pick(a.s) } else { 255u8 } } else { a.pick }
+        a.pick = 255u8
+        if pick != 255u8 { a.step(Input { pick }); a.card_t = 0.0; if a.s.mode == .Cards { a.card_t = 0.2 } }
+        a.v.update(a.s, dt * 0.25, 1.0)
+        return
+    }
+    while a.acc >= DT && a.screen == SC_PLAY {
+        a.acc -= DT
+        let inp = if a.bot { bot_think(a.s, mut a.b) } else { Input { jump: a.jump, dash: a.dash, power: a.power, ..a.pad.intent(t.binds, a.v.yaw) } }
+        a.jump = false
+        a.dash = false
+        a.power = false
+        a.step(inp)
+        if a.s.mode == .Cards { break }
+    }
+    if a.bot { a.v.yaw += turn(a.v.yaw, atan2(a.s.vz, a.s.vx)) * fmin(dt * 0.7, 1.0) }
+    a.v.t += dt * (if rate > 0.0 { rate } else { 0.1 })
+    a.v.update(a.s, dt * rate, a.acc / DT)
+    if a.s.mode == .Dead || a.s.mode == .Won { a.end_t += dt; if a.end_t > (if a.s.mode == .Won { 2.6 } else { 0.8 }) { a.finish_run(); a.go(SC_END); a.end_t = 0.0 } }
+}
+
+/// The menu camera drifts around the fire, and walks over to whoever is chosen.
+fn App.hub_camera(mut a: App, dt: f32) {
+    let t = a.v.t
+    let g = ground_h(a.s, 0.0, 0.0)
+    let want = v3(0.0, 0.0, 0.0)
+    let look = v3(0.0, 0.0, 0.0)
+    if a.screen == SC_HEROES {
+        let (x, z, _) = seat(a.p.hero)
+        let q = atan2(z, x) + 0.34
+        want = v3(cos(q) * 8.1, g + 1.9, sin(q) * 8.1)
+        look = v3(x * 0.8, g + 0.85, z * 0.8)
+    } else {
+        let q = 1.05 + 0.1 * sin(t * 0.09)
+        want = v3(cos(q) * 10.4, g + 2.3 + 0.2 * sin(t * 0.13), sin(q) * 10.4)
+        // Look past the fire, so it sits in the open half of the screen.
+        look = v3(sin(q) * -3.4, g + 1.7, cos(q) * 3.4)
+    }
+    let k = if dt <= 0.0 { 1.0 } else { fmin(dt * 3.4, 1.0) }
+    a.eye = a.eye.mix(want, k)
+    a.look = a.look.mix(look, k)
+}
+fn App.hub_cam(mut a: App, aspect: f32) -> Cam {
+    let fw = a.look.sub(a.eye).norm()
+    let rt = fw.cross(v3(0.0, 1.0, 0.0)).norm()
+    a.v.eye = a.eye
+    a.v.look = v3(0.0, a.look.y, 0.0)
+    a.v.hero_y = -40.0
+    Cam { eye: a.eye, fw, rt, up: rt.cross(fw), tan: std.f32.tan(0.42), aspect, near: 0.12 }
+}
+
+/// Whether the world on screen is the run (or its frozen last moment) and not the landing place.
+fn App.ashore(a: App) -> bool { a.screen >= SC_PLAY || (a.screen == SC_SET && a.from == SC_PAUSE) }
+
+/// Draws one frame, menus and all.
+pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
+    let set = a.p.set
+    let q = PRESET[set.quality]
+    let realm = a.s.realm.to_u64()
+    if a.built != realm { let _ = load_terrain(a.s); a.built = realm; engine.Engine.clear_parts() }
+    let aspect = w / h
+    let dc = DANGER[set.danger]
+    a.v.shake_k = set.shake
+    a.v.flash_k = set.flash
+    a.v.numbers = set.numbers
+    a.v.fov = set.fov * PI / 180.0
+    let cam = if a.ashore() { a.v.camera(a.s, aspect) } else { a.hub_cam(aspect) }
+    a.f.begin(cam, a.v.t)
+    if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero) }
+    let e = env_for(a.s.realm, a.s.rt, a.v.doom)
+    let (sx, sy, sk) = fill_frame(mut a.o, a.v, a.s, a.f, e, w, h, q.shadow.to_f32(), true)
+    a.f.finish(a.o[168], a.o[169])
+    a.u.begin(w, h, set.scale)
+    a.screens(cam, dc)
+    let back = a.u.beep
+    if back > a.say { a.say = back }
+    engine.Engine.emit(a.v.parts.view_of(), 0u32)
+    engine.Engine.emit(a.v.chunks.view_of(), 1u32)
+    a.v.parts.clear()
+    a.v.chunks.clear()
+    if a.v.y1 > a.v.y0 && a.v.mask.len() > 0u64 {
+        engine.Engine.mask(a.v.mask.view_of(), 512u32, a.v.y0.to_u32(), (a.v.y1 - a.v.y0).to_u32())
+        a.v.y0 = MASK_N
+        a.v.y1 = 0u64
+    }
+    let opt = [if q.grass { 1.0f32 } else { 0.0f32 }, if q.far { 1.0f32 } else { 0.0f32 }, a.o[165] * q.weather, sx, sy, sk]
+    engine.Engine.frame(a.o.view_of(), a.f.insts.view_of(), a.f.draws.view_of(), a.f.solid.view_of(), a.f.blend.view_of(), a.f.decals.view_of(), a.f.lights.view_of(), a.f.grid.view_of(), a.u.q.view_of(), opt)
+}
+
+fn App.screens(mut a: App, cam: Cam, dc: Rgb) {
+    match a.screen {
+        SC_TITLE => title_ui(mut a)
+        SC_HEROES => heroes_ui(mut a)
+        SC_HALL => hall_ui(mut a)
+        SC_BOASTS => boasts_ui(mut a)
+        SC_CODEX => codex_ui(mut a)
+        SC_SET => settings_ui(mut a)
+        SC_PAUSE => pause_ui(mut a)
+        SC_END => end_ui(mut a)
+        _ => {
+            draw_hud(mut a.u, a.s, a.v, cam, a.p, dc)
+            if a.s.mode == .Cards { cards_ui(mut a) } else if !a.bot { a.teach() }
+        }
+    }
+    if a.p.set.fps { a.u.right(F_BOLD, 18.0, a.u.w - 12.0, a.u.h - 12.0, "${a.fps.to_u64()} fps", DIM_C) }
+    a.u.settle()
+}
+fn App.teach(mut a: App) {
+    let (k, line) = lesson(a.s, a.p, a.pad.pad)
+    if k == 99u64 { a.lesson = 99u64; return }
+    if a.lesson != k { a.lesson = k; a.lesson_t = 0.0 }
+    a.lesson_t += 0.0167
+    let w = a.u.width(F_BOLD, 26.0, line) + 56.0
+    let x = (a.u.w - w) * 0.5
+    let y = a.u.h - 268.0
+    let k2 = smooth(0.0, 0.3, a.lesson_t)
+    a.u.edge(x, y, w, 50.0, 4.0, PLATE.dim(k2), EDGE.dim(2.0 * k2), 1.2)
+    a.u.mid(F_BOLD, 26.0, a.u.w * 0.5, y + 34.0, line, BONE_C.dim(k2))
+    if learned(a.s, k, a.lesson_t) { a.p.taught = a.p.taught | (1u64 << k); a.dirty = true }
+}

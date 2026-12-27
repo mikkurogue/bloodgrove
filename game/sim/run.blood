@@ -12,15 +12,21 @@ pub fn start_run(mut s: Sim, setup: Setup) {
     for _ in 0..SRC_COUNT { s.dealt.push(0.0) }
     for _ in 0..FOES { s.slain.push(0u32) }
     s.xp_next = xp_for(1u32)
-    let w = HERO[setup.hero.to_u64()].weapon
+    let w = if setup.first.to_u64() < WEAPONS { setup.first.to_u64() } else { HERO[setup.hero.to_u64()].weapon }
+    // Whatever the hero carries can always be levelled and evolved, unlocked or not.
+    s.setup.weapons = setup.weapons | (1u64 << w)
+    s.setup.passives = setup.passives | (1u64 << WEAPON[w].key)
+    s.rerolls += setup.rerolls
     s.weapons[w] = 1u32
     s.order.push(w)
     refresh(mut s)
     s.hp = s.st.maxhp
     s.revives = if setup.hero == H_GRAVE { 1u32 } else { 0u32 }
-    enter_realm(mut s, 0u8)
+    enter_realm(mut s, setup.realm)
+    // Skipping a realm skips its levels too, so they are owed.
+    s.due_levels = setup.realm.to_u32() * 7u32
     let gods: Vec<Card> = []
-    while gods.len() < 3u64 {
+    while gods.len() < setup.gods {
         let c = Card { k: CARD_GOD, id: s.rng.below(GODS) }
         if !gods.contains(c) { gods.push(c) }
     }

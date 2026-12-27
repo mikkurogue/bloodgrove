@@ -642,3 +642,17 @@ void eng_master(float gain, float cut) { lock(); A.tmaster = gain; A.tcut = cut;
 void eng_audio_hold(uint32_t on) { if (on) lock(); else unlock(); }
 // Mixes without a device, so a run can be listened to and measured offline.
 void eng_mix(float *out, size_t n) { mix(out, (uint32_t)(n / 2)); }
+
+// ---- the outside world ------------------------------------------------------------------------
+uint64_t eng_clock(void) { return (uint64_t)time(NULL); }
+// Sends everything the process says about its own death to a file, for builds without a console.
+void eng_log(const uint8_t *path, size_t pn) {
+    char p[1024]; SDL_snprintf(p, sizeof p, "%.*s", (int)pn, path);
+#ifdef _WIN32
+    wchar_t wide[1024]; if (!MultiByteToWideChar(CP_UTF8, 0, p, -1, wide, 1024) || !_wfreopen(wide, L"w", stderr)) return;
+    SetStdHandle(STD_ERROR_HANDLE, (HANDLE)_get_osfhandle(_fileno(stderr)));
+#else
+    if (!freopen(p, "w", stderr)) return;
+#endif
+    setvbuf(stderr, NULL, _IONBF, 0);
+}
