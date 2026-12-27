@@ -61,12 +61,13 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
     // One creature alone in the clearing: 0 to 23 are foes, 24 to 31 heroes.
     if flag(args, "--showcase") {
         let k = arg_n(args, "--showcase", 0u64) % 32u64
+        a.s.mode = .Playing
+        a.s.cards.clear()
         if k >= 24u64 { a.s.setup.hero = (k - 24u64).to_u8() } else {
             a.s.foes.clear()
             let i = spawn_foe(mut a.s, k.to_u8(), a.s.px + 3.2 + FOE[k].r, a.s.pz, false)
             a.s.foes[i].spawn = 0.0
             a.s.foes[i].face = PI
-            a.s.mode = .Playing
         }
     }
     if flag(args, "--phase") { a.phase(arg(args, "--phase") ?? "") }
@@ -210,7 +211,7 @@ fn run_bench(args: [str]) needs { std.sys.Stdio, engine.Engine } {
 
 fn put_le(mut out: Vec<u8>, v: u64, n: u64) { let x = v; for _ in 0..n { out.push((x & 255u64).to_u8()); x = x >> 8u64 } }
 
-/// --listen out.wav --secs N: what a hunt sounds like, mixed without a sound card, so it can be heard and measured later.
+/// --listen out.wav --secs N [--title]: what a hunt sounds like, mixed without a sound card, so it can be heard and measured later.
 fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     let a = App {}
     a.p = new_progress()
@@ -238,7 +239,7 @@ fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     for _ in 0..ticks {
         let inp = bot_think(a.s, mut a.b)
         a.step(inp)
-        a.snd.update(a.s, if a.s.mode == .Cards { 2u64 } else { 1u64 }, cam, a.p.set, true, DT)
+        a.snd.update(a.s, if flag(args, "--title") { 0u64 } else if a.s.mode == .Cards { 2u64 } else { 1u64 }, cam, a.p.set, true, DT)
         engine.Engine.mix(mut buf.slice_mut(0u64, 1600u64))
         for v in buf { let q = (clamp(v, -1.0, 1.0) * 32767.0).to_i32(); put_le(mut out, (if q < 0i32 { q + 65536i32 } else { q }).to_u64(), 2u64) }
     }
@@ -262,6 +263,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     a.day = now0 / 86400u64
     a.seed = std.rand.splitmix_mix(now0 * 1000003u64 + std.perf.now_ns())
     a.bot = flag(args, "--autopilot")
+    a.name = arg(args, "--name") ?? ""
     let deaf = flag(args, "--no-input")
     let set = a.p.set.clone()
     let q = PRESET[set.quality]
@@ -279,7 +281,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     engine.Engine.quality(q.msaa, q.shadow, q.scale, if set.vsync { 1u32 } else { 0u32 })
     if set.mode == 2u64 { engine.Engine.window(2u32, size[0], size[1]) }
     a.harbour()
-    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero"].any { k => flag(args, k) }
+    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero", "--seed", "--first", "--heat", "--daily", "--all", "--showcase"].any { k => flag(args, k) }
     if a.bot || asked { a.prepare(args) }
     a.hub_camera(0.0)
     let until = arg_n(args, "--exit-after", 0u64).to_f32()

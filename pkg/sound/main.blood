@@ -38,7 +38,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } 
     mixes.push(hearth())
     for i in 0..names.len() {
         if check {
-            let q = audio.analyze_qa_loop(buffer(mixes[i]), -20.0, 60.0, 1.0, .Some(0.15f32))
+            let q = audio.analyze_qa_loop(buffer(mixes[i]), -20.0, 5.0, 1.0, .Some(0.15f32))
             std.sys.Stdio.write_out("${names[i]}  ${audio.fmt_fixed(q.integrated_lufs, 1u32)} LUFS  peak ${audio.fmt_fixed(q.true_peak_dbtp, 1u32)}  sub ${audio.fmt_fixed(q.sub_db, 0u32)} low ${audio.fmt_fixed(q.low_db, 0u32)} mid ${audio.fmt_fixed(q.mid_db, 0u32)} high ${audio.fmt_fixed(q.high_db, 0u32)}  clicks ${q.click_count}  seam ${q.seam_ok}\n") ?? ()
             if !q.seam_ok || q.clipped_samples > 0u64 { bad += 1u64 }
         }

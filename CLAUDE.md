@@ -32,7 +32,7 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 
 ## Rules for the look
 
-- Dark Norse saga, low poly, cold mist and warm fire. Danger is red, always, and drawn over the player's own effects. Nothing else on the ground may be that red.
+- Dark Norse saga, low poly, cold mist and warm fire. Danger is red, always, and drawn over the player's own effects. Blood on the ground is dark and dull, danger is bright: keep the two apart.
 - Look at a picture before calling anything visual done.
 - No glow on interface elements. Flat fills, hairlines, plain shadows. No dashes in copy, no exclamation marks, dry jokes only.
 - Nothing from outside the repo except fonts with an open licence.

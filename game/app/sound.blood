@@ -23,6 +23,7 @@ pub struct Snd {
     ear: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
     rt: V3 = V3 { x: 1.0, y: 0.0, z: 0.0 }
     vol: f32 = 0.9
+    won: bool = false
 }
 const PARTS: [str; 7] = ["drone", "lyre", "hands", "war", "horns", "choir", "weather"]
 const VOICE: [str; 13] = ["axe", "raven", "nova", "whirl", "bolt", "fall", "circle", "spear", "hammer", "breath", "wolf", "snare", ""]
@@ -97,7 +98,7 @@ pub fn Snd.hear(mut q: Snd, s: Sim) needs { engine.Engine } {
     let loud = 1.0 / (1.0 + s.events.len().to_f32() * 0.012)
     for e in s.events {
         match e.k {
-            EV_HIT => if e.w < 0.0 { q.place("crit", e.x, e.z, 0.6 * loud, 0.1) } else { q.place("hit", e.x, e.z, 0.42 * loud, 0.14) }
+            EV_HIT => if e.a == SRC_GOOSE { q.place("honk", e.x, e.z, 0.7, 0.12) } else if e.w < 0.0 { q.place("crit", e.x, e.z, 0.6 * loud, 0.1) } else { q.place("hit", e.x, e.z, 0.42 * loud, 0.14) }
             EV_KILL => {
                 let name = match e.a { K_DRAUGR | K_SHIELD | K_ARCHER | K_SKULL | K_THRALL => "bones", K_RIMLING | K_ICEHOUND => "ice", K_MAGMA => "stone", K_WRAITH => "wraith", K_NISSE => "giggle", _ => "kill" }
                 if is_big(e.a) { q.place("killbig", e.x, e.z, 1.0, 0.08) }
@@ -169,6 +170,7 @@ pub fn Snd.update(mut q: Snd, s: Sim, scene: u64, c: Cam, t: Settings, focus: bo
     q.rt = c.rt
     for b in mut q.bank { b.heat = fmax(b.heat - dt * 13.0, 0.0) }
     q.duck = fmax(q.duck - dt, 0.0)
+    if (s.mode == .Won) != q.won { q.won = !q.won; if q.won && scene > 0u64 { q.flat("win", 1.0, 0.0); q.duck = 5.0 } }
     q.chain_t -= dt
     q.burn -= dt
     let theme = if scene == 0u64 { 4u64 } else { s.realm.to_u64() }

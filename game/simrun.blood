@@ -6,7 +6,7 @@ namespace bloodgame
 pub struct Trial { hero: u8, seed: u64, first: u8, limit: f32, new: bool }
 /// What one unattended run came to.
 @derive(Copy)
-pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64 }
+pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64, boasts: [f32; 100] }
 
 pub fn run_one(t: Trial) -> Outcome {
     let s = Sim {}
@@ -21,7 +21,9 @@ pub fn run_one(t: Trial) -> Outcome {
         if jarl == 0.0 && s.jarls > 0u32 { jarl = s.time }
         for w in s.order { held[w] = held[w] + DT }
     }
-    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s) }
+    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s), boasts: [0.0; 100] }
+    let fresh = new_progress()
+    for q in 0..QUESTS { o.boasts[q] = quest_now(fresh, s, q) }
     for k in 0..21 { o.dealt[k] = s.dealt[k] }
     for k in 0..13 { o.weapons[k] = s.weapons[k] }
     for r in s.relic_order { o.relics += 1u64 << r }
@@ -86,6 +88,8 @@ fn run_sim(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
     rows.clear()
     for r in 0..PASSIVES { let v: Vec<f32> = []; for o in out { if bit(o.passives, r) { v.push(o.time) } }; rows.push((PASSIVE[r].name.clone(), v)) }
     table("gift", rows, all)
+    say("\nboasts done in one run, and the best anybody managed")
+    for q in 0..QUESTS { let best: f32 = 0.0; let c: u64 = 0u64; for o in out { best = fmax(best, o.boasts[q]); if o.boasts[q] >= QUEST[q].need { c += 1u64 } }; if c * 50u64 < n { say("${pad_to(QUEST[q].name, 28u64)} ${c * 100u64 / n}%  best ${best.to_u64()} of ${QUEST[q].need.to_u64()}") } }
     say("\nkilled by")
     for k in 0..256 { let c = out.count { o => o.by.to_u64() == k && !o.won && o.time < limit }; if c > 0u64 { say("${pad_to(cause_name(k.to_u8()), 24u64)} ${c}") } }
 }

@@ -71,7 +71,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         let ready2 = can_evolve(s, w)
         icon(mut u, ix, iy, 52.0, WEAPON[w].rune, if evo { GOLD_C } else { BONE_C }, if ready2 { GOLD_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 6.0)) } else if evo { GOLD_C.dim(0.8) } else { EDGE.dim(2.0) })
         let lvl = s.weapons[w].to_u64()
-        for k in 0..8 { u.fill(ix + 3.0 + k.to_f32() * 5.8, iy + 55.0, 4.6, 4.0, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }) }
+        for k in 0..8 { u.fill(ix + 3.0 + k.to_f32() * 5.8, iy + 54.0, 4.6, 7.0, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }) }
         ix += 60.0
     }
     ix += 14.0
@@ -79,7 +79,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         let n = s.passives[k]
         if n == 0u32 { continue }
         icon(mut u, ix, iy + 18.0, 34.0, PASSIVE[k].rune, tier_ink(PASSIVE[k].tier), EDGE.dim(1.6))
-        let _ = u.type_at(F_BOLD, 16.0, ix + 23.0, iy + 58.0, "${n}", BONE_C, 1.6)
+        let _ = u.type_at(F_BOLD, 20.0, ix + 22.0, iy + 60.0, "${n}", BONE_C, 1.6)
         ix += 40.0
     }
     // Relics, a quiet row above.
@@ -151,12 +151,12 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         let a = smooth(0.0, 0.25, b.t) * (1.0 - smooth(b.dur - 0.5, b.dur, b.t))
         let c1 = ink(b.col.r, b.col.g, b.col.b, a)
         if b.big {
-            let y = u.h * 0.3
-            u.fill(0.0, y - 84.0, mid, 136.0, BLACK_C.dim(0.0), BLACK_C.dim(0.0))
-            u.rim(F_HEAD, 78.0 + 12.0 * (1.0 - smooth(0.0, 0.4, b.t)), mid, y, b.text, c1)
+            // High and brief, so it never sits on the fight.
+            let y = u.h * 0.225
+            u.rim(F_HEAD, 56.0 + 10.0 * (1.0 - smooth(0.0, 0.4, b.t)), mid, y, b.text, c1)
             let lw = 170.0 * smooth(0.1, 0.6, b.t)
             u.fill(mid - lw, y + 18.0, lw * 2.0, 2.0, c1.dim(0.7), c1.dim(0.7))
-            if b.sub != "" { u.rim(F_TEXT, 28.0, mid, y + 52.0, b.sub, BONE_C.dim(a)) }
+            if b.sub != "" { u.rim(F_TEXT, 28.0, mid, y + 48.0, b.sub, BONE_C.dim(a)) }
         } else {
             u.rim(F_BOLD, 31.0, mid, u.h * 0.235, b.text, c1)
             if b.sub != "" { u.rim(F_TEXT, 22.0, mid, u.h * 0.235 - 34.0, b.sub, BONE_C.dim(a * 0.8)) }

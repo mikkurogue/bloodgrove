@@ -19,7 +19,7 @@ jobs:
           wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc > /dev/null
           echo 'deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-19 main' | sudo tee /etc/apt/sources.list.d/llvm.list
           sudo apt-get update -q
-          sudo apt-get install -qy clang-19 lld-19 cmake ninja-build unzip mesa-vulkan-drivers libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev libegl1-mesa-dev
+          sudo apt-get install -qy clang-19 lld-19 cmake ninja-build unzip mesa-vulkan-drivers xvfb libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev libegl1-mesa-dev
           echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
       - name: Blood
         env:
@@ -44,6 +44,12 @@ jobs:
         run: |
           ./dist/Bloodgrove/bloodgrove --shot "$PWD/dist/linux.png" --w 1280 --h 720 --warp 60 --seed 3
           test -s dist/linux.png
+      - name: Open a window and play for a while
+        run: |
+          SDL_AUDIODRIVER=dummy xvfb-run -a -s '-screen 0 1280x720x24' ./dist/Bloodgrove/bloodgrove --autopilot --windowed --novsync --w 960 --h 540 --exit-after 20 --save "$PWD/dist/save/" || true
+          cat dist/save/bloodgrove.log
+          test -s dist/save/save.txt
+          ! grep -q 'could not start\|sound.pack\|sound device\|blood trap' dist/save/bloodgrove.log
       - uses: actions/upload-artifact@v4
         with:
           name: bloodgrove-linux-x64
