@@ -1,0 +1,17 @@
+# build products
+/out/
+/dist/
+/vendor/
+/pkg/engine/vendor/
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+*.so
+*.log
+# baked audio and scratch captures
+/shots/
