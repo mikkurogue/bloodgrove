@@ -208,6 +208,45 @@ fn run_bench(args: [str]) needs { std.sys.Stdio, engine.Engine } {
     say("one after the other  p50 ${ms(at_share(all, 0.5))}  p99 ${ms(at_share(all, 0.99))} ms")
 }
 
+fn put_le(mut out: Vec<u8>, v: u64, n: u64) { let x = v; for _ in 0..n { out.push((x & 255u64).to_u8()); x = x >> 8u64 } }
+
+/// --listen out.wav --secs N: what a hunt sounds like, mixed without a sound card, so it can be heard and measured later.
+fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
+    let a = App {}
+    a.p = new_progress()
+    a.p.taught = 255u64
+    let quiet = a.snd.load(dir_of(1u64), false)
+    if quiet != "" { say(quiet); return }
+    a.prepare(args)
+    let ticks = arg_n(args, "--secs", 60u64) * TICKS
+    let bytes = ticks * 3200u64
+    let out: Vec<u8> = []
+    for b in std.bytes.of_str("RIFF").view_of() { out.push(b) }
+    put_le(mut out, 36u64 + bytes, 4u64)
+    for b in std.bytes.of_str("WAVEfmt ").view_of() { out.push(b) }
+    put_le(mut out, 16u64, 4u64)
+    put_le(mut out, 1u64, 2u64)
+    put_le(mut out, 2u64, 2u64)
+    put_le(mut out, 48000u64, 4u64)
+    put_le(mut out, 192000u64, 4u64)
+    put_le(mut out, 4u64, 2u64)
+    put_le(mut out, 16u64, 2u64)
+    for b in std.bytes.of_str("data").view_of() { out.push(b) }
+    put_le(mut out, bytes, 4u64)
+    let buf = Vec.filled(1600u64, 0.0f32)
+    let cam = a.cam
+    for _ in 0..ticks {
+        let inp = bot_think(a.s, mut a.b)
+        a.step(inp)
+        a.snd.update(a.s, if a.s.mode == .Cards { 2u64 } else { 1u64 }, cam, a.p.set, true, DT)
+        engine.Engine.mix(mut buf.slice_mut(0u64, 1600u64))
+        for v in buf { let q = (clamp(v, -1.0, 1.0) * 32767.0).to_i32(); put_le(mut out, (if q < 0i32 { q + 65536i32 } else { q }).to_u64(), 2u64) }
+    }
+    std.sys.Fs.write_atomic(arg(args, "--listen") ?? "listen.wav", out.view_of()) catch { _ => { say("the file could not be written") } }
+    for m in a.snd.missing { say("no sound called $m") }
+    say(trace_line(a.s))
+}
+
 /// The game itself.
 fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     let a = App {}
@@ -307,6 +346,7 @@ pub fn run_app(args: [str]) needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks, 
     let path = arg(args, "--shot") ?? ""
     if path != "" { run_shot(args, path) }
     else if flag(args, "--bench") { run_bench(args) }
+    else if flag(args, "--listen") { run_listen(args) }
     else if flag(args, "--verify") { run_verify(args) }
     else if flag(args, "--sim") { run_sim(args) }
     else { run_live(args) }
