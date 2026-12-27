@@ -1,8 +1,6 @@
 namespace bloodgame
 
 const BLOODC: Rgb = Rgb { r: 0.62, g: 0.05, b: 0.08 }
-const FROST_T: Rgb = Rgb { r: 0.62, g: 0.85, b: 1.0 }
-const EMBER_T: Rgb = Rgb { r: 1.0, g: 0.45, b: 0.1 }
 
 /// The colour a foe reads as from far away, and the colour of what comes out of it.
 pub fn foe_tone(k: u8) -> Rgb {
@@ -34,104 +32,61 @@ pub fn foe_tone(k: u8) -> Rgb {
     }
 }
 
-fn draw_shieldbearer(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, up: f32, fl: f32) {
-    draw_draugr(mut f, base, b, s, age, ph, rgb(0.5, 0.52, 0.46), rgb(1.0, 0.55, 0.2), fl)
-    // A big round shield that fills the view from the front.
-    let c = b.at(base, s * (0.72 + 0.15 * up), s * 1.35, -s * 0.12)
-    draw_shield(mut f, c, b.tilt(1.5707963), s * 0.86, rgb(0.6, 0.12, 0.1), rgb(0.85, 0.7, 0.4), fl)
-}
-
-/// A skeleton: used for archers, and with a robe for the volva and the hag.
-fn draw_bones(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, aim: f32, fl: f32) {
-    let step = age * 6.0 + ph
-    let hip = base.add(v3(0.0, s * 1.0, 0.0))
-    let hb = b.tilt(0.12)
-    let bone = BONE.mul(0.92)
-    for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        let sw = sin(step + k.to_f32() * PI) * 0.4 * (1.0 - aim)
-        let kn = b.at(hip, sw * s * 0.3 + s * 0.05, -s * 0.48, s * 0.17 * sg)
-        let an = b.at(base, sw * s * 0.6 + s * 0.15 * aim * sg, s * 0.07, s * 0.2 * sg)
-        f.tube(b.at(hip, 0.0, 0.0, s * 0.14 * sg), kn, s * 0.06, s * 0.05, bone, fl, 0.0, 0.0)
-        f.tube(kn, an, s * 0.05, s * 0.045, bone, fl, 0.0, 0.0)
-        f.ball(kn, s * 0.075, bone, fl, 0.0)
-        f.ell(b.at(an, s * 0.08, -s * 0.02, 0.0), b, s * 0.15, s * 0.05, s * 0.07, bone.mul(0.9), fl, 0.0)
-    }
-    f.ell(hip, hb, s * 0.14, s * 0.1, s * 0.22, bone.mul(0.9), fl, 0.0)
-    let chest = hb.at(hip, s * 0.02, s * 0.62, 0.0)
-    f.tube(hip, chest, s * 0.055, s * 0.05, bone, fl, 0.0, 0.0)
-    for r in 0..4 { let y = s * (0.28 + 0.13 * r.to_f32()); let w = s * (0.2 + 0.045 * r.to_f32()); f.tube(hb.at(hip, 0.0, y, 0.0), hb.at(hip, 0.0, y + s * 0.045, 0.0), w, w * 1.02, bone.mul(0.94), fl, 0.0, 0.0) }
-    f.tube(hb.at(hip, 0.0, s * 0.2, 0.0), hb.at(hip, 0.0, s * 0.74, 0.0), s * 0.17, s * 0.27, rgb(0.13, 0.08, 0.08), 0.0, 0.0, 0.0)
-    let hr = b.at(chest, s * (0.3 - 0.35 * aim), s * (-0.25 + 0.3 * aim), s * 0.3)
-    let hl = b.at(chest, s * (0.35 + 0.35 * aim), s * (-0.25 + 0.3 * aim), -s * (0.32 - 0.2 * aim))
-    for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        let sh = hb.at(chest, 0.0, s * 0.12, s * 0.3 * sg)
-        let hand = if k == 0u64 { hr } else { hl }
-        let el = mid3(sh, hand).add(v3(0.0, -s * 0.12, 0.0))
-        f.ball(sh, s * 0.09, bone, fl, 0.0)
-        f.tube(sh, el, s * 0.05, s * 0.042, bone, fl, 0.0, 0.0)
-        f.tube(el, hand, s * 0.042, s * 0.04, bone, fl, 0.0, 0.0)
-        f.ball(hand, s * 0.07, bone, fl, 0.0)
-    }
-    let head = hb.at(chest, s * 0.08, s * 0.42, 0.0)
-    draw_skull(mut f, head, hb, s * 0.24, bone, rgb(1.0, 0.35, 0.2), 0.3, fl)
-}
-fn draw_skull(mut f: Frame, p: V3, b: Basis, r: f32, col: Rgb, eye: Rgb, gape: f32, fl: f32) {
-    f.ell(b.at(p, -r * 0.05, r * 0.1, 0.0), b, r * 1.02, r * 0.96, r * 0.88, col, fl, 0.0)
-    f.obox(b.at(p, r * 0.55, -r * 0.42, 0.0), b, r * 0.34, r * 0.24, r * 0.42, col.mul(0.95), fl, 0.0)
-    f.obox(b.at(p, r * 0.5, -r * (0.75 + 0.45 * gape), 0.0), b.tilt(0.5 * gape), r * 0.34, r * 0.12, r * 0.4, col.mul(0.85), fl, 0.0)
-    for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        f.ell(b.at(p, r * 0.74, r * 0.06, r * 0.36 * sg), b, r * 0.24, r * 0.27, r * 0.26, DARK, 0.0, 0.0)
-        f.eye(b.at(p, r * 0.86, r * 0.05, r * 0.36 * sg), r * 0.15, eye)
-    }
-}
+/// A skeleton with a bow.
 fn draw_archer(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, aim: f32, fl: f32) {
-    draw_bones(mut f, base, b, s, age, ph, aim, fl)
-    let c = b.at(base, s * (0.42 + 0.35 * aim), s * (1.4 + 0.3 * aim), -s * (0.3 - 0.2 * aim))
-    let up = b.up.scale(0.8 + 0.2 * aim).add(b.fw.scale(0.6 * (1.0 - aim))).norm()
-    let t = c.add(up.scale(s * 0.85)).sub(b.fw.scale(s * 0.3))
-    let l = c.sub(up.scale(s * 0.85)).sub(b.fw.scale(s * 0.3))
-    let string = b.at(c, -s * (0.32 + 0.45 * aim), 0.0, 0.0)
-    f.tube(c, t, s * 0.055, s * 0.025, WOOD.mul(1.1), fl, 0.0, 0.0)
-    f.tube(c, l, s * 0.055, s * 0.025, WOOD.mul(1.1), fl, 0.0, 0.0)
-    f.tube(t, string, s * 0.012, s * 0.012, WHITE, fl, 0.0, 0.0)
-    f.tube(l, string, s * 0.012, s * 0.012, WHITE, fl, 0.0, 0.0)
-    if aim > 0.05 { f.tube(string, b.at(c, s * 0.5, 0.0, 0.0), s * 0.022, s * 0.022, BONE, fl, 0.0, 0.0); f.glowball(b.at(c, s * 0.52, 0.0, 0.0), s * 0.07 * aim, rgb(1.0, 0.3, 0.2), 2.6) }
-    f.spike(b.at(base, -s * 0.1, s * 1.9, 0.0), b.at(base, -s * 0.5, s * 1.2, 0.0), s * 0.32, rgb(0.24, 0.27, 0.22), fl, 0.0, 0.0)
+    let step = age * 6.0 + ph
+    let walk = 1.0 - aim
+    let hip = base.add(v3(0.0, s * (0.98 + 0.03 * std.f32.abs(cos(step)) * walk), 0.0))
+    let hb = b.tilt(0.1).roll(sin(step) * 0.07 * walk).spin(0.5 * aim)
+    for k in 0..2 {
+        let sg = side_of(k)
+        let st = step + k.to_f32() * PI
+        let hj = b.at(hip, 0.0, 0.0, s * 0.13 * sg)
+        let an = b.at(base, sin(st) * s * 0.4 * walk - s * 0.2 * aim * sg, s * (0.07 + 0.18 * fmax(cos(st), 0.0) * walk), s * 0.18 * sg)
+        let kn = elbow(hj, an, s * 0.5, s * 0.46, b.fw)
+        f.bone(P_BONES_LIMB, hj, kn, b.fw, 0.47, s, sg, fl)
+        f.bone(P_BONES_SHIN, kn, an, b.fw, 0.43, s, sg, fl)
+    }
+    f.part(P_BONES_TORSO, hip, hb, s, fl)
+    f.part(P_BONES_HEAD, hb.at(hip, s * 0.1, s * 1.06, 0.0), b.tilt(0.08), s * 1.1, fl)
+    let hl = b.at(hip, s * (0.45 + 0.4 * aim), s * (0.3 + 0.35 * aim), -s * (0.35 - 0.2 * aim))
+    let up = b.up.scale(0.8 + 0.2 * aim).add(b.fw.scale(0.5 * (1.0 - aim))).norm()
+    let bow = Basis { fw: up.cross(b.sd).scale(-1.0), up, sd: b.sd }
+    let string = bow.at(hl, -s * (0.32 + 0.42 * aim), 0.0, 0.0)
+    let hr = if aim > 0.05 { string } else { b.at(hip, s * 0.3, s * 0.12, s * 0.36) }
+    for k in 0..2 {
+        let sg = side_of(k)
+        let sh = hb.at(hip, 0.0, s * 0.78, s * 0.33 * sg)
+        let hand = if k == 0u64 { hr } else { hl }
+        let el = elbow(sh, hand, s * 0.46, s * 0.52, v3(0.0, -1.0, 0.0).add(b.sd.scale(0.6 * sg)))
+        f.bone(P_BONES_LIMB, sh, el, b.fw, 0.47, s, sg, fl)
+        f.bone(P_BONES_HAND, el, hand, grasp(el, hand, up), 0.5, s, sg, fl)
+    }
+    f.part(P_BOW, hl, bow, s, fl)
+    f.tube(bow.at(hl, -s * 0.28, s * 0.9, 0.0), string, s * 0.012, s * 0.012, BONE, fl, 0.0, 0.0)
+    f.tube(bow.at(hl, -s * 0.28, -s * 0.9, 0.0), string, s * 0.012, s * 0.012, BONE, fl, 0.0, 0.0)
+    if aim > 0.05 { f.tube(string, b.at(hl, s * 0.3, 0.0, 0.0), s * 0.022, s * 0.022, BONE, fl, 0.0, 0.0); f.glowball(b.at(hl, s * 0.32, 0.0, 0.0), s * 0.06 * aim, rgb(1.0, 0.3, 0.2), 2.0) }
 }
 /// A robed witch. The volva raises a staff and sings; the hag throws with both hands.
-fn draw_witch(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, cast: f32, robe: Rgb, light: Rgb, hag: bool, fl: f32) {
-    let sway = sin(age * 2.4) * 0.08
-    let hb = b.roll(sway).tilt(if hag { 0.42 } else { 0.06 })
-    let bob = 0.06 * sin(age * 3.0) * s
-    f.tube(base.add(v3(0.0, s * 0.02, 0.0)), hb.at(base, 0.0, s * 1.25 + bob, 0.0), s * 0.68, s * 0.24, robe, fl, 0.0, 0.0)
-    for q in 0..8 { let a = q.to_f32() * TAU / 8.0 + sway; f.spike(b.at(base, cos(a) * s * 0.5, s * 0.35, sin(a) * s * 0.5), b.at(base, cos(a) * s * 0.74 - s * 0.1, -s * 0.06, sin(a) * s * 0.74), s * 0.16, robe.mul(0.8), fl, 0.0, 0.0) }
-    let chest = hb.at(base, 0.0, s * 1.45 + bob, 0.0)
-    f.ell(chest, hb, s * 0.3, s * 0.36, s * 0.38, robe.mul(1.1), fl, 0.0)
-    let head = hb.at(chest, s * 0.12, s * 0.5, 0.0)
-    f.ell(b.at(head, -s * 0.06, s * 0.04, 0.0), hb, s * 0.27, s * 0.32, s * 0.28, robe.mul(0.7), fl, 0.0)
-    f.ell(b.at(head, s * 0.1, -s * 0.02, 0.0), hb, s * 0.16, s * 0.2, s * 0.17, DARK, 0.0, 0.0)
+fn draw_witch(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, cast: f32, hag: bool, fl: f32) {
+    let hb = b.roll(sin(age * 2.4) * 0.06).tilt(if hag { 0.24 } else { 0.04 })
+    let at = base.add(v3(0.0, s * (0.03 + 0.05 * sin(age * 3.0)), 0.0))
+    let first = if hag { P_HAG_ROBE } else { P_VOLVA_ROBE }
+    f.part(first, at, hb, s, fl)
+    f.part(first + 1u64, hb.at(at, s * 0.1, s * 1.86, 0.0), b.tilt(0.05 - 0.25 * cast).roll(0.06 * sin(age * 1.7)), s * 1.1, fl)
+    let staff = b.tilt(0.1 - 0.2 * cast)
     for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        f.eye(hb.at(head, s * 0.24, s * 0.01, s * 0.08 * sg), s * 0.045, light)
-        let hand = b.at(chest, s * (0.35 + 0.2 * cast), s * (-0.1 + 0.75 * cast), s * (0.45 + 0.15 * cast) * sg)
-        f.tube(hb.at(chest, 0.0, s * 0.18, s * 0.3 * sg), hand, s * 0.13, s * 0.19, robe, fl, 0.0, 0.0)
-        for q in 0..3 { f.spike(hand, b.at(hand, s * 0.14, s * (0.02 + 0.12 * cast), s * (q.to_f32() - 1.0) * 0.07), s * 0.03, BONE.mul(0.7), fl, 0.0, 0.0) }
-        // Antlers for the singer, a crooked nose of a hat for the other.
-        if !hag { let r = hb.at(head, -s * 0.04, s * 0.25, s * 0.14 * sg); let m = hb.at(r, -s * 0.1, s * 0.34, s * 0.24 * sg); f.tube(r, m, s * 0.045, s * 0.035, BONE.mul(0.8), fl, 0.0, 0.0); f.spike(m, hb.at(m, s * 0.1, s * 0.34, s * 0.04 * sg), s * 0.035, BONE.mul(0.85), fl, 0.0, 0.0); f.spike(m, hb.at(m, -s * 0.08, s * 0.16, s * 0.22 * sg), s * 0.03, BONE.mul(0.85), fl, 0.0, 0.0) }
-        else { f.glowball(hand, s * (0.05 + 0.1 * cast), light, 2.4) }
-    }
-    if hag { f.spike(hb.at(head, -s * 0.05, s * 0.2, 0.0), hb.at(head, -s * 0.5, s * 0.75 + bob, 0.0), s * 0.26, robe.mul(0.7), fl, 0.0, 0.0) }
-    else {
-        let h = b.at(chest, s * 0.5, s * (0.75 * cast - 0.1), s * 0.5)
-        f.tube(b.at(h, 0.0, -s * 1.0, 0.0), b.at(h, 0.0, s * 0.7, 0.0), s * 0.035, s * 0.04, WOOD, fl, 0.0, 0.0)
-        f.glowball(b.at(h, 0.0, s * 0.85, 0.0), s * (0.1 + 0.1 * cast), light, 2.6)
+        let sg = side_of(k)
+        let sh = hb.at(at, 0.0, s * 1.52, s * 0.28 * sg)
+        let hand = b.at(at, s * (0.5 + 0.1 * cast), s * (1.2 + 0.75 * cast + 0.04 * sin(age * 3.0 + k.to_f32())), s * (0.46 + 0.1 * cast) * sg)
+        f.bone(first + 2u64, sh, hand, if k == 0u64 && !hag { grasp(sh, hand, staff.up) } else { v3(0.0, -1.0, 0.0).add(b.fw.scale(0.4)) }, 0.7, s, sg, fl)
+        if hag { f.glowball(hand.add(b.fw.scale(s * 0.1)), s * (0.03 + 0.1 * cast), rgb(0.5, 0.9, 0.25), 1.8) }
+        else if k == 0u64 { f.part(P_STAFF, hand, staff, s, fl); if cast > 0.05 { f.glowball(staff.at(hand, 0.0, s * 0.82, 0.0), s * 0.16 * cast, rgb(0.75, 0.4, 0.95), 1.8) } }
     }
 }
-/// A legless dragon of any size: a chain of segments that follows its head.
-fn draw_serpent(mut f: Frame, base: V3, b: Basis, s: f32, len: u64, age: f32, open: f32, scale_c: Rgb, belly: Rgb, eye: Rgb, wings: bool, fl: f32) {
+/// A legless dragon of any size: a chain of rings that follows its head.
+fn draw_serpent(mut f: Frame, base: V3, b: Basis, s: f32, len: u64, age: f32, open: f32, dread: bool, fl: f32) {
+    let first = if dread { P_NIDHOGG_HEAD } else { P_LINDWORM_HEAD }
     let head = b.at(base, s * 0.5, s * 1.55 + sin(age * 3.0) * s * 0.08, sin(age * 2.0) * s * 0.12)
     let at = head
     for q in 0..len {
@@ -139,143 +94,125 @@ fn draw_serpent(mut f: Frame, base: V3, b: Basis, s: f32, len: u64, age: f32, op
         let k = t / len.to_f32()
         let y = if q < 3u64 { s * (1.5 - 0.42 * t) } else { s * (0.32 + 0.18 * sin(t * 1.2 - age * 4.0)) * (1.0 - 0.4 * k) }
         let to = b.at(base, s * (0.5 - 0.46 * t), y, sin(t * 0.85 - age * 3.6) * s * 0.5 * fmin(k * 2.0, 1.0))
-        let r = s * 0.42 * (1.0 - 0.78 * k) + s * 0.05
-        f.limb(at, to, r, r, scale_c.mul(0.9 + 0.12 * (q % 2u64).to_f32()), fl)
-        let m = mid3(at, to)
-        f.spike(m.add(v3(0.0, r * 0.7, 0.0)), m.add(v3(0.0, r * 1.9, 0.0)).sub(b.fw.scale(r * 0.8)), r * 0.45, belly.mul(0.8), fl, 0.0, 0.0)
+        // The spines point up, or back where the neck stands upright. The belly plates face the other way.
+        f.bone(first + 2u64, at, to, v3(0.0, -1.0, 0.0).add(b.fw.scale(0.9)), 0.5, s * (1.05 * (1.0 - 0.78 * k) + 0.12), 1.0, fl)
         at = to
     }
-    let hb = b.tilt(0.12)
-    f.ell(head, hb, s * 0.5, s * 0.34, s * 0.38, scale_c, fl, 0.0)
-    f.tube(hb.at(head, s * 0.25, s * 0.02, 0.0), hb.at(head, s * 0.95, -s * 0.06, 0.0), s * 0.29, s * 0.16, scale_c.mul(1.06), fl, 0.0, 0.0)
-    let jb = hb.tilt(0.18 + 0.5 * open)
-    f.tube(jb.at(head, s * 0.15, -s * 0.18, 0.0), jb.at(head, s * 0.85, -s * 0.2, 0.0), s * 0.2, s * 0.11, belly, fl, 0.0, 0.0)
+    let hb = b.tilt(0.12 - 0.15 * open).roll(0.05 * sin(age * 2.0))
+    f.part(first, head, hb, s, fl)
+    f.part(first + 1u64, hb.at(head, s * 0.12, -s * 0.2, 0.0), hb.tilt(0.16 + 0.5 * open), s, fl)
+    if !dread { return }
+    let hide = rgb(0.12, 0.2, 0.19)
+    let skin = rgb(0.2, 0.26, 0.2)
     for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        f.eye(hb.at(head, s * 0.32, s * 0.2, s * 0.22 * sg), s * 0.075, eye)
-        f.spike(hb.at(head, -s * 0.1, s * 0.22, s * 0.2 * sg), hb.at(head, -s * 0.75, s * 0.62, s * 0.42 * sg), s * 0.1, BONE.mul(0.85), fl, 0.0, 0.0)
-        for q in 0..3 { f.spike(hb.at(head, s * (0.5 + 0.17 * q.to_f32()), -s * 0.12, s * 0.12 * sg), hb.at(head, s * (0.5 + 0.17 * q.to_f32()), -s * 0.36, s * 0.13 * sg), s * 0.035, BONE, fl, 0.0, 0.0) }
-        if wings {
-            let flap = 0.35 + 0.3 * sin(age * 2.6)
-            let wb = b.roll(-sg * flap)
-            let r0 = b.at(base, -s * 0.5, s * 1.0, s * 0.3 * sg)
-            let tip = wb.at(r0, -s * 0.2, s * 0.5, s * 1.5 * sg)
-            f.tube(r0, tip, s * 0.09, s * 0.05, scale_c, fl, 0.0, 0.0)
-            for q in 0..4 {
-                let e = wb.at(r0, -s * (0.7 + 0.45 * q.to_f32()), s * (0.2 - 0.1 * q.to_f32()), s * (2.3 - 0.55 * q.to_f32()) * sg)
-                f.tube(tip, e, s * 0.045, s * 0.015, scale_c, fl, 0.0, 0.0)
-                let e2 = wb.at(r0, -s * (0.7 + 0.45 * (q.to_f32() + 1.0)), s * (0.2 - 0.1 * (q.to_f32() + 1.0)), s * (2.3 - 0.55 * (q.to_f32() + 1.0)) * sg)
-                let n = v3(0.0, 1.0, 0.0)
-                if f.cls < 3u64 { f.tri(tip, n, belly.mul(0.55), 1.0, 0.0, fl); f.tri(e, n, belly.mul(0.55), 1.0, 0.0, fl); f.tri(e2, n, belly.mul(0.55), 1.0, 0.0, fl) }
-            }
+        let sg = side_of(k)
+        let wb = b.roll(-sg * (0.35 + 0.3 * sin(age * 2.6)))
+        let r0 = b.at(base, -s * 0.5, s * 1.0, s * 0.3 * sg)
+        let tip = wb.at(r0, -s * 0.2, s * 0.5, s * 1.5 * sg)
+        f.tube(r0, tip, s * 0.1, s * 0.05, hide, fl, 0.0, 0.0)
+        for q in 0..4 {
+            let e = wb.at(r0, -s * (0.7 + 0.45 * q.to_f32()), s * (0.2 - 0.1 * q.to_f32()), s * (2.3 - 0.55 * q.to_f32()) * sg)
+            f.spike(tip, e, s * 0.05, hide, fl, 0.0, 0.0)
+            let e2 = wb.at(r0, -s * (0.7 + 0.45 * (q.to_f32() + 1.0)), s * (0.2 - 0.1 * (q.to_f32() + 1.0)), s * (2.3 - 0.55 * (q.to_f32() + 1.0)) * sg)
+            let n = v3(0.0, 1.0, 0.0)
+            if f.cls < 3u64 { f.tri(tip, n, skin, 1.0, 0.0, fl); f.tri(e, n, skin, 1.0, 0.0, fl); f.tri(e2, n, skin, 1.0, 0.0, fl) }
         }
     }
 }
 /// Small, bearded, and gone.
 fn draw_nisse(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, load: f32, fl: f32) {
     let run = age * 18.0
-    for k in 0..2 { let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }; f.limb(b.at(base, 0.0, s * 0.7, s * 0.25 * sg), b.at(base, sin(run + k.to_f32() * PI) * s * 0.55, s * 0.1 + fmax(cos(run + k.to_f32() * PI), 0.0) * s * 0.25, s * 0.25 * sg), s * 0.2, s * 0.2, rgb(0.25, 0.2, 0.18), fl) }
-    let y = s * 1.05 + std.f32.abs(sin(run)) * s * 0.12
-    f.ell(b.at(base, 0.0, y, 0.0), b, s * 0.48, s * 0.55, s * 0.52, rgb(0.3, 0.42, 0.5), fl, 0.0)
-    let head = b.at(base, s * 0.1, y + s * 0.65, 0.0)
-    f.ball(head, s * 0.42, rgb(0.95, 0.74, 0.6), fl, 0.0)
-    f.ball(b.at(head, s * 0.42, -s * 0.02, 0.0), s * 0.15, rgb(0.95, 0.5, 0.42), fl, 0.0)
-    f.spike(b.at(head, s * 0.2, -s * 0.08, 0.0), b.at(head, s * 0.4, -s * 1.0, 0.0), s * 0.38, rgb(0.96, 0.96, 0.93), fl, 0.0, 0.0)
-    f.spike(b.at(head, -s * 0.05, s * 0.15, 0.0), b.at(head, -s * 0.5, s * 1.35 + sin(run) * s * 0.1, 0.0), s * 0.46, rgb(0.85, 0.14, 0.1), fl, 0.0, 0.0)
+    for k in 0..2 { let sg = side_of(k); let a = run + k.to_f32() * PI; f.bone(P_SMALL_LEG, b.at(base, 0.0, s * 0.72, s * 0.22 * sg), b.at(base, sin(a) * s * 0.5, s * (0.1 + fmax(cos(a), 0.0) * 0.25), s * 0.22 * sg), b.fw, 0.6, s, sg, fl) }
+    let y = s * (1.05 + std.f32.abs(sin(run)) * 0.12)
+    f.part(P_NISSE_BODY, b.at(base, 0.0, y, 0.0), b.roll(sin(run) * 0.1).tilt(0.12), s, fl)
     let sack = s * (0.4 + 0.45 * fmin(load / 40.0, 1.0))
-    f.ell(b.at(base, -s * 0.55, y + s * 0.25, 0.0), b, sack, sack, sack, rgb(0.52, 0.4, 0.24), fl, 0.0)
-    f.shape(M_GEM, b.at(base, -s * 0.55, y + s * 0.25 + sack, 0.0), basis(age), s * 0.2, s * 0.3, s * 0.2, rgb(0.4, 0.85, 1.0), MAT_ICE)
+    f.part(P_NISSE_SACK, b.at(base, -s * 0.35 - sack * 0.6, y + s * 0.2, 0.0), b.tilt(0.15 * sin(run)), sack, fl)
+    f.shape(M_GEM, b.at(base, -s * 0.35 - sack * 0.6, y + s * 0.25 + sack, 0.0), basis(age), s * 0.2, s * 0.3, s * 0.2, rgb(0.4, 0.85, 1.0), MAT_ICE)
 }
 fn draw_rimling(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, fuse: f32, fl: f32) {
     let hop = std.f32.abs(sin(age * 9.0))
     let swell = 1.0 + 0.55 * fuse
     let c = base.add(v3(0.0, s * (0.75 + 0.35 * hop * (1.0 - fuse)), 0.0))
-    f.mat = MAT_ICE
-    f.rock(c, b, s * 0.8 * swell, s * (0.68 + 0.16 * hop) * swell, s * 0.8 * swell, rgb(0.62, 0.85, 1.0).mix(WHITE, fuse), 3.0, fl)
-    for q in 0..6 { let a = q.to_f32() * TAU / 6.0; let d = b.fw.scale(cos(a) * 0.7).add(b.sd.scale(sin(a) * 0.7)).add(v3(0.0, 0.8, 0.0)).norm(); f.spike(c.add(d.scale(s * 0.55 * swell)), c.add(d.scale(s * (1.15 + 0.1 * (q % 2u64).to_f32()) * swell)), s * 0.17, rgb(0.8, 0.94, 1.0), fl, 0.0, 0.0) }
-    f.mat = 0.0
-    for k in 0..2 { let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }; f.ball(b.at(c, s * 0.66 * swell, s * 0.15, s * 0.25 * sg), s * 0.13, DARK, 0.0, 0.0); f.limb(b.at(c, 0.0, -s * 0.5, s * 0.3 * sg), b.at(base, 0.0, s * 0.05, s * 0.32 * sg), s * 0.14, s * 0.12, rgb(0.5, 0.7, 0.9), fl) }
-    f.ell(b.at(c, s * 0.76 * swell, -s * 0.18, 0.0), b, s * 0.06, s * (0.05 + 0.1 * fuse), s * 0.2, DARK, 0.0, 0.0)
+    f.part(P_RIMLING, c, Basis { fw: b.fw, up: b.up.scale(0.92 + 0.18 * hop), sd: b.sd }, s * swell, fmax(fl, fuse * 0.8))
+    for k in 0..2 { let sg = side_of(k); f.bone(P_SMALL_LEG, b.at(c, 0.0, -s * 0.4, s * 0.3 * sg), b.at(base, 0.0, s * 0.1, s * 0.32 * sg), b.fw, 0.6, s * 0.8, sg, fl) }
 }
 fn draw_imp(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, arm: f32, fl: f32) {
-    let c = base.add(v3(0.0, s * 1.05, 0.0))
-    let skin = rgb(0.5, 0.12, 0.07)
-    let hot = rgb(1.0, 0.5, 0.12)
-    f.ell(c, b.tilt(0.25), s * 0.46, s * 0.58, s * 0.48, skin, fl, 0.0)
-    f.glowball(b.at(c, s * 0.34, 0.0, 0.0), s * 0.24, hot, 2.0)
-    let head = b.at(c, s * 0.2, s * 0.72, 0.0)
-    f.ell(head, b, s * 0.4, s * 0.36, s * 0.46, skin.mul(1.2), fl, 0.0)
-    f.ell(b.at(head, s * 0.32, -s * 0.12, 0.0), b, s * 0.08, s * 0.08, s * 0.28, rgb(1.0, 0.75, 0.25), fl, 0.0)
+    let st = age * 12.0
+    let bb = b.tilt(0.18 - 0.25 * arm).roll(sin(st) * 0.1)
+    let c = base.add(v3(0.0, s * (1.05 + 0.08 * std.f32.abs(cos(st))), 0.0))
+    f.part(P_IMP_BODY, c, bb, s, fl)
     for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        f.eye(b.at(head, s * 0.33, s * 0.1, s * 0.18 * sg), s * 0.09, rgb(1.0, 0.85, 0.3))
-        f.spike(b.at(head, 0.0, s * 0.2, s * 0.3 * sg), b.at(head, -s * 0.12, s * 0.85, s * 0.52 * sg), s * 0.13, rgb(0.18, 0.08, 0.07), fl, 0.0, 0.0)
-        f.limb(b.at(c, 0.0, -s * 0.35, s * 0.25 * sg), b.at(base, sin(age * 12.0 + k.to_f32() * PI) * s * 0.25, s * 0.08, s * 0.28 * sg), s * 0.16, s * 0.12, skin.mul(0.7), fl)
-        f.limb(b.at(c, 0.0, s * 0.25, s * 0.42 * sg), b.at(c, s * 0.4, s * (0.2 + 0.8 * arm), s * 0.6 * sg), s * 0.12, s * 0.1, skin, fl)
+        let sg = side_of(k)
+        let a = st + k.to_f32() * PI
+        f.bone(P_IMP_LEG, b.at(c, 0.0, -s * 0.34, s * 0.24 * sg), b.at(base, sin(a) * s * 0.32, s * (0.05 + 0.2 * fmax(cos(a), 0.0)), s * 0.28 * sg), b.fw, 0.7, s, sg, fl)
+        f.bone(P_IMP_ARM, bb.at(c, 0.0, s * 0.28, s * 0.42 * sg), b.at(c, s * 0.42, s * (0.05 + 1.0 * arm), s * 0.6 * sg), b.fw, 0.76, s, sg, fl)
     }
-    if arm > 0.1 { f.glowball(b.at(c, s * 0.42, s * (0.35 + 0.8 * arm), s * 0.6), s * 0.24 * arm, hot, 3.0) }
-    f.spike(b.at(c, -s * 0.3, -s * 0.3, 0.0), b.at(c, -s * 1.1, s * 0.1 + sin(age * 7.0) * s * 0.2, 0.0), s * 0.13, skin, fl, 0.0, 0.0)
+    if arm > 0.1 { f.glowball(b.at(c, s * 0.46, s * (0.2 + 1.0 * arm), s * 0.6), s * 0.22 * arm, rgb(1.0, 0.5, 0.12), 2.0) }
 }
 fn draw_wraith(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, strike: f32, fl: f32) {
-    let c = base.add(v3(0.0, s * (1.6 + 0.12 * sin(age * 2.2)), 0.0))
-    f.mat = MAT_SPIRIT
-    let g = rgb(0.4, 0.95, 0.75)
-    f.ell(c, b.tilt(0.3), s * 0.4, s * 0.6, s * 0.46, g, fl, 0.0)
-    for q in 0..6 { let a = q.to_f32() * TAU / 6.0 + age; f.spike(b.at(c, cos(a) * s * 0.25, -s * 0.2, sin(a) * s * 0.3), b.at(c, cos(a) * s * 0.3 - s * 0.6, -s * 1.5 + sin(age * 3.0 + a) * s * 0.15, sin(a) * s * 0.4), s * 0.2, g.mul(0.7), fl, 0.0, 0.0) }
+    let c = base.add(v3(0.0, s * (1.62 + 0.12 * sin(age * 2.2)), 0.0))
+    let bb = b.tilt(0.2 + 0.25 * strike).roll(0.08 * sin(age * 1.6))
+    f.part(P_WRAITH_BODY, c, bb, s, fl)
     for k in 0..2 {
-        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
-        let h = b.at(c, s * (0.6 + 0.5 * strike), s * (0.1 + 0.7 * strike), s * 0.6 * sg)
-        f.limb(b.at(c, 0.0, s * 0.35, s * 0.4 * sg), h, s * 0.12, s * 0.09, g, fl)
-        for q in 0..3 { f.spike(h, b.at(h, s * 0.45, -s * 0.12, s * (q.to_f32() - 1.0) * 0.14), s * 0.045, g, fl, 0.0, 0.0) }
+        let sg = side_of(k)
+        f.bone(P_WRAITH_ARM, bb.at(c, s * 0.05, s * 0.36, s * 0.38 * sg), b.at(c, s * (0.65 + 0.4 * strike), s * (0.15 + 0.1 * sin(age * 2.0 + sg) + 0.5 * strike), s * 0.55 * sg), v3(0.0, -1.0, 0.0).add(b.fw.scale(0.3)), 0.72, s, sg, fl)
     }
-    f.mat = 0.0
-    let head = b.at(c, s * 0.18, s * 0.75, 0.0)
-    f.ell(b.at(head, -s * 0.1, s * 0.03, 0.0), b, s * 0.33, s * 0.38, s * 0.33, rgb(0.08, 0.16, 0.15), fl, 0.0)
-    draw_skull(mut f, head, b, s * 0.22, rgb(0.75, 0.95, 0.85), rgb(0.5, 1.0, 0.8), 0.3 + 0.7 * strike, fl)
 }
 fn draw_thrall(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, fl: f32) {
-    draw_draugr(mut f, base, b.tilt(0.2), s, age * 1.5, ph, rgb(0.24, 0.13, 0.11), rgb(1.0, 0.7, 0.2), fl)
+    let q0 = b.tilt(0.12)
+    let _ = draw_draugr(mut f, base, q0, s, age * 1.5, ph, 1u64, fl)
     // Its head is on fire. It does not seem to mind.
-    let head = b.tilt(0.55).at(base, s * 0.35, s * 2.0, 0.0)
-    for q in 0..6 { let a = q.to_f32() * 1.7 + age * 9.0; let h = s * (0.5 + 0.35 * std.f32.abs(sin(a))); f.spike(b.at(head, cos(a) * s * 0.14, s * 0.05, sin(a * 1.3) * s * 0.18), b.at(head, -s * 0.3 + cos(a) * s * 0.1, h, sin(a * 1.3) * s * 0.12), s * 0.15, rgb(1.0, 0.42 + 0.06 * q.to_f32(), 0.1), 0.0, 0.0, 2.2) }
-}
-fn draw_greatsword(mut f: Frame, hand: V3, b: Basis, len: f32, blade: Rgb, emit: f32, fl: f32) {
-    f.tube(b.at(hand, 0.0, -len * 0.14, 0.0), b.at(hand, 0.0, len * 0.05, 0.0), len * 0.025, len * 0.025, WOOD, fl, 0.0, 0.0)
-    f.tube(b.at(hand, 0.0, len * 0.05, -len * 0.14), b.at(hand, 0.0, len * 0.05, len * 0.14), len * 0.028, len * 0.028, GOLD.mul(0.8), fl, 1.0, 0.0)
-    let m = b.at(hand, 0.0, len * 0.5, 0.0)
-    f.blob(m, b.fw.scale(len * 0.07), b.up.scale(len * 0.5), b.sd.scale(len * 0.016), blade, fl, if emit > 0.0 { 0.0 } else { 1.0 }, emit)
+    let head = q0.tilt(0.3).at(base, s * 0.36, s * 1.98, 0.0)
+    for q in 0..5 { let a = q.to_f32() * 1.7 + age * 9.0; let h = s * (0.32 + 0.22 * std.f32.abs(sin(a))); f.spike(b.at(head, cos(a) * s * 0.1, s * 0.12, sin(a * 1.3) * s * 0.13), b.at(head, -s * 0.24 + cos(a) * s * 0.08, s * 0.12 + h, sin(a * 1.3) * s * 0.08), s * 0.09, rgb(1.0, 0.36 + 0.07 * q.to_f32(), 0.08), 0.0, 0.0, 1.5) }
 }
 
-/// Far away, only the outline and the colour matter.
-fn draw_far(mut f: Frame, k: u8, base: V3, b: Basis, s: f32, age: f32, c: Rgb, fl: f32) {
-    match k {
-        1 => {
-            let wb = b.roll(sin(age * 13.0) * 0.6)
-            f.ell(base, b, s * 0.8, s * 0.4, s * 0.4, c, fl, 0.0)
-            f.ell(base, wb, s * 0.45, s * 0.07, s * 1.7, c, fl, 0.0)
+/// The whole body as one piece: for the far crowd, and for those thrown through the air.
+const FAR: [u64; 24] = [P_FAR_DRAUGR, P_FAR_RAVEN, P_FAR_TROLL, P_FAR_WOLF, P_FAR_JOTUN, P_FAR_SHIELDBEARER, P_FAR_ARCHER, P_FAR_VOLVA, P_FAR_LINDWORM, P_FAR_NISSE, P_FAR_RIMLING, P_FAR_ICEHOUND, P_FAR_IMP, P_FAR_THRALL, P_FAR_MAGMA, P_FAR_WRAITH, P_FAR_SKULL, P_FAR_HAG, P_FAR_DRAUGR, P_FAR_WOLF, P_FAR_JOTUN, P_FAR_MAGMA, P_FAR_LINDWORM, P_FAR_WOLF]
+fn draw_far(mut f: Frame, k: u8, base: V3, b: Basis, s: f32, fl: f32) {
+    f.put_coat(k, FAR[k.to_u64()], base, b, if k == K_RAVEN { s * 1.4 } else { s }, fl)
+}
+/// Only the shieldbearer carries paint. Everyone else is the colour they were sculpted.
+fn Frame.put_coat(mut f: Frame, k: u8, m: u64, p: V3, b: Basis, s: f32, fl: f32) {
+    if k == K_SHIELD { f.painted(m, p, b, s, rgb(0.6, 0.12, 0.1), fl) } else { f.part(m, p, b, s, fl) }
+}
+
+/// The full body of any foe, standing, falling or flying.
+fn draw_kind(mut f: Frame, e: Foe, base: V3, b: Basis, b2: Basis, wind: f32, fl: f32) {
+    let s = e.r
+    let age = if e.freeze_t > 0.0 { 0.0 } else { e.age }
+    match e.k {
+        0 => { let _ = draw_draugr(mut f, base, b2, s, age, e.seed, 0u64, fl) }
+        1 => draw_raven(mut f, base, e.face, s * 1.4, age + e.seed, fl)
+        2 => draw_troll(mut f, base, b2, s, age, wind, fl)
+        3 => draw_wolf(mut f, base, b2, s, age, e.st, 0u64, fl)
+        4 => { let _ = draw_giant(mut f, base, b2, s, age * 0.6, 0u64, wind, fl) }
+        5 => { let _ = draw_draugr(mut f, base, b2, s, age, e.seed, 0u64, fl); draw_shield(mut f, b.at(base, s * (0.72 + 0.15 * wind), s * 1.2, -s * 0.12), b.tilt(1.5707963), s * 0.86, rgb(0.6, 0.12, 0.1), fl) }
+        6 => draw_archer(mut f, base, b2, s, age, e.seed, wind, fl)
+        7 => draw_witch(mut f, base, b2, s, age, wind, false, fl)
+        8 => draw_serpent(mut f, base, b2, s * 0.8, 6u64, age, wind, false, fl)
+        9 => draw_nisse(mut f, base, b2, s, age, e.carry.to_f32(), fl)
+        10 => draw_rimling(mut f, base, b2, s, age, if e.st == 1u8 { clamp(1.0 - e.t / 0.6, 0.0, 1.0) } else { 0.0 }, fl)
+        11 => draw_wolf(mut f, base, b2, s, age, if e.st == 3u8 { 1u8 } else { e.st }, 1u64, fl)
+        12 => draw_imp(mut f, base, b2, s, age, clamp(1.0 - e.t * 1.2, 0.0, 1.0), fl)
+        13 => draw_thrall(mut f, base, b2, s, age, e.seed, fl)
+        14 => { let _ = draw_giant(mut f, base, b2, s, age * 0.7, 1u64, wind, fl) }
+        15 => { if e.st == 1u8 { f.fade = 0.25 }; draw_wraith(mut f, base, b2, s, age, if e.st == 2u8 { 1.0 } else { 0.0 }, fl); f.fade = 1.0 }
+        16 => { let c = base.add(v3(0.0, s, 0.0)); f.part(P_SKULL, c, b2.roll(sin(age * 7.0 + e.seed) * 0.3).tilt(0.2 * sin(age * 11.0)), s * 1.05, fl); f.spike(b2.at(c, -s * 0.6, s * 0.1, 0.0), b2.at(c, -s * 2.0, s * 0.3, 0.0), s * 0.45, rgb(0.25, 0.85, 0.5), 0.0, 0.0, 1.0) }
+        17 => draw_witch(mut f, base, b2, s, age, wind, true, fl)
+        18 => {
+            let up: f32 = if e.st == 8u8 || e.st == 1u8 { 1.0 } else { 0.0 }
+            let hand = draw_draugr(mut f, base, b2, s * 0.95, age * 0.6, 0.0, 2u64, fl)
+            f.part(P_GREATSWORD, hand, b2.tilt(0.55 - 1.3 * up), s * 1.9, fl)
         }
-        3 | 11 => {
-            let g = sin(age * 11.0) * 0.3
-            f.ell(b.at(base, 0.0, s * 0.85, 0.0), b.tilt(g * 0.3), s * 0.95, s * 0.4, s * 0.38, c, fl, 0.0)
-            f.ell(b.at(base, s * 0.95, s * 1.15, 0.0), b, s * 0.4, s * 0.27, s * 0.26, c, fl, 0.0)
-            f.tube(b.at(base, s * 0.5, s * 0.6, 0.0), b.at(base, s * (0.5 + g), 0.0, 0.0), s * 0.24, s * 0.14, c.mul(0.7), fl, 0.0, 0.0)
-            f.tube(b.at(base, -s * 0.5, s * 0.6, 0.0), b.at(base, -s * (0.5 + g), 0.0, 0.0), s * 0.24, s * 0.14, c.mul(0.7), fl, 0.0, 0.0)
+        19 => draw_wolf(mut f, base, b2, s * 0.95, age * 0.7, if e.st == 6u8 { 2u8 } else if e.st > 0u8 { 1u8 } else { 0u8 }, 2u64, fl)
+        20 => { let _ = draw_giant(mut f, base, b2, s * 1.02, age * 0.45, 2u64, if e.st == 8u8 || e.st == 1u8 { 1.0 } else { 0.0 }, fl) }
+        21 => {
+            let up: f32 = if e.st == 8u8 { 1.0 } else { 0.0 }
+            let hand = draw_giant(mut f, base, b2, s, age * 0.5, 3u64, up, fl)
+            f.part(P_FIRESWORD, hand, b2.tilt(0.7 - 1.5 * up), s * 2.1, fl)
         }
-        2 | 4 | 14 => {
-            f.ell(b.at(base, 0.0, s * 1.05, 0.0), b, s * 0.75, s * 0.9, s * 0.95, c, fl, 0.0)
-            f.ball(b.at(base, s * 0.5, s * 1.75, 0.0), s * 0.4, c.mul(1.1), fl, 0.0)
-            if k == K_MAGMA { f.glowball(b.at(base, s * 0.6, s * 1.2, 0.0), s * 0.3, rgb(1.0, 0.45, 0.1), 2.0) }
-        }
-        10 | 12 | 9 => { f.ell(b.at(base, 0.0, s * 0.95, 0.0), b, s * 0.6, s * 0.8, s * 0.6, c, fl, 0.0); if k == K_NISSE { f.spike(b.at(base, 0.0, s * 1.5, 0.0), b.at(base, -s * 0.3, s * 2.6, 0.0), s * 0.45, c, fl, 0.0, 0.0) } }
-        16 => { f.ball(base.add(v3(0.0, s, 0.0)), s * 0.85, c, fl, 0.0); f.glowball(b.at(base, s * 0.7, s, 0.0), s * 0.3, rgb(0.5, 1.0, 0.7), 2.0) }
-        15 => { f.mat = MAT_SPIRIT; f.spike(b.at(base, 0.0, s * 1.4, 0.0), b.at(base, -s * 0.3, 0.0, 0.0), s * 0.5, c, fl, 0.0, 0.0); f.ball(b.at(base, 0.0, s * 1.9, 0.0), s * 0.4, c, fl, 0.0); f.mat = 0.0 }
-        _ => {
-            let hb = b.tilt(0.3).roll(sin(age * 5.0) * 0.1)
-            f.tube(base, hb.at(base, 0.0, s * 0.95, 0.0), s * 0.26, s * 0.34, c.mul(0.6), fl, 0.0, 0.0)
-            f.ell(hb.at(base, 0.0, s * 1.4, 0.0), hb, s * 0.36, s * 0.5, s * 0.46, c, fl, 0.0)
-            f.ball(hb.at(base, s * 0.12, s * 2.05, 0.0), s * 0.27, c.mul(1.15), fl, 0.0)
-            if k == K_SHIELD { f.ell(b.at(base, s * 0.6, s * 1.3, 0.0), b, s * 0.1, s * 0.8, s * 0.8, rgb(0.6, 0.12, 0.1), fl, 0.0) }
-        }
+        22 => draw_serpent(mut f, base, b2, s * 0.95, 13u64, age * 0.7, if e.st > 0u8 { 1.0 } else { 0.2 }, true, fl)
+        _ => draw_wolf(mut f, base, b2, s, age * 0.55, if e.st == 6u8 { 2u8 } else if e.st > 0u8 { 1u8 } else { 0u8 }, 3u64, fl)
     }
 }
 
@@ -299,63 +236,26 @@ pub fn draw_foe(mut f: Frame, e: Foe, base0: V3) {
     b = b.tilt(-0.25 * e.squash)
     let b2 = Basis { fw: b.fw.scale(1.0 + sq), up: b.up.scale(1.0 - sq), sd: b.sd.scale(1.0 + sq) }
     f.glow = wind * 0.12 * (0.5 + 0.5 * sin(e.age * 40.0))
-    let tone = foe_tone(e.k)
-    if e.bleed_t > 0.0 { tone = tone.mix(BLOODC, 0.3) }
-    if e.chill_t > 0.0 { tone = tone.mix(FROST_T, 0.45) }
-    if e.burn_t > 0.0 { tone = tone.mix(EMBER_T, 0.4 + 0.15 * sin(e.age * 18.0)) }
-    if e.champion { tone = tone.mix(GOLD, 0.3) }
-    if e.freeze_t > 0.0 { f.mat = MAT_ICE; tone = tone.mix(FROST_T, 0.8) }
-    if !is_boss(e.k) && f.scale(base, def.tall) < 0.085 {
-        draw_far(mut f, e.k, if e.k == K_RAVEN { base } else { base }, b2, s, e.age + e.seed, tone, fl)
+    // Trouble washes over the whole body as a colour.
+    let hue = WHITE
+    if e.bleed_t > 0.0 { hue = hue.mix(rgb(1.2, 0.6, 0.6), 0.5) }
+    if e.chill_t > 0.0 { hue = hue.mix(rgb(0.65, 0.95, 1.4), 0.7) }
+    if e.burn_t > 0.0 { hue = hue.mix(rgb(1.7, 0.8, 0.4), 0.5 + 0.2 * sin(e.age * 18.0)) }
+    if e.champion { hue = hue.mix(rgb(1.6, 1.25, 0.6), 0.55) }
+    if e.freeze_t > 0.0 { f.mat = MAT_ICE; hue = rgb(1.3, 1.7, 2.1) }
+    f.hue = hue
+    if !is_boss(e.k) && f.scale(base, def.tall) < 0.11 {
+        f.lo = f.scale(base, def.tall) < 0.06
+        let g = e.age * 5.0 + e.seed
+        draw_far(mut f, e.k, base.add(v3(0.0, std.f32.abs(sin(g)) * s * 0.1, 0.0)), b2.roll(sin(g) * 0.1), s, fl)
         f.glow = 0.0
         f.mat = 0.0
+        f.hue = WHITE
         return
     }
-    f.lo = f.lo || f.scale(base, def.tall) < 0.17
-    let age = if e.freeze_t > 0.0 { 0.0 } else { e.age }
-    match e.k {
-        0 => draw_draugr(mut f, base, b2, s, age, e.seed, tone, rgb(0.45, 0.85, 1.0), fl)
-        1 => draw_raven(mut f, base, e.face, s * 1.4, age + e.seed, tone, rgb(1.0, 0.2, 0.15), fl)
-        2 => draw_troll(mut f, base, b2, s, age, if e.st == 1u8 { 1.0 } else { 0.0 }, tone, fl)
-        3 => draw_wolf(mut f, base, b2, s, age, e.st, tone, rgb(1.0, 0.3, 0.1), fl)
-        4 => draw_giant(mut f, base, b2, s, age * 0.6, tone, rgb(0.6, 0.85, 1.0), fl)
-        5 => draw_shieldbearer(mut f, base, b2, s, age, e.seed, wind, fl)
-        6 => draw_archer(mut f, base, b2, s, age, e.seed, wind, fl)
-        7 => draw_witch(mut f, base, b2, s, age, wind, tone, rgb(0.85, 0.45, 1.0), false, fl)
-        8 => draw_serpent(mut f, base, b2, s * 0.8, 6u64, age, wind, tone, rgb(0.85, 0.78, 0.5), rgb(1.0, 0.8, 0.2), false, fl)
-        9 => draw_nisse(mut f, base, b2, s, age, e.carry.to_f32(), fl)
-        10 => draw_rimling(mut f, base, b2, s, age, if e.st == 1u8 { clamp(1.0 - e.t / 0.6, 0.0, 1.0) } else { 0.0 }, fl)
-        11 => { draw_wolf(mut f, base, b2, s, age, if e.st == 3u8 { 1u8 } else { e.st }, tone, rgb(0.5, 0.9, 1.0), fl); for q in 0..4 { let p = b2.at(base, s * (0.5 - 0.35 * q.to_f32()), s * 1.2, 0.0); f.spike(p, b2.at(p, -s * 0.2, s * 0.62, 0.0), s * 0.13, rgb(0.8, 0.94, 1.0), fl, 0.0, 0.25) } }
-        12 => draw_imp(mut f, base, b2, s, age, clamp(1.0 - e.t * 1.2, 0.0, 1.0), fl)
-        13 => draw_thrall(mut f, base, b2, s, age, e.seed, fl)
-        14 => draw_giant(mut f, base, b2, s, age * 0.7, tone, rgb(1.0, 0.45, 0.1), fl)
-        15 => { if e.st == 1u8 { f.fade = 0.25 }; draw_wraith(mut f, base, b2, s, age, if e.st == 2u8 { 1.0 } else { 0.0 }, fl); f.fade = 1.0 }
-        16 => { draw_skull(mut f, base.add(v3(0.0, s, 0.0)), b2.roll(sin(age * 7.0 + e.seed) * 0.3), s * 1.05, tone, rgb(0.4, 1.0, 0.6), 0.5 + 0.5 * sin(age * 11.0), fl); f.spike(b2.at(base, -s * 0.6, s * 1.1, 0.0), b2.at(base, -s * 2.3, s * 1.3, 0.0), s * 0.55, rgb(0.3, 1.0, 0.6), 0.0, 0.0, 1.1) }
-        17 => draw_witch(mut f, base, b2, s, age, wind, tone, rgb(0.6, 1.0, 0.3), true, fl)
-        18 => {
-            draw_draugr(mut f, base, b2, s * 0.95, age * 0.6, 0.0, tone, rgb(0.4, 1.0, 0.75), fl)
-            let head = b2.tilt(0.35).at(base, s * 0.62, s * 2.35, 0.0)
-            for q in 0..7 { let a = q.to_f32() * TAU / 7.0; f.spike(b2.at(head, cos(a) * s * 0.27, 0.0, sin(a) * s * 0.27), b2.at(head, cos(a) * s * 0.36, s * 0.42, sin(a) * s * 0.36), s * 0.07, GOLD, fl, 1.0, 0.0) }
-            let up: f32 = if e.st == 8u8 || e.st == 1u8 { 1.0 } else { 0.0 }
-            draw_greatsword(mut f, b2.at(base, s * 0.75, s * (1.1 + 0.9 * up), s * 0.6), b2.tilt(0.55 - 1.3 * up), s * 2.1, rgb(0.55, 0.95, 0.85), 0.7, fl)
-        }
-        19 => {
-            draw_wolf(mut f, base, b2, s * 0.95, age * 0.7, if e.st == 6u8 { 2u8 } else if e.st > 0u8 { 1u8 } else { 0u8 }, tone, rgb(1.0, 0.25, 0.15), fl)
-            f.tube(b2.at(base, s * 0.62, s * 0.8, 0.0), b2.at(base, s * 0.82, s * 1.45, 0.0), s * 0.47, s * 0.42, rgb(0.5, 0.36, 0.2), fl, 1.0, 0.0)
-            for q in 0..4 { f.tube(b2.at(base, s * (0.5 - 0.22 * q.to_f32()), s * (0.62 - 0.16 * q.to_f32()), s * 0.3), b2.at(base, s * (0.36 - 0.22 * q.to_f32()), s * (0.5 - 0.16 * q.to_f32()), s * 0.36), s * 0.055, s * 0.055, IRON, fl, 1.0, 0.0) }
-        }
-        20 => draw_giant(mut f, base, b2, s * 1.02, age * 0.45, tone, rgb(0.45, 0.85, 1.0), fl)
-        21 => {
-            draw_giant(mut f, base, b2, s, age * 0.5, tone, rgb(1.0, 0.42, 0.08), fl)
-            let up: f32 = if e.st == 8u8 { 1.0 } else { 0.0 }
-            draw_greatsword(mut f, b2.at(base, s * 1.0, s * (0.9 + 1.0 * up), s * 0.95), b2.tilt(0.7 - 1.5 * up), s * 2.2, rgb(1.0, 0.45, 0.1), 2.2, fl)
-        }
-        22 => draw_serpent(mut f, base, b2, s * 0.95, 13u64, age * 0.7, if e.st > 0u8 { 1.0 } else { 0.2 }, tone, rgb(0.55, 0.6, 0.42), rgb(0.5, 1.0, 0.4), true, fl)
-        _ => {
-            draw_wolf(mut f, base, b2, s, age * 0.55, if e.st == 6u8 { 2u8 } else if e.st > 0u8 { 1u8 } else { 0u8 }, tone, rgb(1.0, 0.12, 0.05), fl)
-            for q in 0..6 { let a = q.to_f32() * 0.7 + age * 0.7; f.tube(b2.at(base, s * 0.7 + cos(a) * s * 0.5, s * 1.0 + sin(a) * s * 0.5, s * 0.42), b2.at(base, s * 0.7 + cos(a + 0.5) * s * 0.52, s * 1.0 + sin(a + 0.5) * s * 0.52, s * 0.42), s * 0.05, s * 0.05, rgb(1.0, 0.6, 0.25), fl, 0.0, 0.8) }
-        }
-    }
+    f.lo = f.lo || f.scale(base, def.tall) < 0.22
+    draw_kind(mut f, e, base, b, b2, wind, fl)
+    f.hue = WHITE
     f.glow = 0.0
     f.mat = 0.0
 }

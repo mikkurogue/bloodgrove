@@ -17,3 +17,4 @@
 /shots/
 *.pack
 *.wav
+__pycache__/

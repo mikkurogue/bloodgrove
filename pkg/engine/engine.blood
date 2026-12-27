@@ -22,6 +22,8 @@ pub extern service Engine {
     fn log(path: [u8]) = "eng_log"
 
     fn mesh(slot: i32, verts: [f32], idx: [u32]) -> i32 = "eng_mesh"
+    /// Loads every sculpted part into the slots from `first` on. Gives back how many, or -1.
+    fn models(first: i32) -> i32 = "eng_models"
     fn heights(h: [f32], side: u32) = "eng_heights"
     fn mask(px: [u8], side: u32, y0: u32, rows: u32) = "eng_mask"
     fn fonts(mut metrics: [f32]) -> i32 = "eng_fonts"

@@ -4,17 +4,20 @@ namespace bloodgame
 @derive(Copy)
 pub struct Pose { run: f32 = 0.0, speed: f32 = 0.0, cast: f32 = 0.0, air: f32 = 0.0, surf: f32 = 0.0, dash: f32 = 0.0, bank: f32 = 0.0, flash: f32 = 0.0, t: f32 = 0.0, drag: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }, pitch: f32 = 0.0, dye: u8 = 0u8 }
 
-struct Look { skin: Rgb, cloak: Rgb, cloth: Rgb, hair: Rgb, fur: Rgb, trim: Rgb, metal: Rgb, build: f32, tall: f32 }
+/// What a hero wears when no dye was picked, the trim along its hem, and how broad they are.
+struct Look { cloak: Rgb, trim: Rgb, build: f32, tall: f32 }
 const LOOKS: [Look; 8] = [
-    Look { skin: Rgb { r: 0.95, g: 0.74, b: 0.6 }, cloak: Rgb { r: 0.72, g: 0.07, b: 0.08 }, cloth: Rgb { r: 0.28, g: 0.34, b: 0.46 }, hair: Rgb { r: 0.9, g: 0.36, b: 0.1 }, fur: Rgb { r: 0.6, g: 0.47, b: 0.33 }, trim: Rgb { r: 0.98, g: 0.76, b: 0.28 }, metal: Rgb { r: 0.55, g: 0.57, b: 0.62 }, build: 1.0, tall: 1.0 }
-    Look { skin: Rgb { r: 0.93, g: 0.74, b: 0.62 }, cloak: Rgb { r: 0.12, g: 0.3, b: 0.62 }, cloth: Rgb { r: 0.75, g: 0.72, b: 0.66 }, hair: Rgb { r: 0.95, g: 0.8, b: 0.42 }, fur: Rgb { r: 0.82, g: 0.82, b: 0.84 }, trim: Rgb { r: 0.85, g: 0.87, b: 0.92 }, metal: Rgb { r: 0.68, g: 0.7, b: 0.76 }, build: 0.86, tall: 1.03 }
-    Look { skin: Rgb { r: 0.9, g: 0.76, b: 0.68 }, cloak: Rgb { r: 0.36, g: 0.16, b: 0.52 }, cloth: Rgb { r: 0.2, g: 0.15, b: 0.3 }, hair: Rgb { r: 0.86, g: 0.86, b: 0.92 }, fur: Rgb { r: 0.16, g: 0.14, b: 0.2 }, trim: Rgb { r: 0.45, g: 0.85, b: 1.0 }, metal: Rgb { r: 0.5, g: 0.48, b: 0.6 }, build: 0.78, tall: 1.02 }
-    Look { skin: Rgb { r: 0.92, g: 0.72, b: 0.58 }, cloak: Rgb { r: 0.1, g: 0.42, b: 0.3 }, cloth: Rgb { r: 0.7, g: 0.45, b: 0.16 }, hair: Rgb { r: 0.4, g: 0.24, b: 0.12 }, fur: Rgb { r: 0.42, g: 0.3, b: 0.2 }, trim: Rgb { r: 0.98, g: 0.8, b: 0.35 }, metal: Rgb { r: 0.6, g: 0.5, b: 0.34 }, build: 0.9, tall: 0.98 }
-    Look { skin: Rgb { r: 0.84, g: 0.6, b: 0.46 }, cloak: Rgb { r: 0.3, g: 0.2, b: 0.14 }, cloth: Rgb { r: 0.45, g: 0.3, b: 0.2 }, hair: Rgb { r: 0.16, g: 0.1, b: 0.08 }, fur: Rgb { r: 0.25, g: 0.18, b: 0.14 }, trim: Rgb { r: 1.0, g: 0.5, b: 0.15 }, metal: Rgb { r: 0.36, g: 0.36, b: 0.4 }, build: 1.12, tall: 0.93 }
-    Look { skin: Rgb { r: 0.88, g: 0.68, b: 0.55 }, cloak: Rgb { r: 0.42, g: 0.42, b: 0.46 }, cloth: Rgb { r: 0.3, g: 0.26, b: 0.22 }, hair: Rgb { r: 0.3, g: 0.28, b: 0.28 }, fur: Rgb { r: 0.5, g: 0.5, b: 0.55 }, trim: Rgb { r: 0.95, g: 0.9, b: 0.8 }, metal: Rgb { r: 0.4, g: 0.4, b: 0.42 }, build: 0.95, tall: 1.03 }
-    Look { skin: Rgb { r: 0.62, g: 0.74, b: 0.74 }, cloak: Rgb { r: 0.08, g: 0.16, b: 0.16 }, cloth: Rgb { r: 0.16, g: 0.2, b: 0.2 }, hair: Rgb { r: 0.08, g: 0.1, b: 0.1 }, fur: Rgb { r: 0.12, g: 0.18, b: 0.18 }, trim: Rgb { r: 0.35, g: 1.0, b: 0.7 }, metal: Rgb { r: 0.3, g: 0.42, b: 0.42 }, build: 0.82, tall: 1.05 }
-    Look { skin: Rgb { r: 0.95, g: 0.7, b: 0.2 }, cloak: Rgb { r: 0.8, g: 0.1, b: 0.06 }, cloth: Rgb { r: 0.9, g: 0.5, b: 0.1 }, hair: Rgb { r: 0.95, g: 0.12, b: 0.08 }, fur: Rgb { r: 0.98, g: 0.78, b: 0.25 }, trim: Rgb { r: 1.0, g: 0.85, b: 0.4 }, metal: Rgb { r: 0.9, g: 0.75, b: 0.3 }, build: 1.0, tall: 1.0 }
+    Look { cloak: Rgb { r: 0.62, g: 0.07, b: 0.07 }, trim: Rgb { r: 0.86, g: 0.64, b: 0.24 }, build: 1.0, tall: 1.0 }
+    Look { cloak: Rgb { r: 0.12, g: 0.28, b: 0.58 }, trim: Rgb { r: 0.8, g: 0.82, b: 0.88 }, build: 0.88, tall: 1.03 }
+    Look { cloak: Rgb { r: 0.32, g: 0.15, b: 0.48 }, trim: Rgb { r: 0.4, g: 0.75, b: 0.9 }, build: 0.8, tall: 1.02 }
+    Look { cloak: Rgb { r: 0.1, g: 0.38, b: 0.27 }, trim: Rgb { r: 0.86, g: 0.68, b: 0.3 }, build: 0.92, tall: 0.98 }
+    Look { cloak: Rgb { r: 0.3, g: 0.19, b: 0.13 }, trim: Rgb { r: 0.85, g: 0.45, b: 0.15 }, build: 1.1, tall: 0.95 }
+    Look { cloak: Rgb { r: 0.33, g: 0.33, b: 0.37 }, trim: Rgb { r: 0.75, g: 0.7, b: 0.6 }, build: 0.98, tall: 1.03 }
+    Look { cloak: Rgb { r: 0.08, g: 0.15, b: 0.15 }, trim: Rgb { r: 0.25, g: 0.6, b: 0.45 }, build: 0.84, tall: 1.05 }
+    Look { cloak: Rgb { r: 0.74, g: 0.1, b: 0.06 }, trim: Rgb { r: 0.9, g: 0.75, b: 0.35 }, build: 1.0, tall: 1.0 }
 ]
+/// torso, head, upper arm, forearm, thigh, shin: six parts a hero, in order.
+const KIT: u64 = 6u64
 
 pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     if h == H_ROOSTER { draw_rooster(mut f, foot, heading, p); return }
@@ -22,7 +25,7 @@ pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     if p.dye > 0u8 && p.dye.to_u64() < DYES { k.cloak = DYE[p.dye.to_u64()] }
     let fl = p.flash
     let w = k.build
-    let woman = h == H_SHIELD || h == H_SEER || h == H_SMITH || h == H_GRAVE
+    let kit = P_BERSERKER_TORSO + h.to_u64() * KIT
     let amp = clamp(p.speed / 9.0, 0.0, 1.25) * (1.0 - p.surf) * (1.0 - p.air)
     let sw = sin(p.run) * amp
     let bob = std.f32.abs(cos(p.run)) * 0.09 * amp
@@ -33,29 +36,18 @@ pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     let lean = b.tilt(0.13 * amp + 0.28 * p.surf + 0.55 * p.dash - 0.12 * p.air)
     let crouch = 0.17 * p.surf
     let hip = foot.add(v3(0.0, (0.68 + bob - crouch) * k.tall + 0.1 * p.surf, 0.0))
-    let breeches = k.cloth.mul(0.7)
     for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        let ph: f32 = if side == 0u64 { 0.0 } else { PI }
-        let lift = fmax(0.0, sin(p.run + ph)) * 0.24 * amp + 0.16 * p.air * (if side == 0u64 { 1.3 } else { 0.4 })
-        let hj = b.at(hip, 0.0, -0.04, 0.15 * sg * w)
-        let ank = b.at(hip, sw * sg * 0.46 + 0.26 * sg * p.surf - 0.1 * p.air * sg, -0.54 * k.tall + lift + crouch, 0.16 * sg * w)
-        let knee = mid3(hj, ank).add(b.fw.scale(0.1 + 0.1 * lift + 0.12 * p.surf))
-        f.limb(hj, knee, 0.135 * w, 0.105 * w, breeches, fl)
-        f.limb(knee, ank, 0.1 * w, 0.08, breeches.mul(0.9), fl)
-        f.tube(b.at(ank, 0.0, 0.26, 0.0), ank, 0.125, 0.1, k.fur.mul(0.75), fl, 0.0, 0.0)
-        f.ell(b.at(ank, 0.07, -0.04, 0.0), b.tilt(-sw * sg * 0.5), 0.18, 0.09, 0.105, rgb(0.26, 0.17, 0.12), fl, 0.0)
+        let sg = side_of(side)
+        let ph = side.to_f32() * PI
+        let lift = fmax(0.0, cos(p.run + ph)) * 0.2 * amp + 0.18 * p.air * (if side == 0u64 { 1.3 } else { 0.4 })
+        let hj = lean.at(hip, 0.0, -0.03, 0.12 * sg * w)
+        let ank = b.at(foot, sw * sg * 0.42 + 0.26 * sg * p.surf - 0.12 * p.air * sg - 0.08 * p.dash, 0.08 + lift + 0.04 * p.surf, 0.15 * sg * w)
+        let knee = elbow(hj, ank, 0.31 * k.tall, 0.29 * k.tall, b.fw.add(b.sd.scale(0.2 * sg)))
+        f.bone(kit + 4u64, hj, knee, b.fw, 0.27, 1.0, sg, fl)
+        f.bone(kit + 5u64, knee, ank, b.fw, 0.25, 1.0, sg, fl)
     }
-    // Skirt of mail or robe, tunic, belt.
-    let long: f32 = if h == H_SEER || h == H_GRAVE { 0.5 } else { 0.3 }
-    let robe = if h == H_SEER || h == H_GRAVE { k.cloth } else { k.metal.mul(0.85) }
-    f.tube(lean.at(hip, -0.02 - 0.05 * amp, -long, 0.0), lean.at(hip, 0.0, 0.2, 0.0), 0.4 * w + (long - 0.3) * 0.25, 0.27 * w, robe, fl, if long > 0.4 { 0.0 } else { 0.6 }, 0.0)
-    f.ell(lean.at(hip, 0.0, 0.45 + breathe, 0.0), lean, 0.25 * w, 0.35, 0.31 * w, k.cloth, fl, 0.0)
-    if h != H_SEER && h != H_SKALD { f.ell(lean.at(hip, 0.06, 0.5 + breathe, 0.0), lean, 0.23 * w, 0.25, 0.28 * w, if h == H_SMITH { rgb(0.32, 0.2, 0.13) } else { k.metal }, fl, if h == H_SMITH { 0.0 } else { 0.8 }) }
-    f.tube(lean.at(hip, 0.0, 0.12, 0.0), lean.at(hip, 0.0, 0.23, 0.0), 0.3 * w, 0.29 * w, rgb(0.3, 0.19, 0.11), fl, 0.0, 0.0)
-    f.ell(lean.at(hip, 0.27 * w, 0.18, 0.0), lean, 0.045, 0.07, 0.08, k.trim, fl, 0.9)
-    // Two crossed straps give the chest a read from far away.
-    f.tube(lean.at(hip, 0.23 * w, 0.68, 0.2 * w), lean.at(hip, 0.25 * w, 0.2, -0.16 * w), 0.035, 0.035, k.trim.mul(0.55), fl, 0.0, 0.0)
+    let chest = Basis { fw: lean.fw, up: lean.up.scale(1.0 + breathe), sd: lean.sd }
+    f.part(kit, hip, chest.spin(-sw * 0.12), 1.0, fl)
 
     // The cloak hangs from the shoulders and is dragged by where the hero has just been.
     let cols: u64 = 7u64
@@ -80,219 +72,48 @@ pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     // The shield: on the back while running, under the feet while surfing.
     let sb = if p.surf > 0.5 { basis(heading).tilt(p.pitch).roll(p.bank * 0.4) } else { lean.tilt(-1.5707963) }
     let sc = if p.surf > 0.5 { foot.add(v3(0.0, 0.07, 0.0)) } else { lean.at(hip, -0.34, 0.46, 0.0) }
-    if p.surf > 0.5 || (h != H_SEER && h != H_GRAVE && h != H_SKALD) { draw_shield(mut f, sc, sb, if p.surf > 0.5 { 0.62 } else { 0.42 }, k.cloak, k.trim, fl) }
-
-    // Mantle and shoulders.
-    f.ell(lean.at(hip, -0.02, 0.76, 0.0), lean, 0.27 * w, 0.12, 0.37 * w, k.fur, fl, 0.0)
-    for j in 0..7 {
-        let a = j.to_f32() * TAU / 7.0
-        f.ball(lean.at(hip, cos(a) * 0.24 * w, 0.8 + 0.02 * sin(a * 3.0), sin(a) * 0.34 * w), 0.1, k.fur.mul(0.92 + 0.05 * (j % 3u64).to_f32()), fl, 0.0)
-    }
-    if h == H_BERSERKER || h == H_SHIELD || h == H_SMITH {
-        for side in 0..2 {
-            let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-            f.ell(lean.at(hip, 0.0, 0.79, 0.38 * sg * w), lean.roll(0.45 * sg), 0.17, 0.09, 0.15, k.metal, fl, 1.0)
-        }
-    }
+    if p.surf > 0.5 || (h != H_SEER && h != H_GRAVE && h != H_SKALD) { draw_shield(mut f, sc, sb, if p.surf > 0.5 { 0.62 } else { 0.42 }, k.cloak, fl) }
 
     // Arms. The right hand carries the weapon and leads every cast.
     let reach = p.cast
-    let hr = lean.at(hip, 0.2 + reach * 0.42 - sw * 0.25 + 0.1 * p.surf, 0.3 + reach * 0.26 + 0.3 * p.air + 0.1 * p.surf, 0.44 * w + 0.12 * p.surf)
-    let hl = lean.at(hip, sw * 0.32 + 0.08 - 0.1 * p.air, 0.22 + 0.34 * p.air - 0.12 * p.surf, -0.44 * w - 0.2 * p.air - 0.22 * p.surf)
+    let hr = lean.at(hip, 0.24 + reach * 0.36 - sw * 0.25 + 0.1 * p.surf, 0.3 + reach * 0.3 + 0.3 * p.air + 0.1 * p.surf, 0.42 * w + 0.12 * p.surf)
+    let hl = lean.at(hip, sw * 0.32 + 0.12 - 0.1 * p.air, 0.22 + 0.34 * p.air - 0.08 * p.surf + 0.08 * amp, -0.42 * w - 0.16 * p.air - 0.16 * p.surf)
+    let arms = lean.tilt(-0.2 + reach * 1.1)
+    let el = [hr, hl]
     for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
+        let sg = side_of(side)
         let hand = if side == 0u64 { hr } else { hl }
-        let sh = lean.at(hip, 0.0, 0.7, 0.33 * sg * w)
-        let el = mid3(sh, hand).add(lean.up.scale(-0.09)).add(lean.sd.scale(0.08 * sg)).add(lean.fw.scale(-0.06))
-        f.limb(sh, el, 0.12 * w, 0.095 * w, if h == H_BERSERKER || h == H_SMITH { k.skin.mul(0.96) } else { k.cloth.mul(0.95) }, fl)
-        f.tube(el, hand, 0.09 * w, 0.075, k.skin, fl, 0.0, 0.0)
-        f.tube(el.add(hand.sub(el).scale(0.4)), hand, 0.105 * w, 0.095, rgb(0.33, 0.2, 0.11), fl, 0.0, 0.0)
-        f.ball(hand, 0.085, k.skin, fl, 0.0)
+        let sh = lean.at(hip, 0.0, 0.69, 0.33 * sg * w)
+        let e = elbow(sh, hand, 0.28, 0.32, lean.fw.scale(-0.8).add(lean.sd.scale(0.7 * sg)).add(lean.up.scale(-0.3)))
+        el[side] = e
+        f.bone(kit + 2u64, sh, e, lean.fw, 0.27, 1.0, sg, fl)
+        f.bone(kit + 3u64, e, hand, grasp(e, hand, if h == H_WOLF { lean.sd } else { arms.up }), 0.33, 1.0, sg, fl)
     }
-    draw_held(mut f, h, hr, hl, lean.tilt(-0.2 + reach * 1.1), k, reach, p.t, fl)
-
-    // Head.
-    let nod = lean.tilt(-0.1 * amp - 0.2 * p.surf - 0.3 * p.dash)
-    let head = nod.at(lean.at(hip, 0.02, 0.86, 0.0), 0.02, 0.23 + breathe, 0.0)
-    f.tube(lean.at(hip, 0.0, 0.8, 0.0), head, 0.1, 0.09, k.skin.mul(0.9), fl, 0.0, 0.0)
-    f.mat = MAT_SKIN
-    f.ell(head, nod, 0.215, 0.24, 0.2, k.skin, fl, 0.0)
-    f.ell(nod.at(head, 0.2, -0.02, 0.0), nod, 0.06, 0.055, 0.045, k.skin.mul(0.95), fl, 0.0)
-    f.mat = 0.0
-    for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        let e = nod.at(head, 0.185, 0.04, 0.085 * sg)
-        if h == H_SEER || h == H_GRAVE { f.eye(e, 0.034, k.trim) } else { f.ball(e, 0.034, rgb(0.96, 0.95, 0.92), fl, 0.0); f.ball(nod.at(e, 0.02, 0.0, 0.0), 0.02, rgb(0.1, 0.2, 0.32), 0.0, 0.0) }
-        f.ell(nod.at(head, 0.19, 0.1, 0.085 * sg), nod.roll(-0.3 * sg), 0.035, 0.02, 0.06, k.hair.mul(0.8), fl, 0.0)
-    }
-    if h == H_BERSERKER || h == H_SKALD || h == H_WOLF { draw_beard(mut f, head, nod, k, h, p, fl) }
-    if woman || h == H_SKALD { draw_hair(mut f, head, nod, k, h, p, fl) }
-    draw_hat(mut f, head, nod, k, h, p, fl)
+    draw_held(mut f, h, hr, hl, el[0], el[1], arms, reach, p.t, fl)
+    let nod = lean.tilt(-0.1 * amp - 0.2 * p.surf - 0.3 * p.dash).spin(0.05 * sin(p.t * 0.7))
+    f.part(kit + 1u64, nod.at(lean.at(hip, 0.01, 0.84, 0.0), 0.02, 0.22 + breathe, 0.0), nod, 1.16, fl)
+    // The seer's third eye does the looking.
+    if h == H_SEER { f.shape(M_GEM, nod.at(lean.at(hip, 0.02, 0.86, 0.0), 0.0, 0.76 + 0.04 * sin(p.t * 2.0), 0.0), basis(p.t), 0.05, 0.085, 0.05, k.trim, MAT_SPIRIT) }
 }
 
-fn draw_shield(mut f: Frame, c: V3, b: Basis, r: f32, paint: Rgb, trim: Rgb, fl: f32) {
-    f.tube(c.sub(b.up.scale(0.035)), c.add(b.up.scale(0.025)), r, r, WOOD, fl, 0.0, 0.0)
-    f.tube(c.sub(b.up.scale(0.045)), c.add(b.up.scale(0.012)), r * 1.05, r * 1.05, IRON.mul(0.8), fl, 0.9, 0.0)
-    for k in 0..4 {
-        let a = k.to_f32() * TAU / 4.0 + 0.4
-        let d = b.fw.scale(cos(a)).add(b.sd.scale(sin(a)))
-        f.ell(c.add(d.scale(r * 0.55)).add(b.up.scale(0.028)), Basis { fw: d, up: b.up, sd: d.cross(b.up) }, r * 0.36, 0.015, r * 0.27, if k % 2u64 == 0u64 { paint } else { rgb(0.9, 0.86, 0.76) }, fl, 0.0)
-    }
-    f.ell(c.add(b.up.scale(0.03)), b, r * 0.24, 0.09, r * 0.24, trim, fl, 1.0)
-}
-
-fn draw_beard(mut f: Frame, head: V3, b: Basis, k: Look, h: u8, p: Pose, fl: f32) {
-    let big: f32 = if h == H_BERSERKER { 1.0 } else { 0.6 }
-    let lag = p.drag.scale(0.1)
-    let c = b.at(head, 0.12, -0.17, 0.0).add(lag.scale(0.3))
-    f.ell(c, b.tilt(0.3), 0.13, 0.17 * (0.6 + 0.4 * big), 0.19, k.hair, fl, 0.0)
-    for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        f.spike(b.at(head, 0.24, -0.08, 0.015 * sg), b.at(head, 0.2, -0.2, 0.13 * sg), 0.04, k.hair.mul(1.08), fl, 0.0, 0.0)
-    }
-    if big < 0.9 { return }
-    for j in 0..3 {
-        let z = (j.to_f32() - 1.0) * 0.1
-        let a = b.at(c, 0.03, -0.1, z)
-        let e = a.add(v3(0.0, -0.24 - (if j == 1u64 { 0.09 } else { 0.0 }), 0.0)).add(b.fw.scale(0.05)).add(lag).add(b.sd.scale(sin(p.t * 5.0 + z * 9.0) * 0.015))
-        f.tube(a, e, 0.065, 0.035, k.hair.mul(0.9), fl, 0.0, 0.0)
-        f.ball(e, 0.042, k.trim, fl, 0.9)
-    }
-}
-fn draw_hair(mut f: Frame, head: V3, b: Basis, k: Look, h: u8, p: Pose, fl: f32) {
-    f.ell(b.at(head, -0.05, 0.05, 0.0), b, 0.22, 0.23, 0.225, k.hair, fl, 0.0)
-    let n: u64 = if h == H_SHIELD || h == H_SKALD { 1u64 } else { 3u64 }
-    let long: f32 = if h == H_SEER || h == H_GRAVE { 0.17 } else { 0.13 }
-    for q in 0..n {
-        let z = (q.to_f32() - (n - 1u64).to_f32() * 0.5) * 0.12
-        let at = b.at(head, -0.2, -0.02, z)
-        for j in 0..4 {
-            let t = (j + 1u64).to_f32()
-            let to = b.at(head, -0.2 - 0.02 * t, -0.02 - long * t, z * (1.0 + 0.1 * t)).add(p.drag.scale(0.07 * t * t * 0.5)).add(b.sd.scale(sin(p.t * 5.0 - t) * 0.012 * t))
-            f.limb(at, to, 0.075 - 0.012 * t, 0.065 - 0.012 * t, k.hair.mul(1.0 - 0.05 * t), fl)
-            at = to
-        }
-        if h == H_SHIELD || h == H_SMITH { f.ball(at, 0.045, k.trim, fl, 0.9) }
-    }
-}
-fn draw_hat(mut f: Frame, head: V3, b: Basis, k: Look, h: u8, p: Pose, fl: f32) {
+fn draw_shield(mut f: Frame, c: V3, b: Basis, r: f32, paint: Rgb, fl: f32) { f.painted(P_SHIELD, c, b, r, paint, fl) }
+fn draw_axe(mut f: Frame, hand: V3, b: Basis, size: f32, fl: f32) { f.part(P_AXE, hand, b, size, fl) }
+fn draw_held(mut f: Frame, h: u8, hr: V3, hl: V3, er: V3, el: V3, b: Basis, cast: f32, t: f32, fl: f32) {
     match h {
-        0 => {
-            let c = b.at(head, -0.01, 0.07, 0.0)
-            f.ell(c, b, 0.235, 0.21, 0.225, k.metal, fl, 1.0)
-            f.tube(b.at(c, 0.0, -0.03, 0.0), b.at(c, 0.0, 0.03, 0.0), 0.245, 0.24, k.trim, fl, 1.0, 0.0)
-            f.tube(b.at(head, 0.225, 0.14, 0.0), b.at(head, 0.245, -0.05, 0.0), 0.028, 0.02, k.metal, fl, 1.0, 0.0)
-            for side in 0..2 {
-                let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-                let h0 = b.at(c, 0.0, 0.07, 0.19 * sg)
-                let h1 = b.at(c, 0.03, 0.2, 0.41 * sg)
-                let h2 = b.at(c, 0.11, 0.43, 0.49 * sg)
-                f.tube(h0, h1, 0.075, 0.062, BONE, fl, 0.0, 0.0)
-                f.tube(h1, h2, 0.062, 0.04, BONE, fl, 0.0, 0.0)
-                f.spike(h2, b.at(c, 0.21, 0.6, 0.42 * sg), 0.04, BONE.mul(1.05), fl, 0.0, 0.0)
-                f.tube(h0, mid3(h0, h1), 0.085, 0.078, k.trim, fl, 1.0, 0.0)
-            }
-        }
-        1 => {
-            let c = b.at(head, -0.02, 0.09, 0.0)
-            f.ell(c, b, 0.23, 0.19, 0.22, k.metal, fl, 1.0)
-            f.tube(b.at(c, 0.0, -0.02, 0.0), b.at(c, 0.0, 0.03, 0.0), 0.24, 0.235, k.trim, fl, 1.0, 0.0)
-            for side in 0..2 { for q in 0..4 {
-                let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-                let t = q.to_f32()
-                let r = b.at(c, -0.02 - 0.04 * t, 0.05, 0.21 * sg)
-                f.ell(b.at(r, -0.1 - 0.03 * t, 0.17 - 0.035 * t, 0.05 * sg), b.tilt(-0.5 - 0.22 * t), 0.045, 0.2 - 0.025 * t, 0.015, rgb(0.95, 0.95, 0.98).mul(1.0 - 0.06 * t), fl, 0.0)
-            } }
-        }
-        2 => {
-            // A hood, a veil of beads and a floating eye that does the looking.
-            f.ell(b.at(head, -0.05, 0.05, 0.0), b.tilt(-0.2), 0.25, 0.28, 0.245, k.cloak, fl, 0.0)
-            f.spike(b.at(head, -0.1, 0.2, 0.0), b.at(head, -0.34, 0.34, 0.0).add(p.drag.scale(0.1)), 0.16, k.cloak, fl, 0.0, 0.0)
-            for q in 0..5 { f.ball(b.at(head, 0.18, 0.17 - 0.012 * std.f32.abs(q.to_f32() - 2.0), (q.to_f32() - 2.0) * 0.07), 0.022, k.trim, fl, 0.9) }
-            let e = b.at(head, 0.1, 0.52 + 0.04 * sin(p.t * 2.0), 0.0)
-            f.shape(M_GEM, e, basis(p.t), 0.075, 0.12, 0.075, k.trim, MAT_SPIRIT)
-        }
-        3 => {
-            // A cap with one ridiculous feather.
-            f.ell(b.at(head, -0.03, 0.14, 0.0), b.tilt(-0.12), 0.23, 0.13, 0.225, k.cloak, fl, 0.0)
-            f.tube(b.at(head, -0.02, 0.09, 0.0), b.at(head, -0.02, 0.14, 0.0), 0.235, 0.235, k.trim.mul(0.8), fl, 0.0, 0.0)
-            let at = b.at(head, -0.02, 0.18, 0.18)
-            for j in 0..4 {
-                let t = (j + 1u64).to_f32()
-                let to = b.at(head, -0.02 - 0.08 * t * t * 0.6, 0.18 + 0.14 * t - 0.012 * t * t, 0.18 + 0.02 * t).add(p.drag.scale(0.05 * t))
-                f.limb(at, to, 0.05, 0.045, rgb(0.95, 0.25, 0.12).mix(k.trim, t * 0.2), fl)
-                at = to
-            }
-        }
-        4 => {
-            f.tube(b.at(head, 0.0, 0.09, 0.0), b.at(head, 0.0, 0.17, 0.0), 0.225, 0.22, rgb(0.6, 0.12, 0.08), fl, 0.0, 0.0)
-            for side in 0..2 { let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }; f.tube(b.at(head, 0.15, 0.17, 0.08 * sg), b.at(head, 0.21, 0.17, 0.08 * sg), 0.06, 0.055, k.trim, fl, 1.0, 0.0) }
-        }
+        0 => draw_axe(mut f, hr, b, 1.05, fl)
+        1 => f.part(P_SPEAR, hr, b, 1.0, fl)
+        2 => { f.part(P_SEER_STAFF, hr, b, 1.0, fl); if cast > 0.05 { f.glowball(b.at(hr, 0.0, 1.0, 0.0), 0.05 + 0.06 * cast, rgb(0.4, 0.8, 1.0), 1.8) } }
+        3 => { f.part(P_DRUM, b.at(hl, 0.14, -0.05, 0.16), b, 1.0, fl); f.part(P_BEATER, hr, b, 1.0, fl) }
+        4 => f.part(P_HAMMER, hr, b, 1.0, fl)
         5 => {
-            // The coat came with a head. He wears it.
-            let c = b.at(head, -0.02, 0.13, 0.0)
-            f.ell(c, b.tilt(0.1), 0.29, 0.2, 0.25, k.fur, fl, 0.0)
-            f.tube(b.at(c, 0.16, 0.02, 0.0), b.at(c, 0.42, -0.05, 0.0), 0.14, 0.08, k.fur.mul(1.1), fl, 0.0, 0.0)
-            f.ball(b.at(c, 0.43, -0.03, 0.0), 0.045, DARK, fl, 0.0)
-            for side in 0..2 {
-                let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-                f.spike(b.at(c, -0.05, 0.12, 0.14 * sg), b.at(c, -0.1, 0.38, 0.19 * sg), 0.08, k.fur.mul(0.8), fl, 0.0, 0.0)
-                f.spike(b.at(c, 0.34, -0.08, 0.05 * sg), b.at(c, 0.34, -0.2, 0.05 * sg), 0.022, BONE, fl, 0.0, 0.0)
-                f.eye(b.at(c, 0.19, 0.1, 0.1 * sg), 0.025, rgb(1.0, 0.75, 0.2))
+            for k in 0..2 {
+                let hand = if k == 0u64 { hr } else { hl }
+                let d = hand.sub(if k == 0u64 { er } else { el }).norm()
+                let u = b.sd.cross(d).norm()
+                f.part(P_CLAWS, hand, Basis { fw: d, up: u, sd: d.cross(u) }, 1.15, fl)
             }
         }
-        _ => {
-            // A crown of grave thorns with a corpse candle over it.
-            f.ell(b.at(head, -0.05, 0.05, 0.0), b.tilt(-0.15), 0.245, 0.27, 0.24, k.cloak, fl, 0.0)
-            for q in 0..7 { let a = q.to_f32() * TAU / 7.0; f.spike(b.at(head, cos(a) * 0.2, 0.17, sin(a) * 0.2), b.at(head, cos(a) * 0.27, 0.4 + 0.07 * (q % 2u64).to_f32(), sin(a) * 0.27), 0.03, rgb(0.24, 0.3, 0.3), fl, 0.0, 0.0) }
-            f.glowball(b.at(head, 0.0, 0.52 + 0.03 * sin(p.t * 3.0), 0.0), 0.05, k.trim, 3.0)
-        }
-    }
-}
-
-fn draw_axe(mut f: Frame, hand: V3, b: Basis, size: f32, rune: Rgb, hot: f32, fl: f32) {
-    let top = b.at(hand, 0.0, 0.8 * size, 0.0)
-    f.tube(b.at(hand, 0.0, -0.42 * size, 0.0), b.at(top, 0.0, 0.1 * size, 0.0), 0.036, 0.04, WOOD, fl, 0.0, 0.0)
-    let c = b.at(top, 0.17 * size, -0.06, 0.0)
-    f.ell(c, b, 0.2 * size, 0.23 * size, 0.04 * size, IRON.mul(1.1), fl, 1.0)
-    f.ell(b.at(c, 0.14 * size, -0.05 * size, 0.0), b, 0.07 * size, 0.33 * size, 0.03 * size, rgb(0.88, 0.9, 0.94), fl, 1.0)
-    f.spike(b.at(top, -0.02, 0.0, 0.0), b.at(top, -0.24 * size, 0.03, 0.0), 0.05 * size, IRON, fl, 1.0, 0.0)
-    f.glowball(b.at(c, 0.0, 0.0, 0.045 * size), 0.045 * size, rune, 1.5 + 3.0 * hot)
-    f.glowball(b.at(c, 0.0, 0.0, -0.045 * size), 0.045 * size, rune, 1.5 + 3.0 * hot)
-}
-fn draw_held(mut f: Frame, h: u8, hr: V3, hl: V3, b: Basis, k: Look, cast: f32, t: f32, fl: f32) {
-    match h {
-        0 => draw_axe(mut f, hr, b, 1.05, rgb(1.0, 0.14, 0.1), cast, fl)
-        1 => {
-            f.tube(b.at(hr, 0.0, -0.8, 0.0), b.at(hr, 0.0, 1.0, 0.0), 0.032, 0.03, WOOD, fl, 0.0, 0.0)
-            f.shape(M_GEM, b.at(hr, 0.0, 1.2, 0.0), b, 0.09, 0.28, 0.05, rgb(0.9, 0.92, 0.98), MAT_METAL)
-            f.tube(b.at(hr, 0.0, 0.93, 0.0), b.at(hr, 0.0, 1.0, 0.0), 0.05, 0.05, k.trim, fl, 1.0, 0.0)
-        }
-        2 => {
-            f.tube(b.at(hr, 0.0, -0.75, 0.0), b.at(hr, 0.0, 0.85, 0.0), 0.03, 0.035, rgb(0.24, 0.16, 0.2), fl, 0.0, 0.0)
-            for q in 0..3 { let a = q.to_f32() * TAU / 3.0; f.spike(b.at(hr, cos(a) * 0.04, 0.82, sin(a) * 0.04), b.at(hr, cos(a) * 0.2, 1.12, sin(a) * 0.2), 0.03, rgb(0.24, 0.16, 0.2), fl, 0.0, 0.0) }
-            f.glowball(b.at(hr, 0.0, 1.06, 0.0), 0.085 + 0.03 * cast, k.trim, 2.4 + 2.0 * cast)
-        }
-        3 => {
-            // The war drum, and the beater that talks to it.
-            let d = b.at(hl, 0.12, -0.02, 0.2)
-            f.tube(d, d.add(b.up.scale(0.32)), 0.24, 0.26, rgb(0.6, 0.18, 0.1), fl, 0.0, 0.0)
-            f.tube(d.add(b.up.scale(0.32)), d.add(b.up.scale(0.35)), 0.27, 0.27, rgb(0.92, 0.85, 0.7), fl, 0.0, 0.0)
-            f.tube(hr, b.at(hr, 0.1, 0.42, 0.0), 0.025, 0.025, WOOD, fl, 0.0, 0.0)
-            f.ball(b.at(hr, 0.11, 0.45, 0.0), 0.08, k.trim, fl, 0.0)
-        }
-        4 => {
-            f.tube(b.at(hr, 0.0, -0.4, 0.0), b.at(hr, 0.0, 0.7, 0.0), 0.042, 0.042, rgb(0.28, 0.17, 0.1), fl, 0.0, 0.0)
-            f.obox(b.at(hr, 0.0, 0.8, 0.0), b, 0.26, 0.15, 0.15, rgb(0.42, 0.42, 0.46), fl, 1.0)
-            f.obox(b.at(hr, 0.2, 0.8, 0.0), b, 0.07, 0.16, 0.16, rgb(1.0, 0.5, 0.15), fl, 1.0)
-        }
-        5 => { for side in 0..2 { let hand = if side == 0u64 { hr } else { hl }; for q in 0..3 { f.spike(b.at(hand, 0.04, 0.0, (q.to_f32() - 1.0) * 0.06), b.at(hand, 0.32, 0.08, (q.to_f32() - 1.0) * 0.08), 0.025, BONE, fl, 0.0, 0.0) } } }
-        _ => {
-            f.tube(b.at(hr, 0.0, -0.7, 0.0), b.at(hr, 0.0, 0.95, 0.0), 0.03, 0.032, rgb(0.2, 0.22, 0.2), fl, 0.0, 0.0)
-            f.spike(b.at(hr, -0.02, 0.92, 0.0), b.at(hr, 0.62, 0.72, 0.0), 0.075, rgb(0.7, 0.82, 0.8), fl, 1.0, 0.0)
-            f.ball(b.at(hr, 0.0, 0.95, 0.0), 0.06, BONE, fl, 0.0)
-            f.glowball(b.at(hl, 0.05, 0.05, 0.0), 0.05 + 0.02 * sin(t * 6.0), k.trim, 2.5)
-        }
+        _ => { f.part(P_SCYTHE, hr, b, 1.0, fl); f.glowball(b.at(hl, 0.05, 0.05, 0.0), 0.035 + 0.012 * sin(t * 6.0), rgb(0.3, 1.0, 0.66), 1.8) }
     }
 }
 
@@ -304,40 +125,16 @@ pub fn draw_rooster(mut f: Frame, foot: V3, heading: f32, p: Pose) {
     let amp = clamp(p.speed / 9.0, 0.0, 1.2) * (1.0 - p.air)
     let b = basis(heading).roll(p.bank * 0.5).tilt(0.12 * amp - 0.2 * p.air + 0.4 * p.dash)
     let hip = foot.add(v3(0.0, 0.62 + std.f32.abs(cos(p.run)) * 0.1 * amp - 0.1 * p.surf, 0.0))
-    if p.surf > 0.5 { draw_shield(mut f, foot.add(v3(0.0, 0.07, 0.0)), basis(heading).tilt(p.pitch), 0.6, k.cloak, k.trim, fl) }
+    if p.surf > 0.5 { draw_shield(mut f, foot.add(v3(0.0, 0.07, 0.0)), basis(heading).tilt(p.pitch), 0.6, k.cloak, fl) }
     let body = b.at(hip, 0.0, 0.16, 0.0)
-    f.ell(body, b.tilt(-0.35), 0.46, 0.36, 0.34, k.fur, fl, 0.0)
-    f.ell(b.at(body, 0.24, 0.12, 0.0), b, 0.28, 0.32, 0.28, k.cloth, fl, 0.0)
+    f.part(P_ROOSTER_BODY, body, b.tilt(0.05 * sin(p.run * 2.0) * amp), 1.0, fl)
     for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        let s = sin(p.run) * sg * amp
-        let ank = b.at(foot, s * 0.3 - 0.15 * p.air, 0.06 + fmax(s, 0.0) * 0.2 + 0.15 * p.air, 0.14 * sg)
-        f.tube(b.at(hip, 0.0, 0.0, 0.14 * sg), ank, 0.05, 0.035, rgb(0.95, 0.6, 0.15), fl, 0.0, 0.0)
-        for q in 0..3 { let a = (q.to_f32() - 1.0) * 0.6; f.spike(ank, b.at(ank, cos(a) * 0.2, -0.03, sin(a) * 0.2), 0.03, rgb(0.95, 0.6, 0.15), fl, 0.0, 0.0) }
+        let sg = side_of(side)
+        let st = sin(p.run) * sg * amp
+        f.bone(P_ROOSTER_LEG, b.at(hip, 0.0, 0.0, 0.14 * sg), b.at(foot, st * 0.3 - 0.15 * p.air, 0.04 + fmax(st, 0.0) * 0.2 + 0.15 * p.air, 0.14 * sg), b.fw, 0.54, 1.0, sg, fl)
         // Wings beat in the air and tuck on the ground.
-        let flap = 0.25 + p.air * (0.9 + 0.7 * sin(p.t * 22.0)) + 0.4 * p.cast
-        let wb = b.roll(-sg * flap)
-        for q in 0..4 { let t = q.to_f32(); f.ell(wb.at(body, -0.06 - 0.13 * t, 0.02 - 0.03 * t, (0.3 + 0.16 * p.air) * sg), wb.tilt(-0.4 - 0.12 * t), 0.24, 0.05, 0.13 + 0.2 * p.air, k.cloak.mix(k.cloth, t * 0.22), fl, 0.0) }
+        let flap = 0.1 + p.air * (0.7 + 0.8 * sin(p.t * 22.0)) + 0.4 * p.cast
+        f.half(P_ROOSTER_WING, b.at(body, 0.06, 0.08, 0.27 * sg), b.roll(-sg * flap).spin(sg * 0.12), 1.0 + 0.35 * p.air, sg, fl)
     }
-    for q in 0..6 {
-        let z = (q.to_f32() - 2.5) * 0.06
-        let a = b.at(body, -0.38, 0.12, z)
-        let m = b.at(body, -0.68, 0.52 + 0.05 * (q % 3u64).to_f32(), z * 1.8).add(p.drag.scale(0.1))
-        f.limb(a, m, 0.08, 0.075, k.hair.mix(rgb(0.1, 0.35, 0.3), (q % 2u64).to_f32()), fl)
-        f.spike(m, b.at(body, -0.98, 0.42 + 0.05 * (q % 3u64).to_f32(), z * 2.4).add(p.drag.scale(0.2)), 0.07, k.hair.mix(rgb(0.1, 0.35, 0.3), (q % 2u64).to_f32()), fl, 0.0, 0.0)
-    }
-    let peck = sin(p.run * 2.0) * 0.06 * amp
-    let head = b.at(body, 0.42 + peck, 0.62, 0.0)
-    f.limb(b.at(body, 0.24, 0.2, 0.0), head, 0.19, 0.14, k.fur.mul(1.05), fl)
-    f.ball(head, 0.17, k.fur, fl, 0.0)
-    f.spike(b.at(head, 0.12, -0.01, 0.0), b.at(head, 0.38, -0.06, 0.0), 0.075, rgb(0.95, 0.6, 0.15), fl, 0.0, 0.0)
-    for q in 0..4 { let t = q.to_f32(); f.ell(b.at(head, 0.1 - 0.09 * t, 0.19 + 0.04 * sin(t * 1.3), 0.0), b.tilt(-0.3 * t), 0.05, 0.1, 0.03, k.hair, fl, 0.0) }
-    for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        f.ball(b.at(head, 0.1, 0.05, 0.12 * sg), 0.04, rgb(0.98, 0.98, 0.95), fl, 0.0)
-        f.ball(b.at(head, 0.12, 0.05, 0.145 * sg), 0.022, DARK, 0.0, 0.0)
-        f.ell(b.at(head, 0.13, -0.16, 0.04 * sg), b, 0.035, 0.08, 0.03, k.hair, fl, 0.0)
-    }
-    // The helmet is a gift. Nobody admits from whom.
-    f.tube(b.at(head, -0.02, 0.1, 0.0), b.at(head, -0.02, 0.17, 0.0), 0.17, 0.13, IRON, fl, 1.0, 0.0)
+    f.part(P_ROOSTER_HEAD, b.at(body, 0.4 + sin(p.run * 2.0) * 0.06 * amp, 0.64, 0.0), b.tilt(0.1 * sin(p.t * 1.3)), 1.1, fl)
 }

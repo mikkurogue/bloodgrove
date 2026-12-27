@@ -14,12 +14,12 @@ pub fn View.camera(mut v: View, s: Sim, aspect: f32) -> Cam {
     for k in 1..7 { let t = k.to_f32() / 6.0; let p = v.look.mix(want, t); need = fmax(need, (ground_h(s, p.x, p.z) + 0.55 - p.y) / t) }
     v.lift = if need > v.lift { need } else { lerp(v.lift, need, 0.06) }
     let eye = v3(want.x, want.y + v.lift, want.z)
-    let sh = v.shake * v.shake * 0.55
-    let j = v3(sin(v.t * 61.0) + sin(v.t * 37.0), sin(v.t * 53.0 + 1.0) + sin(v.t * 41.0), sin(v.t * 47.0 + 2.0)).scale(sh * 0.4)
+    let sh = v.shake * v.shake * 0.2
+    let j = v3(sin(v.t * 43.0) + sin(v.t * 27.0), sin(v.t * 38.0 + 1.0) + sin(v.t * 29.0), sin(v.t * 33.0 + 2.0)).scale(sh * 0.4)
     let fw = v.look.add(v.kick).add(j).sub(eye).norm()
     let e2 = eye.add(j.scale(0.5))
     v.eye = e2
-    let roll = v.bank * 0.03 + sh * 0.05 * sin(v.t * 44.0)
+    let roll = v.bank * 0.03 + sh * 0.03 * sin(v.t * 31.0)
     let rt0 = fw.cross(v3(0.0, 1.0, 0.0)).norm()
     let up0 = rt0.cross(fw)
     let rt = rt0.scale(cos(roll)).add(up0.scale(sin(roll)))
@@ -84,7 +84,7 @@ pub fn fill_frame(mut o: Vec<f32>, v: View, s: Sim, f: Frame, e: Env, w: f32, h:
     four(mut o, 168u64, v.look.x - 64.0 + c.fw.x * 34.0, v.look.z - 64.0 + c.fw.z * 34.0, LG_CELL, 32.0)
     four(mut o, 172u64, 1.0, q[7][3], if aa { 1.0 } else { 0.0 }, 1.0)
     for i in 0..8 {
-        if i < v.shocks.len() { let k = v.shocks[i]; four(mut o, 176u64 + i * 4u64, k.x, k.y, k.z, k.r); four(mut o, 208u64 + i * 4u64, clamp(k.max * 0.09, 0.3, 1.6), 0.3 * k.k * sq(1.0 - k.t / k.dur), 0.0, 0.0) }
+        if i < v.shocks.len() { let k = v.shocks[i]; four(mut o, 176u64 + i * 4u64, k.x, k.y, k.z, k.r); four(mut o, 208u64 + i * 4u64, clamp(k.max * 0.09, 0.3, 1.6), 0.1 * k.k * sq(1.0 - k.t / k.dur), 0.0, 0.0) }
         else { four(mut o, 176u64 + i * 4u64, 0.0, 0.0, 0.0, 0.0); four(mut o, 208u64 + i * 4u64, 0.0, 0.0, 0.0, 0.0) }
     }
     let nb: u64 = 0u64
@@ -142,7 +142,12 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
         let q = basis(b.f.face).tilt(-b.tip)
         let tall = FOE[b.f.k.to_u64()].tall * 0.5
         let c = b.p.add(v3(0.0, tall, 0.0)).sub(q.up.scale(tall))
-        draw_far(mut f, b.f.k, c, q, b.f.r, b.f.age, foe_tone(b.f.k).mix(BLOODC, if bleeds(b.f.k) { 0.3 } else { 0.0 }), clamp(1.0 - b.t * 7.0, 0.0, 1.0))
+        let near = f.scale(b.p, tall * 2.0)
+        let lit = clamp(1.0 - b.t * 7.0, 0.0, 1.0)
+        f.hue = if bleeds(b.f.k) { rgb(1.1, 0.75, 0.72) } else { WHITE }
+        f.lo = near < 0.4
+        if near > 0.16 { draw_kind(mut f, b.f, c, q, q, 0.0, lit) } else { draw_far(mut f, b.f.k, c, q, b.f.r, lit) }
+        f.hue = WHITE
     }
 
     draw_powers(mut f, v, s, a)
@@ -160,7 +165,7 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
     draw_hero(mut f, s.setup.hero, v3(hx, v.hero_y + 0.02 - (if dead { 0.0 } else { fmax(v.squash, 0.0) * 0.18 }), hz), v.face, pose)
     f.fade = 1.0
     f.decal(hx, hz, 0.75 + (v.hero_y - ground_h(s, hx, hz)) * 0.08, 0.0, rgb(0.0, 0.0, 0.0), 0.5, 5.0, 0.0, 0.0, 0.0)
-    f.light(v3(hx, v.hero_y + 2.4, hz), 9.0, rgb(1.0, 0.66, 0.38), 0.62 + 0.05 * sin(t * 9.0))
+    f.light(v3(hx, v.hero_y + 2.4, hz), 9.0, rgb(1.0, 0.66, 0.38), 0.4 + 0.03 * sin(t * 9.0))
     if s.ward_up { f.orb(v3(hx, v.hero_y + 1.0, hz), 1.7, rgb(0.35, 0.7, 1.3), 0.4); f.decal(hx, hz, 1.2, t, rgb(0.5, 0.85, 1.4), 0.5, 1.0, 0.0, 0.06, 1.0) }
 
     // What is about to hurt. Drawn over everything on the ground, in one colour that means only this.
@@ -212,7 +217,7 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
         }
         let ax = v3(q.x + cos(lead) * q.r * 0.8, y, q.z + sin(lead) * q.r * 0.8)
         f.cls = 0u64
-        draw_axe(mut f, ax.sub(v3(cos(lead) * q.r * 0.4, 0.0, sin(lead) * q.r * 0.4)), basis(lead + q.dir * 1.57).tilt(1.5707963).roll(1.5707963), 1.5, rgb(1.0, 0.2, 0.1), 1.0, 0.0)
+        draw_axe(mut f, ax.sub(v3(cos(lead) * q.r * 0.4, 0.0, sin(lead) * q.r * 0.4)), basis(lead + q.dir * 1.57).tilt(1.5707963).roll(1.5707963), 1.5, 0.0)
     }
     for g in v.ghosts {
         let k = g.t / 0.6
@@ -264,7 +269,7 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         let evo = s.evolved[W_RAVENS]
         let p = v3(x, v.hero_y + 1.25 + 0.2 * sin(t * 4.0 + k.to_f32()), z).add(off)
         if !f.visible(p, 1.0) { continue }
-        draw_raven(mut f, p, an + 1.5707963, if evo { 0.62 } else { 0.5 }, t + k.to_f32(), if evo { rgb(0.2, 0.08, 0.14) } else { rgb(0.1, 0.1, 0.17) }, if evo { rgb(1.0, 0.2, 0.3) } else { rgb(0.7, 0.5, 1.0) }, 0.0)
+        draw_raven(mut f, p, an + 1.5707963, if evo { 0.62 } else { 0.5 }, t + k.to_f32(), 0.0)
         let tail = an - 0.55
         let r = hyp(x - s.px, z - s.pz)
         f.ribbon(v3(hx + cos(tail) * r, p.y, hz + sin(tail) * r), p, 0.11, if evo { rgb(0.9, 0.15, 0.3) } else { rgb(0.4, 0.28, 0.9) }, 0.5 * calm, 1.0)
@@ -297,8 +302,8 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         let d = v3(q.vx, 0.0, q.vz).norm()
         match q.k {
             S_RUNE => { let c = if q.evo { rgb(2.0, 0.25, 0.12) } else { rgb(1.7, 0.45, 0.14) }; f.glowball(p, if q.evo { 0.15 } else { 0.11 }, rgb(1.0, 0.62, 0.3), 3.4); f.glyph(q.src.to_u64() + (q.last % 5u32).to_u64(), p, f.cam.rt, f.cam.up, 0.42, 0.022, c.mul(0.6), 3.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.13, c, 0.85 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
-            S_SHARD => { f.spike(p.sub(d.scale(0.4)), p.add(d.scale(0.5)), 0.13, rgb(0.8, 0.95, 1.0), 0.0, 0.0, 0.5); f.spike(p.sub(d.scale(0.1)), p.sub(d.scale(0.7)), 0.13, rgb(0.6, 0.85, 1.0), 0.0, 0.0, 0.3); f.ribbon(p.sub(d.scale(1.4)), p, 0.1, rgb(0.45, 0.9, 1.5), 0.55 * calm, 1.0) }
-            S_SPEAR => { let c = rgb(1.6, 1.3, 0.6); f.tube(p.sub(d.scale(1.3)), p.add(d.scale(0.5)), 0.045, 0.045, WOOD, 0.0, 0.0, 0.0); f.spike(p.add(d.scale(0.5)), p.add(d.scale(1.15)), 0.12, rgb(1.0, 0.92, 0.7), 0.0, 1.0, 1.2); f.ribbon(p.sub(d.scale(4.2)), p.add(d.scale(0.4)), if q.evo { 0.34 } else { 0.22 }, c, 0.7 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
+            S_SHARD => { f.part(P_SHARD, p, basis(angle_to(0.0, 0.0, d.x, d.z)).roll(t * 9.0), 1.0, 0.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.1, rgb(0.45, 0.9, 1.5), 0.55 * calm, 1.0) }
+            S_SPEAR => { let c = rgb(1.6, 1.3, 0.6); f.part(P_SPEAR, p.sub(d.scale(0.4)), basis(angle_to(0.0, 0.0, d.x, d.z)).tilt(1.5707963), 1.15, 0.0); f.ribbon(p.sub(d.scale(4.2)), p.add(d.scale(0.4)), if q.evo { 0.34 } else { 0.22 }, c, 0.7 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
             _ => f.tube(p.sub(d.scale(0.25)), p.add(d.scale(0.25)), 0.07, 0.05, BONE, 0.0, 0.0, 0.2)
         }
     }
@@ -307,10 +312,7 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         let b = basis(t * 3.0).tilt(t * 21.0)
         let z = h.size
         f.cls = 0u64
-        f.obox(p, b, 0.36 * z, 0.2 * z, 0.22 * z, rgb(0.62, 0.66, 0.74), 0.0, 1.0)
-        f.obox(b.at(p, 0.3 * z, 0.0, 0.0), b, 0.05 * z, 0.23 * z, 0.25 * z, GOLD, 0.0, 1.0)
-        f.obox(b.at(p, -0.3 * z, 0.0, 0.0), b, 0.05 * z, 0.23 * z, 0.25 * z, GOLD, 0.0, 1.0)
-        f.tube(p, b.at(p, 0.0, -0.75 * z, 0.0), 0.06 * z, 0.05 * z, WOOD, 0.0, 0.0, 0.0)
+        f.part(P_MJOLNIR, p, b, z, 0.0)
         f.orb(p, 1.5 * z, rgb(0.5, 0.8, 1.6), 0.5 * calm)
         f.light(p, 7.0, rgb(0.6, 0.85, 1.5), 1.4)
         if h.evo { for q in 0..3 { let an = t * 9.0 + q.to_f32() * 2.1; let seed = (t * 24.0).to_u64() * 7u64 + q; draw_zap(mut f, Zap { a: p, b: p.add(v3(cos(an) * 1.6, sin(an * 1.7) * 0.7, sin(an) * 1.6)), t: 0.05, col: rgb(0.7, 1.1, 2.1), w: 0.06, seed }) } }
@@ -319,9 +321,8 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         let p = rock_at(s, r)
         let k = r.t / r.dur
         f.cls = 0u64
-        f.rock(p, basis(t * 4.0).tilt(t * 5.0), r.r * 0.32, r.r * 0.3, r.r * 0.32, rgb(0.3, 0.16, 0.1), 1.0, 0.0)
-        f.glowball(p, r.r * 0.27, rgb(1.0, 0.5, 0.15), 2.6)
-        f.orb(p, r.r * 0.9, rgb(1.7, 0.6, 0.15), 0.7)
+        f.part(P_METEOR, p, basis(t * 4.0).tilt(t * 5.0), r.r * 0.32, 0.0)
+        f.orb(p, r.r * 0.8, rgb(1.5, 0.5, 0.12), 0.45)
         f.ribbon(p.add(v3(1.9, 6.5, 1.4)), p, r.r * 0.3, rgb(1.8, 0.62, 0.14), 0.8, 1.0)
         f.decal(r.x, r.z, r.r, 0.0, rgb(1.0, 0.55, 0.15), 0.4 * calm, 1.0, 0.0, 0.06, 1.0)
         let _ = k
@@ -334,7 +335,9 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
         let evo = s.evolved[W_WOLVES]
         let c = if evo { rgb(1.0, 0.55, 0.2) } else { rgb(0.4, 0.95, 0.9) }
         f.mat = MAT_SPIRIT
-        draw_wolf(mut f, p, basis(w.face), if evo { 0.82 } else { 0.62 }, w.age, if w.run { 2u8 } else { 0u8 }, c, WHITE, 0.0)
+        f.hue = c.mul(1.9)
+        draw_wolf(mut f, p, basis(w.face), if evo { 0.82 } else { 0.62 }, w.age, if w.run { 2u8 } else { 0u8 }, 0u64, 0.0)
+        f.hue = WHITE
         f.mat = 0.0
         f.light(p.add(v3(0.0, 0.8, 0.0)), 5.0, c, 0.8)
     }
@@ -352,17 +355,11 @@ fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
 /// The goose. Nobody knows.
 fn draw_goose(mut f: Frame, p: V3, b: Basis, age: f32) {
     if !f.visible(p, 1.0) { return }
-    let w = rgb(0.95, 0.95, 0.92)
-    let orange = rgb(1.0, 0.55, 0.12)
+    let orange = rgb(0.9, 0.45, 0.1)
     let bob = std.f32.abs(sin(age * 11.0)) * 0.05
     let c = b.at(p, 0.0, 0.48 + bob, 0.0)
-    f.ell(c, b.tilt(-0.12).roll(sin(age * 11.0) * 0.12), 0.42, 0.26, 0.26, w, 0.0, 0.0)
-    f.spike(b.at(c, -0.3, 0.05, 0.0), b.at(c, -0.62, 0.2, 0.0), 0.16, w, 0.0, 0.0, 0.0)
-    let h = b.at(c, 0.5, 0.62, 0.0)
-    f.limb(b.at(c, 0.28, 0.08, 0.0), h, 0.12, 0.085, w, 0.0)
-    f.ball(h, 0.12, w, 0.0, 0.0)
-    f.spike(b.at(h, 0.08, -0.01, 0.0), b.at(h, 0.3, -0.04, 0.0), 0.06, orange, 0.0, 0.0, 0.0)
-    for k in 0..2 { let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }; f.ball(b.at(h, 0.06, 0.04, 0.09 * sg), 0.024, DARK, 0.0, 0.0); f.ell(b.at(c, -0.04, 0.06, 0.24 * sg), b.roll(sg * 0.2), 0.3, 0.17, 0.05, rgb(0.84, 0.85, 0.85), 0.0, 0.0); f.tube(b.at(c, 0.0, -0.2, 0.1 * sg), b.at(p, sin(age * 11.0 + k.to_f32() * PI) * 0.14, 0.02, 0.1 * sg), 0.03, 0.05, orange, 0.0, 0.0, 0.0) }
+    f.part(P_GOOSE, c, b.roll(sin(age * 11.0) * 0.12).tilt(0.05 * sin(age * 22.0)), 1.0, 0.0)
+    for k in 0..2 { let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }; f.tube(b.at(c, 0.0, -0.2, 0.1 * sg), b.at(p, sin(age * 11.0 + k.to_f32() * PI) * 0.14, 0.02, 0.1 * sg), 0.03, 0.05, orange, 0.0, 0.0, 0.0) }
 }
 
 fn draw_loot(mut f: Frame, v: View, s: Sim, hero: V3) {
@@ -383,7 +380,7 @@ fn draw_loot(mut f: Frame, v: View, s: Sim, hero: V3) {
                 if d.pull { let to = hero.add(v3(0.0, 1.0, 0.0)).sub(p).norm(); f.ribbon(p.sub(to.scale(1.2)), p, 0.08, c, 0.6, 1.0) }
             }
             DR_SILVER => { f.shape(M_TUBE_LO, p, b.tilt(1.5707963), 0.17, 0.035, 0.17, rgb(0.95, 0.95, 1.0), MAT_METAL); f.orb(p, 0.4, rgb(0.9, 0.9, 1.1), 0.25) }
-            DR_FOOD => { f.ell(p, b.tilt(0.5), 0.24, 0.17, 0.17, rgb(0.62, 0.28, 0.14), 0.0, 0.0); f.tube(b.tilt(0.5).at(p, 0.2, 0.0, 0.0), b.tilt(0.5).at(p, 0.45, 0.0, 0.0), 0.045, 0.05, BONE, 0.0, 0.0, 0.0); f.orb(p, 0.9, rgb(0.4, 1.2, 0.4), 0.4); f.pillar(p, 5.0, 0.16, rgb(0.4, 1.2, 0.4), 0.4) }
+            DR_FOOD => { f.part(P_HAM, p, b.tilt(0.5), 1.0, 0.0); f.orb(p, 0.9, rgb(0.4, 1.2, 0.4), 0.4); f.pillar(p, 5.0, 0.16, rgb(0.4, 1.2, 0.4), 0.4) }
             _ => { f.shape(M_GEM, p.add(v3(0.0, 0.2, 0.0)), b, 0.25, 0.42, 0.25, rgb(0.8, 0.5, 1.0), MAT_ICE); f.glowball(p.add(v3(0.0, 0.2, 0.0)), 0.13, rgb(0.8, 0.5, 1.0), 3.0); f.orb(p, 1.3, rgb(0.8, 0.5, 1.5), 0.6); f.pillar(p, 9.0, 0.25, rgb(0.8, 0.5, 1.5), 0.5) }
         }
     }

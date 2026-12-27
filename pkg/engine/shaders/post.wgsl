@@ -68,7 +68,7 @@ fn enc(c: vec3<f32>) -> vec3<f32> { return select(1.055 * pow(c, vec3(1.0 / 2.4)
   if (F.hurt.w > 0.001) { c.r = textureSampleLevel(t0, ps, uv + off, 0.0).r; c.b = textureSampleLevel(t0, ps, uv - off, 0.0).b; }
   c *= mix(1.0, textureSampleLevel(t2, ps, uv, 0.0).x, F.misc.x);
   c += textureSampleLevel(t3, ps, uv, 0.0).rgb * F.misc.y;
-  c = mix(c, textureSampleLevel(t1, ps, uv, 0.0).rgb, 0.0) + textureSampleLevel(t1, ps, uv, 0.0).rgb * F.post.y;
+  c += textureSampleLevel(t1, ps, uv, 0.0).rgb * F.post.y * 0.6;
   c *= F.post.x * F.tint.rgb;
   let r = length((v.uv - 0.5) * vec2(1.15, 1.0)); c *= 1.0 - F.post.z * smoothstep(0.35, 0.95, r);
   c = aces(c); let l = dot(c, vec3(0.2126, 0.7152, 0.0722)); c = mix(vec3(l), c, F.post.w * (1.0 - F.hurt.z));

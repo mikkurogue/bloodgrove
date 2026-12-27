@@ -127,7 +127,7 @@ fn load(slot: u64, m: Mesh) -> bool needs { engine.Engine } { engine.Engine.mesh
 
 pub fn load_meshes() -> bool needs { engine.Engine } {
     load(M_CHUNK, m_rock(4u64, 0.4, 5u64, 3u64)) && load(M_SPHERE, m_sphere(9u64, 14u64)) && load(M_SPHERE_LO, m_sphere(5u64, 8u64)) && load(M_TUBE, m_tube(10u64, 1.0)) && load(M_TUBE_LO, m_tube(6u64, 1.0)) && load(M_BOX, m_box())
-        && load(M_CONE, m_tube(7u64, 0.0)) && load(M_ROCK, m_rock(1u64, 0.34, 8u64, 5u64)) && load(M_ROCK2, m_rock(2u64, 0.42, 7u64, 5u64)) && load(M_TIER, m_tier()) && load(M_LEAF, m_rock(3u64, 0.3, 9u64, 6u64)) && load(M_GEM, m_gem())
+        && load(M_CONE, m_tube(7u64, 0.0)) && load(M_ROCK, m_rock(1u64, 0.34, 8u64, 5u64)) && load(M_ROCK2, m_rock(2u64, 0.42, 7u64, 5u64)) && load(M_TIER, m_tier()) && load(M_LEAF, m_rock(3u64, 0.3, 9u64, 6u64)) && load(M_GEM, m_gem()) && engine.Engine.models(M_PARTS.to_i32()) == (MODELS * 2u64).to_i32()
 }
 
 /// Sends the realm's ground to the engine, triangle for triangle what the simulation walks on.

@@ -23,7 +23,7 @@ pub const M_TIER: u64 = 9u64
 pub const M_LEAF: u64 = 10u64
 pub const M_GEM: u64 = 11u64
 pub const M_TERRAIN: u64 = 12u64
-pub const MESHES: u64 = 12u64
+const M_PARTS: u64 = 13u64
 /// near: camera and the two close shadow maps; mid: camera and the two far ones; far: camera and the last; unseen: only casts.
 const CLASSES: u64 = 5u64
 const BITS: [u32; 5] = [7u32, 13u32, 9u32, 6u32, 1u32]
@@ -34,6 +34,7 @@ pub const MAT_LEAF: f32 = 2.0
 pub const MAT_ICE: f32 = 3.0
 pub const MAT_SPIRIT: f32 = 4.0
 pub const MAT_SKIN: f32 = 5.0
+const MAT_PAINT: f32 = 8.0
 
 @derive(Copy)
 pub struct Cam { eye: V3, fw: V3, rt: V3, up: V3, tan: f32, aspect: f32, near: f32 }
@@ -53,6 +54,8 @@ pub struct Frame {
     fade: f32 = 1.0
     /// Darkens everything drawn, down to a silhouette.
     tint: f32 = 1.0
+    /// Washes over sculpted parts: chilled, burning, golden.
+    hue: Rgb = Rgb { r: 1.0, g: 1.0, b: 1.0 }
     mat: f32 = 0.0
     glow: f32 = 0.0
     lo: bool = false
@@ -96,6 +99,34 @@ fn Frame.put(mut f: Frame, m: u64, c: V3, a: V3, b: V3, w: V3, col: Rgb, flash: 
     f.bins[m * CLASSES + f.cls].push(engine.Inst { ax: a.x, ay: a.y, az: a.z, x: c.x, bx: b.x, by: b.y, bz: b.z, y: c.y, cx: w.x, cy: w.y, cz: w.z, z: c.z, r: col.r * col.r * f.tint, g: col.g * col.g * f.tint, b: col.b * col.b * f.tint, a: f.fade, emit: fmax(emit, f.glow) * f.tint, flash, taper, mat: if f.mat > 0.0 { f.mat } else { mat } })
 }
 fn metal(spec: f32) -> f32 { if spec > 0.55 { MAT_METAL } else { MAT_MATTE } }
+
+fn Frame.sculpt(mut f: Frame, m: u64, p: V3, a: V3, b: V3, c: V3, fl: f32) {
+    f.put(M_PARTS + m * 2u64 + (if f.lo || f.cls == 3u64 { 1u64 } else { 0u64 }), p, a, b, c, f.hue, fl, 0.0, 0.0, 0.0)
+}
+/// A sculpted part, standing at p.
+pub fn Frame.part(mut f: Frame, m: u64, p: V3, b: Basis, s: f32, fl: f32) { f.sculpt(m, p, b.fw.scale(s), b.up.scale(s), b.sd.scale(s), fl) }
+/// The same part seen in a mirror when sg is -1.
+pub fn Frame.half(mut f: Frame, m: u64, p: V3, b: Basis, s: f32, sg: f32, fl: f32) { f.sculpt(m, p, b.fw.scale(s), b.up.scale(s), b.sd.scale(s * sg), fl) }
+/// A part whose paint takes a colour of its own.
+pub fn Frame.painted(mut f: Frame, m: u64, p: V3, b: Basis, s: f32, paint: Rgb, fl: f32) {
+    let old = f.mat
+    // In silhouette, and in ice, everything darkens or freezes together.
+    if f.tint > 0.99 && old == 0.0 { f.mat = MAT_PAINT }
+    let hue = f.hue
+    f.hue = paint
+    f.part(m, p, b, s, fl)
+    f.hue = hue
+    f.mat = old
+}
+/// A sculpted limb hung between two joints. `len` is how long it was carved.
+pub fn Frame.bone(mut f: Frame, m: u64, a: V3, b: V3, fw: V3, len: f32, s: f32, sg: f32, fl: f32) {
+    let d = a.sub(b)
+    let l = d.len()
+    if l < 0.0001 { return }
+    let u = d.scale(1.0 / l)
+    let x = fw.sub(u.scale(fw.dot(u))).norm()
+    f.sculpt(m, a, x.scale(s), u.scale(l / len), x.cross(u).scale(s * sg), fl)
+}
 
 /// An ellipsoid with half-axes a, b, c.
 pub fn Frame.blob(mut f: Frame, p: V3, a: V3, b: V3, c: V3, col: Rgb, flash: f32, spec: f32, emit: f32) {
@@ -205,7 +236,7 @@ pub fn Frame.decal(mut f: Frame, x: f32, z: f32, r: f32, rot: f32, col: Rgb, a: 
 }
 pub fn Frame.light(mut f: Frame, p: V3, r: f32, col: Rgb, k: f32) {
     if f.lights.len() >= 1600u64 { return }
-    let q = [p.x, p.y, p.z, r, col.r * k, col.g * k, col.b * k, 0.0]
+    let q = [p.x, p.y, p.z, r, col.r * k * 0.6, col.g * k * 0.6, col.b * k * 0.6, 0.0]
     for e in q { f.lights.push(e) }
 }
 /// Draws a rune with bars of light or stone.

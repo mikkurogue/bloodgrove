@@ -140,6 +140,15 @@ fn run_shot(args: [str], path: str) needs { std.sys.Stdio, engine.Engine } {
     if arg(args, "--yaw") is .Some(_) { a.v.yaw = arg_n(args, "--yaw", 270u64).to_f32() * PI / 180.0 }
     if arg(args, "--pitch") is .Some(_) { a.v.pitch = arg_n(args, "--pitch", 24u64).to_f32() * PI / 180.0 }
     if arg(args, "--dist") is .Some(_) { a.v.dist = arg_n(args, "--dist", 84u64).to_f32() / 10.0 }
+    // A portrait: the camera forgets the hero and frames the one creature.
+    if flag(args, "--showcase") && !flag(args, "--wide") {
+        let k = arg_n(args, "--showcase", 0u64) % 32u64
+        let tall = if k < 24u64 { FOE[k].tall } else { 1.9 }
+        if k < 24u64 { let e = a.s.foes[0]; a.v.look = v3(e.x, ground_h(a.s, e.x, e.z) + e.y + tall * 0.45, e.z) } else { a.v.look = v3(a.s.px, ground_h(a.s, a.s.px, a.s.pz) + 0.95, a.s.pz) }
+        let turn = a.v.yaw + PI + arg_n(args, "--turn", 35u64).to_f32() * PI / 180.0
+        if k < 24u64 { a.s.foes[0].face = turn } else { a.v.face = turn }
+        a.v.dist = fmax(tall, 1.2) * (if arg(args, "--dist") is .Some(_) { arg_n(args, "--dist", 20u64).to_f32() / 10.0 } else { 2.1 })
+    }
     if arg(args, "--focus") is .Some(_) { a.u.focus = arg_n(args, "--focus", 0u64) }
     if a.screen == SC_HEROES && arg(args, "--hero") is .Some(_) { a.p.hero = arg_n(args, "--hero", 0u64) % HEROES; a.u.focus = 200u64 + a.p.hero }
     if !a.ashore() { a.v.t = 6.0; a.hub_camera(0.0) }

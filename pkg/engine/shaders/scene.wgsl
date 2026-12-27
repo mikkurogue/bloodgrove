@@ -3,7 +3,7 @@ struct VO {
   @location(0) wp: vec3<f32>,
   @location(1) nrm: vec3<f32>,
   @location(2) col: vec4<f32>,
-  @location(3) par: vec4<f32>,
+  @location(3) @interpolate(flat) par: vec4<f32>,
   @location(4) @interpolate(flat) id: f32,
 };
 
@@ -31,12 +31,36 @@ fn inst_pos(i: Inst, lp0: vec3<f32>) -> vec3<f32> {
   let nn = cross(i.b.xyz, i.c.xyz) * n.x + cross(i.c.xyz, i.a.xyz) * n.y + cross(i.a.xyz, i.b.xyz) * n.z;
   o.nrm = nn * sign(dot(cross(i.b.xyz, i.c.xyz), i.a.xyz));
   o.col = vec4(i.col.rgb * mix(1.0, aux.x, 0.35), i.col.a); o.par = i.par; o.id = f32(ii % 97u) / 97.0;
+  if (aux.y > 0.0) {
+    // A sculpted part brings its own colour and material; the row only tints it. Material 8 tints nothing but the paint.
+    let q = u32(aux.y); let vm = q >> 21u; let vc = vec3(f32((q >> 14u) & 127u), f32((q >> 7u) & 127u), f32(q & 127u)) / 127.0;
+    o.col = vec4(vc * vc * select(i.col.rgb, vec3(1.0), i.par.w == 8.0 && vm != 7u), i.col.a);
+    if (i.par.w == 0.0 || i.par.w == 8.0) { o.par.w = 10.0 + f32(vm); }
+  }
   return o;
 }
 @vertex fn vs_inst_shadow(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) aux: vec2<f32>, @builtin(instance_index) ii: u32) -> @builtin(position) vec4<f32> {
   return V.vp * vec4(inst_pos(insts[ii], p), 1.0);
 }
 fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0); return (m[q.y * 4u + q.x] + 0.5) / 16.0; }
+// Sculpted parts: 0 cloth and leather, 1 metal, 2 skin, 3 light, 4 ice, 5 stone, 6 fur, 7 paint.
+fn sculpted(v: VO, m: i32, sn: vec3<f32>, facet: vec3<f32>, eyev: vec3<f32>) -> vec3<f32> {
+  if (m == 3) { return v.col.rgb * (1.5 + 0.5 * max(dot(sn, eyev), 0.0)); }
+  var s: Surf; s.alb = v.col.rgb * 0.62; s.spec = 0.03; s.rim = 0.16; s.trans = 0.0;
+  s.n = normalize(mix(sn, facet, select(0.12, 0.55, m == 5 || m == 4)));
+  if (m == 1) { s.alb *= 0.6; s.rim = 0.12; } else if (m == 2) { s.spec = 0.1; s.trans = 0.18; s.rim = 0.24; }
+  else if (m == 4) { s.spec = 0.8; s.trans = 0.4; s.rim = 0.5; } else if (m == 6) { s.trans = 0.1; s.rim = 0.28; }
+  var c = shade(s, v.wp);
+  if (m == 1) {
+    // Metal mirrors the sky above and the dark ground below.
+    let r = reflect(-eyev, s.n); let sky = mix(F.amb_dn.rgb * 0.8, sky_color(r) * 1.15 + F.amb_up.rgb * 0.5, smoothstep(-0.25, 0.35, r.y));
+    let h = normalize(F.sun.xyz + eyev); let gl = pow(max(dot(s.n, h), 0.0), 36.0) * smoothstep(0.0, 0.2, dot(s.n, F.sun.xyz));
+    c += v.col.rgb * (sky * 0.7 + F.suncol.rgb * F.sun.w * gl * 0.7 + point_lights(v.wp, r, 0.1) * 0.35);
+  }
+  c = mix(c, v.col.rgb * 1.3 + vec3(0.25, 0.03, 0.01), clamp(v.par.x, 0.0, 1.0));
+  let hit = clamp(v.par.y, 0.0, 1.0);
+  return c + (vec3(0.5, 0.42, 0.34) * pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 2.0) + c * 0.35) * hit;
+}
 @fragment fn fs_inst(v: VO) -> @location(0) vec4<f32> {
   let fl = normalize(cross(dpdy(v.wp), dpdx(v.wp)));
   if (v.col.a < 0.999 && v.col.a < bayer(v.pos.xy)) { discard; }
@@ -45,6 +69,7 @@ fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16
   if (dot(sn, eyev) < -0.35) { sn = -sn; }
   let facet = select(-fl, fl, dot(fl, sn) > 0.0);
   let mat = i32(v.par.w + 0.5);
+  if (mat >= 10) { return vec4(fog_apply(sculpted(v, mat - 10, sn, facet, eyev), v.wp), 1.0); }
   var s: Surf;
   s.n = normalize(mix(sn, facet, select(0.72, 0.35, mat == 5)));
   s.alb = v.col.rgb; s.spec = 0.0; s.rim = 0.35; s.trans = 0.0;
@@ -57,8 +82,10 @@ fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16
     let fr = pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 1.6);
     c = v.col.rgb * (0.25 + 2.2 * fr) + v.col.rgb * 0.25;
   }
-  c = mix(c, v.col.rgb * max(v.par.x, 1.0) * 1.6, clamp(v.par.x, 0.0, 1.0));
-  c = mix(c, c * 0.6 + vec3(0.95, 0.86, 0.76), clamp(v.par.y, 0.0, 1.0) * 0.8);
+  c = mix(c, v.col.rgb * (1.1 + 0.35 * max(v.par.x - 1.0, 0.0)), clamp(v.par.x, 0.0, 1.0));
+  // A struck body lights up along its edge and keeps its shape and colour.
+  let hit = clamp(v.par.y, 0.0, 1.0);
+  c += (vec3(0.5, 0.42, 0.34) * pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 2.0) + c * 0.35) * hit;
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 
@@ -157,8 +184,8 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
   var fl = normalize(cross(dpdy(v.wp), dpdx(v.wp)));
   if (dot(fl, F.eye.xyz - v.wp) < 0.0) { fl = -fl; }
   var sn = v.nrm; if (dot(sn, sn) < 0.01) { sn = fl; } sn = normalize(sn); if (dot(sn, fl) < 0.0) { sn = -sn; }
-  var s: Surf; s.alb = v.col.rgb; s.n = normalize(mix(sn, fl, 0.4)); s.spec = 0.0; s.rim = 0.4; s.trans = 0.2;
-  var c = shade(s, v.wp); c = mix(c, v.col.rgb * 1.6, v.par.x); c = mix(c, c * 0.6 + vec3(0.9), v.par.y * 0.8);
+  var s: Surf; s.alb = v.col.rgb; s.n = normalize(mix(sn, fl, 0.4)); s.alb *= 0.7; s.spec = 0.0; s.rim = 0.2; s.trans = 0.2;
+  var c = shade(s, v.wp); c = mix(c, v.col.rgb * 1.6, v.par.x); c += (vec3(0.3, 0.25, 0.2) + c * 0.35) * v.par.y * 0.6;
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 // Blended triangles: nrm.xy is a uv, par.x the look, par.y how additive the colour is.
@@ -177,6 +204,7 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
   else if (k == 5) { // soft orbs of light
     let e = length(uv * 2.0 - 1.0); a *= pow(max(1.0 - e, 0.0), 2.2);
   }
+  if (v.par.y > 0.5) { a = clamp(a, 0.0, 1.0) * 0.6; return vec4(min(c, vec3(1.7)) * a, a * 0.35); }
   return vec4(c * a, a * (1.0 - v.par.y));
 }
 
@@ -280,6 +308,8 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
   else if (k == 3) { a *= pow(max(1.0 - r, 0.0), 2.0); }
   else if (k == 4) { a *= pow(max(1.0 - r, 0.0), 1.6); }
   else { let n = vnoise(v.q * 2.2 + vec2(v.k.y * 30.0, -F.eye.w * 4.0)); a *= smoothstep(1.0, 0.2, r + n * 0.35); c = mix(c, vec3(1.6, 1.1, 0.35) * max(c.r, 0.6), smoothstep(0.7, 0.0, r)); }
+  // Light in the air covers a little of what is behind it, so a hundred sparks never add up to white.
+  if (add > 0.5) { a *= 0.62; return vec4(min(c, vec3(1.5)) * a, a * 0.45); }
   return vec4(c * a, a * (1.0 - add));
 }
 

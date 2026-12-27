@@ -62,7 +62,7 @@ static struct {
     WGPUSampler lin_s, cmp_s;
     WGPUBindGroup g0, g0s, g1, gd, gao, gaob, gsh, gcomp, gfin, gdown[BLOOMS], gup[BLOOMS], gui;
     bool g0_dirty, gui_dirty;
-    Mesh mesh[256]; uint32_t nmesh, nvert, nidx;
+    Mesh mesh[512]; uint32_t nmesh, nvert, nidx;
     uint32_t part_at, chunk_at;
     uint32_t heights_n, mask_n;
     uint64_t gpu_ns; WGPUQuerySet qs; WGPUBuffer qb, qr; int qstate;
@@ -354,6 +354,27 @@ int32_t eng_mesh(int32_t slot, const float *v, size_t vn, const uint32_t *ix, si
     wgpuQueueWriteBuffer(E.q, E.verts.b, (uint64_t)m.base * 32, v, vn * 4); wgpuQueueWriteBuffer(E.q, E.idx.b, (uint64_t)m.first * 4, ix, in * 4);
     E.mesh[id] = m; if (id >= E.nmesh) E.nmesh = id + 1;
     return (int32_t)id;
+}
+static const uint8_t models[] = {
+#embed "models.pack"
+};
+// Unpacks what tools/models.py sculpted: a corner is 3 x u16 place, 3 x i8 normal, material, 3 x 7 bit colour.
+// The second spare float of a vertex carries colour and material as one whole number.
+int32_t eng_models(int32_t first) {
+    const uint8_t *p = models, *end = models + sizeof models; uint32_t n; SDL_memcpy(&n, p, 4); p += 4;
+    float *v = SDL_malloc(65536 * 32); uint32_t *ix = SDL_malloc(1 << 20); int32_t ok = v && ix ? (int32_t)n : -1;
+    for (uint32_t m = 0; m < n && ok > 0; m++) {
+        struct { uint32_t nv, ni; float lo[3], sc; } h; SDL_memcpy(&h, p, sizeof h); p += sizeof h;
+        if (h.nv > 65536 || h.ni > (1 << 18) || p + (size_t)h.nv * 14 + (size_t)h.ni * 2 > end) { ok = -1; break; }
+        for (uint32_t i = 0; i < h.nv; i++, p += 14) {
+            uint16_t q[3]; SDL_memcpy(q, p, 6); float *o = v + i * 8;
+            for (int k = 0; k < 3; k++) { o[k] = h.lo[k] + q[k] * h.sc; o[3 + k] = (float)(int8_t)p[6 + k] / 127.0f; }
+            o[6] = 1.0f; o[7] = (float)((uint32_t)p[9] << 21 | (uint32_t)p[10] << 14 | (uint32_t)p[11] << 7 | (p[12] ? p[12] : 1u));
+        }
+        for (uint32_t i = 0; i < h.ni; i++, p += 2) { uint16_t q; SDL_memcpy(&q, p, 2); ix[i] = q; }
+        if (eng_mesh(first + (int32_t)m, v, (size_t)h.nv * 8, ix, h.ni) < 0) ok = -1;
+    }
+    SDL_free(v); SDL_free(ix); return ok;
 }
 void eng_heights(const float *h, size_t n, uint32_t side) {
     if ((size_t)side * side > n) return;
