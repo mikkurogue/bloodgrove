@@ -212,7 +212,8 @@ fn run_bench(args: [str]) needs { std.sys.Stdio, engine.Engine } {
 fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     let a = App {}
     a.dir = arg(args, "--save") ?? dir_of(0u64)
-    if a.dir != "" { engine.Engine.log(std.bytes.of_str("${a.dir}bloodgrove.log").view_of()) }
+    // With --trace the console is the point, so nothing is sent to the log.
+    if a.dir != "" && !flag(args, "--trace") { engine.Engine.log(std.bytes.of_str("${a.dir}bloodgrove.log").view_of()) }
     let (p, note) = load_progress(a.dir)
     a.p = p
     a.note = note

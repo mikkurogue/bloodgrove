@@ -22,6 +22,11 @@ if ($Dist) {
     if (Test-Path dist) { Remove-Item -Recurse -Force dist }
     New-Item -ItemType Directory -Force $d | Out-Null
     Copy-Item out\bloodgrove.exe, out\sound.pack, out\SDL3.dll, out\wgpu_native.dll $d
+    # A clean Windows does not have the C runtime, so it travels with the game.
+    $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -products * -latest -property installationPath
+    $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT\vcruntime140.dll" | Select-Object -Last 1
+    if (-not $crt) { throw 'vcruntime140.dll was not found in Visual Studio' }
+    Copy-Item $crt $d
     & "$PSScriptRoot\tools\brand.ps1" "$PWD\$d\bloodgrove.exe" "$PWD\tools\icon.ico"
     Copy-Item docs\PLAY.txt, docs\LICENSES.txt $d
     Compress-Archive -Force $d dist\bloodgrove-windows-x64.zip

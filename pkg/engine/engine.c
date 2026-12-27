@@ -655,9 +655,12 @@ void eng_log(const uint8_t *path, size_t pn) {
     char p[1024]; SDL_snprintf(p, sizeof p, "%.*s", (int)pn, path);
 #ifdef _WIN32
     wchar_t wide[1024]; if (!MultiByteToWideChar(CP_UTF8, 0, p, -1, wide, 1024) || !_wfreopen(wide, L"w", stderr)) return;
-    SetStdHandle(STD_ERROR_HANDLE, (HANDLE)_get_osfhandle(_fileno(stderr)));
+    if (_fileno(stdout) < 0) (void)!freopen("NUL", "w", stdout);
+    _dup2(_fileno(stderr), _fileno(stdout));
+    HANDLE f = (HANDLE)_get_osfhandle(_fileno(stderr)); SetStdHandle(STD_ERROR_HANDLE, f); SetStdHandle(STD_OUTPUT_HANDLE, f);
 #else
     if (!freopen(p, "w", stderr)) return;
+    dup2(fileno(stderr), fileno(stdout));
 #endif
     setvbuf(stderr, NULL, _IONBF, 0);
 }

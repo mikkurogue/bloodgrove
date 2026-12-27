@@ -1,8 +1,38 @@
 # Bloodgrove
 
-3d low poly roguelite bullethell type deal.
-Just experimenting how good an agent can work with Blood.
+A third-person viking horde survivor, written in [Blood](https://github.com/anomalyco/blood). The dead have the hill. You have an axe.
 
-All written in blood (with some C stuff for dependencies i assume).
+Your weapons swing on their own. You run, hop, surf downhill on your shield, choose a god, build something unreasonable, beat the guardian and cross the bridge to the next realm before Ragnarok catches up.
 
-poggers?
+![A hunt](docs/shots/hunt.jpg)
+![Ragnarok](docs/shots/ragnarok.jpg)
+
+Eight heroes, thirteen weapons that all evolve, twenty four gifts, forty three relics, seven gods, four realms, eighteen kinds of foe, six guardians and jarls, and a hundred boasts to make true. Every model, animation, sound and note of music is made in code.
+
+## Play it
+
+Take the newest build from the [Actions page](https://github.com/mikkurogue/bloodgrove/actions), unpack it and start `bloodgrove`. It needs a graphics card with Direct3D 12 or Vulkan. The controls are in [PLAY.txt](docs/PLAY.txt).
+
+## Build it
+
+You need [Blood 0.0.25](https://github.com/anomalyco/blood) on your PATH. The first build also downloads the pinned native libraries, checks their hashes and bakes the sound, so it takes a few minutes. After that it takes seconds.
+
+Windows, with LLVM 18 or newer and the Visual Studio C++ build tools:
+
+```powershell
+git clone -b viking-aaa https://github.com/mikkurogue/bloodgrove; cd bloodgrove; .\build.ps1 -Run
+```
+
+Linux, with Clang 18 or newer, CMake and the development packages listed in [build.yml](.github/workflows/build.yml):
+
+```sh
+git clone -b viking-aaa https://github.com/mikkurogue/bloodgrove && cd bloodgrove && ./build.sh run
+```
+
+`.\build.ps1 -Dist` and `./build.sh dist` pack a build for someone else into `dist/`. `-Test` and `test` check and test first.
+
+## Work on it
+
+[CLAUDE.md](CLAUDE.md) explains how the code is laid out, how to take pictures of any state, and what to watch out for in Blood. [docs/PROGRESS.md](docs/PROGRESS.md) has what is done, what is not, the decisions and the measurements.
+
+SDL, wgpu-native, stb_truetype and the two fonts belong to their authors. See [LICENSES.txt](docs/LICENSES.txt).

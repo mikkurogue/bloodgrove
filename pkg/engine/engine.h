@@ -7,6 +7,9 @@
 #include <io.h>
 #endif
 #include <stdio.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <time.h>
 #include <SDL3/SDL.h>
 #include <webgpu/webgpu.h>

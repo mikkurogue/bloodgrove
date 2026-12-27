@@ -1,0 +1,76 @@
+name: build
+on:
+  push:
+    branches: [viking-aaa]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  BLOOD_VERSION: 0.0.25
+jobs:
+  linux:
+    # The oldest runner still offered, so the game asks for no newer glibc than 2.35.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools and headers
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc > /dev/null
+          echo 'deb http://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main' | sudo tee /etc/apt/sources.list.d/llvm.list
+          sudo apt-get update -q
+          sudo apt-get install -qy clang-18 lld-18 cmake ninja-build unzip mesa-vulkan-drivers libasound2-dev libpulse-dev libpipewire-0.3-dev libjack-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev libdecor-0-dev libdbus-1-dev libudev-dev libdrm-dev libgbm-dev libegl1-mesa-dev
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Blood
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -o /tmp/install.sh "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
+          sh /tmp/install.sh --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: pkg/engine/vendor
+          key: vendor-linux-${{ hashFiles('tools/fetch.sh') }}
+      - run: ./build.sh test
+      - run: ./build.sh dist
+      - name: Same seed, same run
+        run: ./dist/Bloodgrove/bloodgrove --verify 8
+      - name: What it asks of the system
+        run: |
+          ldd dist/Bloodgrove/bloodgrove
+          objdump -T dist/Bloodgrove/bloodgrove | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1
+      - name: Draw a frame on the software renderer
+        run: |
+          ./dist/Bloodgrove/bloodgrove --shot "$PWD/dist/linux.png" --w 1280 --h 720 --warp 60 --seed 3
+          test -s dist/linux.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bloodgrove-linux-x64
+          path: |
+            dist/*.tar.gz
+            dist/*.png
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Blood
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Invoke-WebRequest "https://raw.githubusercontent.com/anomalyco/blood/v$env:BLOOD_VERSION/tools/install/install.ps1" -OutFile $env:RUNNER_TEMP\install.ps1
+          & $env:RUNNER_TEMP\install.ps1 -Version $env:BLOOD_VERSION
+          "$env:LOCALAPPDATA\Programs\Blood\bin" | Out-File $env:GITHUB_PATH -Append -Encoding utf8
+      - uses: actions/cache@v4
+        with:
+          path: pkg/engine/vendor
+          key: vendor-windows-${{ hashFiles('tools/fetch.ps1') }}
+      - run: .\build.ps1 -Test -Dist
+      - name: Same seed, same run
+        run: |
+          $p = Start-Process dist\Bloodgrove\bloodgrove.exe -ArgumentList '--verify 8' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "exit code $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bloodgrove-windows-x64
+          path: dist/*.zip
