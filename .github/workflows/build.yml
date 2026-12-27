@@ -46,7 +46,8 @@ jobs:
           test -s dist/linux.png
       - name: Open a window and play for a while
         run: |
-          SDL_AUDIODRIVER=dummy xvfb-run -a -s '-screen 0 1280x720x24' ./dist/Bloodgrove/bloodgrove --autopilot --windowed --novsync --w 960 --h 540 --exit-after 20 --save "$PWD/dist/save/" || true
+          mkdir -p dist/save
+          SDL_AUDIODRIVER=dummy xvfb-run -a -s '-screen 0 1280x720x24' ./dist/Bloodgrove/bloodgrove --autopilot --windowed --novsync --w 960 --h 540 --exit-after 20 --save "$PWD/dist/save/"
           cat dist/save/bloodgrove.log
           test -s dist/save/save.txt
           ! grep -q 'could not start\|sound.pack\|sound device\|blood trap' dist/save/bloodgrove.log
