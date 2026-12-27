@@ -1,0 +1,86 @@
+namespace bloodgame
+
+pub fn passive(s: Sim, p: u64) -> f32 { if p < s.passives.len() { s.passives[p].to_f32() } else { 0.0 } }
+fn blessed(s: Sim, b: u64) -> f32 { if b < s.bless.len() { s.bless[b].to_f32() } else { 0.0 } }
+
+/// Works out the hero's strength from everything carried. Called whenever the build changes.
+pub fn refresh(mut s: Sim) {
+    let h = s.setup.hero.to_u64()
+    let god = s.god_of
+    let before = s.st.maxhp
+    let t = Stats {}
+    t.dmg = (1.0 + 0.12 * passive(s, P_FURY)) * (1.0 + 0.1 * blessed(s, 0u64)) * (1.0 + 0.012 * (s.level.to_f32() - 1.0))
+    if has(s, R_TINYHAT) { t.dmg *= 1.45 }
+    if has(s, R_MUSHROOM) { t.dmg *= 1.3 }
+    if has(s, R_MEAD) { t.dmg *= 1.0 + 0.12 * s.realm.to_f32() }
+    t.cd = std.f32.pow(0.92, passive(s, P_HASTE)) * std.f32.pow(0.93, blessed(s, 4u64))
+    t.area = (1.0 + 0.12 * passive(s, P_REACH)) * (1.0 + 0.09 * blessed(s, 5u64))
+    if has(s, R_YMIRTOOTH) { t.area *= 1.4 }
+    if has(s, R_TINYHAT) { t.area *= 0.75 }
+    t.more = s.passives[P_QUIVER].to_u64() + (if god == GOD_ODIN { 1u64 } else { 0u64 }) + (if has(s, R_HAND) { 1u64 } else { 0u64 })
+    t.crit = 0.05 + 0.08 * passive(s, P_CRIT) + (if god == GOD_TYR { 0.14 } else { 0.0 })
+    t.critx = 2.0 + 0.35 * passive(s, P_EYE) + (if god == GOD_TYR { 0.5 } else { 0.0 })
+    t.pierce = s.passives[P_PIERCE]
+    t.far = 1.0 + 0.18 * passive(s, P_FAR)
+    t.speed = HERO[h].speed * (1.0 + 0.07 * passive(s, P_PACE)) * (1.0 + 0.06 * blessed(s, 1u64)) * (if god == GOD_SKADI { 1.12 } else { 1.0 })
+    if has(s, R_YMIRTOOTH) { t.speed *= 0.92 }
+    t.maxhp = HERO[h].hp + 18.0 * passive(s, P_TROLL) + 20.0 * blessed(s, 3u64) + (if god == GOD_FREYJA { 35.0 } else { 0.0 })
+    if has(s, R_MEAD) { t.maxhp += 25.0 * s.realm.to_f32() }
+    if god == GOD_ODIN { t.maxhp *= 0.8 }
+    t.regen = 0.25 * passive(s, P_TROLL)
+    t.armor = HERO[h].armor + 4.0 * passive(s, P_MAIL) - (if has(s, R_HAND) { 6.0 } else { 0.0 })
+    t.magnet = 3.8 * (1.0 + 0.4 * passive(s, P_MAGNET))
+    t.xp = (1.0 + 0.12 * passive(s, P_GREED)) * (1.0 + 0.12 * blessed(s, 2u64)) * (if god == GOD_ODIN { 1.15 } else { 1.0 }) * (if has(s, R_ANDVARI) { 1.35 } else { 1.0 })
+    t.jump = 1.0 + 0.08 * passive(s, P_WINGS)
+    t.air = s.passives[P_WINGS] + (if has(s, R_ACORN) { 1u32 } else { 0u32 }) + (if is_hero(s, H_ROOSTER) { 3u32 } else { 0u32 })
+    t.burn = passive(s, P_KENAZ)
+    t.chill = passive(s, P_ISA) + (if god == GOD_SKADI { 1.0 } else { 0.0 })
+    t.bleed = passive(s, P_BLEED)
+    let hel = passive(s, P_HEL)
+    t.hel = fmax(if hel > 0.0 { 0.02 + 0.04 * hel } else { 0.0 }, if god == GOD_HEL { 0.08 + 0.02 * hel } else { 0.0 })
+    t.jotun = 1.0 + 0.3 * passive(s, P_JOTUN)
+    t.drink = passive(s, P_DRINK) + (if god == GOD_FREYJA { 1.0 } else { 0.0 })
+    t.hunger = passive(s, P_HUNGER) + (if god == GOD_HEL { 1.0 } else { 0.0 })
+    t.rage = passive(s, P_RAGE)
+    t.ward = passive(s, P_WARD) + (if is_hero(s, H_SHIELD) { 1.0 } else { 0.0 })
+    t.thorns = passive(s, P_THORNS)
+    t.knock = if has(s, R_GLOVES) { 2.0 } else { 1.0 }
+    t.cards = 3u64 + (if god == GOD_LOKI { 1u64 } else { 0u64 }) + (if is_hero(s, H_SEER) { 1u64 } else { 0u64 }) + (if has(s, R_MIMIR) { 1u64 } else { 0u64 })
+    if t.cards > 5u64 { t.cards = 5u64 }
+    s.st = t
+    // New health arrives full; lost maximum never kills.
+    if t.maxhp > before && s.tick > 0u64 { s.hp += t.maxhp - before }
+    s.hp = fmin(s.hp, t.maxhp)
+}
+
+/// Damage right now: the build's strength times whatever this very moment adds.
+pub fn power(s: Sim) -> f32 {
+    let gone = clamp(1.0 - s.hp / s.st.maxhp, 0.0, 1.0)
+    let p = s.st.dmg * (1.0 + s.hunger) * (1.0 + 0.5 * s.st.rage * gone)
+    if is_hero(s, H_BERSERKER) { p *= 1.0 + gone }
+    let pace = fmax(hyp(s.vx, s.vz) / 9.2 - 1.0, 0.0)
+    if is_hero(s, H_WOLF) { p *= 1.0 + 0.6 * pace + 0.5 * (s.st.speed - 1.0) }
+    if has(s, R_SAIL) { p *= 1.0 + pace }
+    if is_hero(s, H_SKALD) && on_beat(s) { p *= 3.0 }
+    if has(s, R_DRUM) && s.tick % 240u64 < 60u64 { p *= 2.0 }
+    p
+}
+
+/// The war drum beats twice a second; the fourth one is Orm's.
+pub fn on_beat(s: Sim) -> bool { s.tick % 120u64 >= 90u64 && s.tick % 120u64 < 104u64 }
+
+/// How tough foes are by now: it climbs through the run and compounds with every wave of Ragnarok.
+pub fn foe_health(s: Sim) -> f32 {
+    let m = s.time / 60.0
+    let base = 1.0 + 0.32 * m + 0.045 * m * m
+    let doom = if s.ragnarok { std.f32.pow(1.12, s.wave.to_f32()) } else { 1.0 }
+    base * doom * s.curse * (if has(s, R_DOLL) { 1.25 } else { 1.0 })
+}
+pub fn foe_damage(s: Sim) -> f32 { (1.0 + 0.055 * s.time / 60.0) * (if s.ragnarok { 1.0 + 0.07 * s.wave.to_f32() } else { 1.0 }) }
+pub fn foe_speed(s: Sim) -> f32 {
+    fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.08 } else { 1.0 })
+}
+pub fn xp_for(level: u32) -> f32 {
+    let l = level.to_f32()
+    5.0 + 4.6 * l + 0.62 * l * l
+}

@@ -1,0 +1,152 @@
+namespace bloodgame
+
+// The shared unit meshes. Eight floats a corner: position, normal, a shade value and a spare.
+
+struct Mesh { v: Vec<f32> = [], i: Vec<u32> = [] }
+fn Mesh.at(mut m: Mesh, p: V3, n: V3, shade: f32) -> u32 {
+    let id = (m.v.len() / 8u64).to_u32()
+    for q in [p.x, p.y, p.z, n.x, n.y, n.z, shade, 0.0] { m.v.push(q) }
+    id
+}
+fn Mesh.flat(mut m: Mesh, a: V3, b: V3, c: V3, shade: f32) {
+    let n = b.sub(a).cross(c.sub(a)).norm()
+    let i = m.at(a, n, shade)
+    let j = m.at(b, n, shade)
+    let k = m.at(c, n, shade)
+    for q in [i, j, k] { m.i.push(q) }
+}
+fn m_sphere(rings: u64, segs: u64) -> Mesh {
+    let m = Mesh {}
+    for r in 0..=rings {
+        let t = r.to_f32() / rings.to_f32() * PI
+        for s in 0..=segs {
+            let a = s.to_f32() / segs.to_f32() * TAU
+            let p = v3(sin(t) * cos(a), cos(t), sin(t) * sin(a))
+            let _ = m.at(p, p, 0.86 + 0.14 * p.y)
+        }
+    }
+    for r in 0..rings { for s in 0..segs {
+        let a = (r * (segs + 1u64) + s).to_u32()
+        let b = a + segs.to_u32() + 1u32
+        for q in [a, a + 1u32, b, a + 1u32, b + 1u32, b] { m.i.push(q) }
+    } }
+    m
+}
+/// Radius 1 along y from -1 to 1. A cone when `tip` is 0.
+fn m_tube(segs: u64, tip: f32) -> Mesh {
+    let m = Mesh {}
+    for s in 0..segs {
+        let a = s.to_f32() / segs.to_f32() * TAU
+        let b = (s + 1u64).to_f32() / segs.to_f32() * TAU
+        let p = v3(cos(a), -1.0, sin(a))
+        let q = v3(cos(b), -1.0, sin(b))
+        let pt = v3(cos(a) * tip, 1.0, sin(a) * tip)
+        let qt = v3(cos(b) * tip, 1.0, sin(b) * tip)
+        let ny = (1.0 - tip) * 0.5
+        let na = v3(p.x, ny, p.z).norm()
+        let nb = v3(q.x, ny, q.z).norm()
+        let i0 = m.at(p, na, 0.82)
+        let i1 = m.at(q, nb, 0.82)
+        let i2 = m.at(qt, nb, 1.0)
+        let i3 = m.at(pt, na, 1.0)
+        for k in [i0, i2, i1, i0, i3, i2] { m.i.push(k) }
+        m.flat(v3(0.0, -1.0, 0.0), p, q, 0.7)
+        if tip > 0.0 { m.flat(v3(0.0, 1.0, 0.0), qt, pt, 1.0) }
+    }
+    m
+}
+fn m_box() -> Mesh {
+    let m = Mesh {}
+    let ax = [v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0)]
+    for k in 0..3 {
+        for side in 0..2 {
+            let n = ax[k].scale(if side == 0u64 { 1.0 } else { -1.0 })
+            let u = ax[(k + 1u64) % 3u64]
+            let v = ax[(k + 2u64) % 3u64]
+            m.flat(n.sub(u).sub(v), n.add(u).sub(v), n.add(u).add(v), 0.9)
+            m.flat(n.sub(u).sub(v), n.add(u).add(v), n.sub(u).add(v), 0.9)
+        }
+    }
+    m
+}
+/// A boulder: a coarse ball with its corners pushed about, all flat faces.
+fn m_rock(seed: u64, rough: f32, segs: u64, rings: u64) -> Mesh {
+    let pts: Vec<V3> = []
+    for r in 0..=rings { for s in 0..segs {
+        let t = r.to_f32() / rings.to_f32() * PI
+        let a = (s.to_f32() + 0.5 * (r % 2u64).to_f32()) / segs.to_f32() * TAU
+        let k = 1.0 - rough * hash01(seed * 977u64 + (if r == 0u64 || r == rings { r } else { r * 31u64 + s }))
+        pts.push(v3(sin(t) * cos(a) * k, cos(t) * k, sin(t) * sin(a) * k))
+    } }
+    let m = Mesh {}
+    for r in 0..rings { for s in 0..segs {
+        let a = pts[r * segs + s]
+        let b = pts[r * segs + (s + 1u64) % segs]
+        let c = pts[(r + 1u64) * segs + s]
+        let d = pts[(r + 1u64) * segs + (s + 1u64) % segs]
+        let sh = 0.8 + 0.3 * hash01(seed + r * 57u64 + s * 13u64)
+        if r > 0u64 { m.flat(a, b, c, sh) }
+        if r + 1u64 < rings { m.flat(b, d, c, sh) }
+    } }
+    m
+}
+/// One skirt of a spruce: drooping boughs around a cone, tip at y 1.
+fn m_tier() -> Mesh {
+    let m = Mesh {}
+    let n: u64 = 9u64
+    for s in 0..n {
+        let a = s.to_f32() / n.to_f32() * TAU
+        let b = (s + 1u64).to_f32() / n.to_f32() * TAU
+        let mid = (a + b) * 0.5
+        let long = 0.88 + 0.24 * hash01(s + 5u64)
+        let top = v3(0.0, 1.0, 0.0)
+        let l = v3(cos(a) * 0.62, -0.62, sin(a) * 0.62)
+        let r = v3(cos(b) * 0.62, -0.62, sin(b) * 0.62)
+        let tip = v3(cos(mid) * long, -1.0, sin(mid) * long)
+        let sh = 0.86 + 0.2 * hash01(s * 3u64)
+        m.flat(top, r, l, sh)
+        m.flat(l, r, tip, sh * 0.96)
+        m.flat(tip, r, v3(0.0, -0.5, 0.0), 0.5)
+        m.flat(l, tip, v3(0.0, -0.5, 0.0), 0.5)
+    }
+    m
+}
+fn m_gem() -> Mesh {
+    let m = Mesh {}
+    for s in 0..6 {
+        let a = s.to_f32() / 6.0 * TAU
+        let b = (s + 1u64).to_f32() / 6.0 * TAU
+        let p = v3(cos(a) * 0.62, 0.15, sin(a) * 0.62)
+        let q = v3(cos(b) * 0.62, 0.15, sin(b) * 0.62)
+        m.flat(v3(0.0, 1.0, 0.0), q, p, 0.75 + 0.5 * hash01(s))
+        m.flat(v3(0.0, -1.0, 0.0), p, q, 0.6 + 0.4 * hash01(s + 9u64))
+    }
+    m
+}
+fn load(slot: u64, m: Mesh) -> bool needs { engine.Engine } { engine.Engine.mesh(slot.to_i32(), m.v.view_of(), m.i.view_of()) >= 0i32 }
+
+pub fn load_meshes() -> bool needs { engine.Engine } {
+    load(M_CHUNK, m_rock(4u64, 0.4, 5u64, 3u64)) && load(M_SPHERE, m_sphere(9u64, 14u64)) && load(M_SPHERE_LO, m_sphere(5u64, 8u64)) && load(M_TUBE, m_tube(10u64, 1.0)) && load(M_TUBE_LO, m_tube(6u64, 1.0)) && load(M_BOX, m_box())
+        && load(M_CONE, m_tube(7u64, 0.0)) && load(M_ROCK, m_rock(1u64, 0.34, 8u64, 5u64)) && load(M_ROCK2, m_rock(2u64, 0.42, 7u64, 5u64)) && load(M_TIER, m_tier()) && load(M_LEAF, m_rock(3u64, 0.3, 9u64, 6u64)) && load(M_GEM, m_gem())
+}
+
+/// Sends the realm's ground to the engine, triangle for triangle what the simulation walks on.
+pub fn load_terrain(s: Sim) -> bool needs { engine.Engine } {
+    let m = Mesh {}
+    for iz in 0..HN { for ix in 0..HN {
+        let x = ix.to_f32() * HS - HW
+        let z = iz.to_f32() * HS - HW
+        let l = s.hgrid[iz * HN + (if ix > 0u64 { ix - 1u64 } else { ix })]
+        let r = s.hgrid[iz * HN + (if ix + 1u64 < HN { ix + 1u64 } else { ix })]
+        let u = s.hgrid[(if iz > 0u64 { iz - 1u64 } else { iz }) * HN + ix]
+        let d = s.hgrid[(if iz + 1u64 < HN { iz + 1u64 } else { iz }) * HN + ix]
+        let _ = m.at(v3(x, s.hgrid[iz * HN + ix], z), v3(l - r, 2.0 * HS, u - d).norm(), hash01(iz * 911u64 + ix * 37u64))
+    } }
+    for iz in 0..HN - 1u64 { for ix in 0..HN - 1u64 {
+        let a = (iz * HN + ix).to_u32()
+        let n = HN.to_u32()
+        for q in [a, a + n + 1u32, a + 1u32, a, a + n, a + n + 1u32] { m.i.push(q) }
+    } }
+    engine.Engine.heights(s.hgrid.view_of(), HN.to_u32())
+    load(M_TERRAIN, m)
+}

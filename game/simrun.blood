@@ -1,0 +1,22 @@
+namespace bloodgame
+
+/// What one unattended run came to.
+@derive(Copy)
+pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, dps: [f32; 21], weapons: [u32; 13], relics: u64, won: bool }
+
+pub fn run_one(hero: u8, seed: u64, limit: f32) -> Outcome {
+    let s = Sim {}
+    let b = Bot {}
+    start_run(mut s, Setup { seed, hero })
+    let jarl: f32 = 0.0
+    while s.mode != .Dead && s.mode != .Won && s.time < limit {
+        let i = bot_think(s, mut b)
+        tick(mut s, i)
+        if jarl == 0.0 && s.jarls > 0u32 { jarl = s.time }
+    }
+    let o = Outcome { hero, god: s.god_of, seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, dps: [0.0; 21], weapons: [0u32; 13], relics: 0u64, won: s.mode == .Won }
+    for k in 0..21 { o.dps[k] = s.dealt[k] }
+    for k in 0..13 { o.weapons[k] = s.weapons[k] }
+    for r in s.relic_order { o.relics += 1u64 << r }
+    o
+}

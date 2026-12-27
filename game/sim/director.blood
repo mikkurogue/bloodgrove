@@ -1,0 +1,145 @@
+namespace bloodgame
+
+// Decides who comes, when, and from where. Each realm runs eight minutes, then Ragnarok.
+
+pub const JARL_AT: [f32; 3] = [70.0, 170.0, 280.0]
+pub const GUARDIAN_AT: f32 = 380.0
+pub const RAGNAROK_AT: f32 = 480.0
+const WAVE_LEN: f32 = 32.0
+/// Seconds into the run before a kind may appear in the first realm, so each arrives as news.
+const FIRST: [f32; 18] = [0.0, 45.0, 75.0, 25.0, 230.0, 120.0, 100.0, 190.0, 150.0, 60.0, 0.0, 30.0, 0.0, 40.0, 90.0, 0.0, 0.0, 60.0]
+
+fn pick_kind(mut s: Sim) -> u8 {
+    let total: u64 = 0u64
+    let w: Vec<u64> = []
+    for k in 0..18 {
+        // Nisser come on their own clock.
+        let c = if k == 9u64 || s.rt < FIRST[k] { 0u64 } else { REALM[s.realm.to_u64()].cast[k].to_u64() }
+        w.push(c)
+        total += c
+    }
+    let p = s.rng.below(total)
+    for k in 0..18 { if p < w[k] { return k.to_u8() }; p -= w[k] }
+    K_DRAUGR
+}
+
+fn edge_spot(mut s: Sim, lo: f32, hi: f32) -> (f32, f32) {
+    for _ in 0..12 {
+        let a = rnd(mut s, 0.0, TAU)
+        let d = rnd(mut s, lo, hi)
+        let x = s.px + cos(a) * d
+        let z = s.pz + sin(a) * d
+        if hyp(x, z) < WORLD_R - 2.0 { return (x, z) }
+    }
+    let k = fmax(hyp(s.px, s.pz), 1.0)
+    (s.px - s.px / k * lo, s.pz - s.pz / k * lo)
+}
+
+/// How many should be alive right now.
+pub fn crowd(s: Sim) -> f32 {
+    if s.stress > 0u64 { return s.stress.to_f32() }
+    if s.ragnarok { return fmin(150.0 + 32.0 * s.wave.to_f32(), 470.0) }
+    let m = s.rt / 60.0
+    let base = 16.0 + 15.0 * m + 1.3 * m * m + 26.0 * s.realm.to_f32()
+    fmin(base, 330.0) * (if s.boss_up { 0.55 } else { 1.0 })
+}
+
+fn direct(mut s: Sim) {
+    let want = crowd(s)
+    let alive = s.foes.len().to_f32()
+    let rate = if s.stress > 0u64 { 200.0 } else { 2.4 + want * 0.13 }
+    if alive < want { s.budget = fmin(s.budget + rate * DT, 24.0) }
+    while s.budget >= 1.0 && s.foes.len().to_f32() < want && s.foes.len() < MAX_FOES {
+        let k = pick_kind(mut s)
+        s.budget -= if k == K_JOTUN || k == K_MAGMA || k == K_HAG { 6.0 } else { 1.0 }
+        let (x, z) = edge_spot(mut s, 20.0, 34.0)
+        let _ = spawn_foe(mut s, k, x, z, false)
+    }
+    // Whoever falls far behind comes around the other side.
+    if s.tick % 20u64 == 0u64 {
+        for i in 0..s.foes.len() {
+            let f = s.foes[i]
+            if f.k != K_NISSE && !is_boss(f.k) && dist2(f.x, f.z, s.px, s.pz) > 2500.0 {
+                let (x, z) = edge_spot(mut s, 24.0, 34.0)
+                s.foes[i].x = x
+                s.foes[i].z = z
+                s.foes[i].st = 0u8
+                s.foes[i].spawn = 0.5
+            }
+        }
+    }
+
+    s.pack_t -= DT
+    if s.pack_t <= 0.0 && !s.boss_up && s.stress == 0u64 { s.pack_t = rnd(mut s, 24.0, 36.0) * (if s.ragnarok { 0.5 } else { 1.0 }); pack(mut s) }
+    s.nisse_t -= DT
+    if s.nisse_t <= 0.0 && s.drops.len() > 25u64 {
+        s.nisse_t = if has(s, R_HOOD) { 38.0 } else { 80.0 }
+        let (x, z) = edge_spot(mut s, 15.0, 20.0)
+        let _ = spawn_foe(mut s, K_NISSE, x, z, false)
+        emit(mut s, Ev { k: EV_SAY, a: SAY_NISSE })
+    }
+
+    if s.next_jarl < 3u64 && s.rt >= JARL_AT[s.next_jarl] && !s.boss_up {
+        let k = s.next_jarl
+        s.next_jarl += 1u64
+        let kind = REALM[s.realm.to_u64()].jarls[k]
+        let (x, z) = edge_spot(mut s, 16.0, 20.0)
+        if is_boss(kind) { wake_boss(mut s, kind, x, z, 1u8) }
+        else {
+            // Some jarls are only very large and very angry.
+            let i = spawn_foe(mut s, kind, x, z, true)
+            s.foes[i].hp *= 0.35
+            s.foes[i].maxhp = s.foes[i].hp
+            emit(mut s, Ev { k: EV_BOSS, a: kind, x, z })
+        }
+    }
+    if s.rt >= GUARDIAN_AT && !s.boss_up && !s.boss_down && s.stress == 0u64 { wake_guardian(mut s) }
+    if s.boss_down { s.sites[3].done = false }
+
+    if s.rt >= RAGNAROK_AT && !s.ragnarok && s.stress == 0u64 {
+        s.ragnarok = true
+        s.wave_t = 0.0
+    }
+    if s.ragnarok {
+        s.wave_t -= DT
+        if s.wave_t <= 0.0 {
+            s.wave += 1u32
+            s.wave_t = WAVE_LEN
+            emit(mut s, Ev { k: EV_WAVE, w: s.wave.to_f32() })
+            if s.wave % 5u32 == 3u32 { let (x, z) = edge_spot(mut s, 16.0, 20.0); wake_boss(mut s, if s.wave % 10u32 == 3u32 { K_FENRIR } else { K_HAUGBUI + (s.wave % 5u32).to_u8() }, x, z, 3u8) }
+            else if s.wave > 1u32 { let (x, z) = edge_spot(mut s, 18.0, 22.0); let _ = spawn_foe(mut s, pick_kind(mut s), x, z, true) }
+        }
+    }
+}
+
+/// Groups with a shape to them, so the horde has rhythm instead of being a drizzle.
+fn pack(mut s: Sim) {
+    let (x, z) = edge_spot(mut s, 21.0, 26.0)
+    let a = angle_to(x, z, s.px, s.pz)
+    let big = 1.0 + s.time / 420.0
+    let roll = s.rng.below(100u64)
+    if s.foes.len() + 24u64 > MAX_FOES { return }
+    if roll < 26u64 && s.time > 60.0 {
+        let k = pick_kind(mut s)
+        let i = spawn_foe(mut s, if k == K_RAVEN || k == K_SKULL || k == K_LINDWORM || k == K_RIMLING { K_TROLL } else { k }, x, z, true)
+        if is_big(s.foes[i].k) { s.foes[i].hp *= 0.35; s.foes[i].maxhp = s.foes[i].hp }
+        emit(mut s, Ev { k: EV_SAY, a: SAY_CHAMPION })
+        return
+    }
+    let (kind, n, say): (u8, f32, u8) = match s.realm {
+        0 => if roll < 52u64 { (K_WOLF, 6.0, SAY_PACK) } else if roll < 76u64 || s.rt < 90.0 { (K_RAVEN, 6.0, SAY_FLOCK) } else { (K_SHIELD, 7.0, SAY_WALL) }
+        1 => if roll < 60u64 { (K_ICEHOUND, 5.0, SAY_PACK) } else { (K_SHIELD, 8.0, SAY_WALL) }
+        2 => if roll < 60u64 { (K_THRALL, 5.0, SAY_PACK) } else { (K_SHIELD, 9.0, SAY_WALL) }
+        _ => if roll < 65u64 { (K_SKULL, 12.0, SAY_SKULLS) } else { (K_SHIELD, 9.0, SAY_WALL) }
+    }
+    let count = fmin(n * big, 18.0).to_u64()
+    for j in 0..count {
+        // Walls stand shoulder to shoulder with archers behind; the rest come as a loose knot.
+        let side = j.to_f32() - (count - 1u64).to_f32() / 2.0
+        let back = if kind == K_SHIELD { 0.0 } else { -std.f32.abs(side) * 1.2 }
+        let gap: f32 = if kind == K_SHIELD { 1.4 } else { 1.7 }
+        let _ = spawn_foe(mut s, kind, x - sin(a) * side * gap + cos(a) * back, z + cos(a) * side * gap + sin(a) * back, false)
+    }
+    if kind == K_SHIELD { for j in 0..3 { let side = (j.to_f32() - 1.0) * 2.4; let _ = spawn_foe(mut s, K_ARCHER, x - sin(a) * side - cos(a) * 3.0, z + cos(a) * side - sin(a) * 3.0, false) } }
+    emit(mut s, Ev { k: EV_SAY, a: say })
+}

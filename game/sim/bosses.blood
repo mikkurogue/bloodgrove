@@ -1,0 +1,209 @@
+namespace bloodgame
+
+// The jarls. Each has a small book of moves, faster and wider as it bleeds: three phases, one page more in each.
+
+const M_SLAM: u8 = 1u8
+const M_CHARGE: u8 = 2u8
+const M_WAVE: u8 = 3u8
+const M_FAN: u8 = 4u8
+const M_RAIN: u8 = 5u8
+const M_LEAP: u8 = 6u8
+const M_CALL: u8 = 7u8
+const M_CLEAVE: u8 = 8u8
+const M_SPIRAL: u8 = 9u8
+const M_DIVE: u8 = 10u8
+
+const BOOK: [[u8; 6]; 6] = [
+    [M_CLEAVE, M_SLAM, M_CALL, M_WAVE, M_CHARGE, M_RAIN]
+    [M_CHARGE, M_LEAP, M_CLEAVE, M_CALL, M_CHARGE, M_WAVE]
+    [M_LEAP, M_SLAM, M_RAIN, M_WAVE, M_LEAP, M_FAN]
+    [M_CLEAVE, M_RAIN, M_CHARGE, M_WAVE, M_SPIRAL, M_RAIN]
+    [M_DIVE, M_FAN, M_CALL, M_SPIRAL, M_DIVE, M_WAVE]
+    [M_CHARGE, M_LEAP, M_CLEAVE, M_CALL, M_WAVE, M_LEAP]
+]
+
+pub fn wake_boss(mut s: Sim, k: u8, x: f32, z: f32, rank: u8) {
+    let i = spawn_foe(mut s, k, x, z, false)
+    let more: f32 = match rank { 1 => 0.42, 2 => 1.0, _ => 1.25 }
+    s.foes[i].rank = rank
+    s.foes[i].hp = s.foes[i].maxhp * more
+    s.foes[i].maxhp = s.foes[i].hp
+    emit(mut s, Ev { k: EV_BOSS, a: k, x, z })
+}
+pub fn wake_guardian(mut s: Sim) {
+    s.boss_up = true
+    wake_boss(mut s, REALM[s.realm.to_u64()].boss, s.sites[3].x, s.sites[3].z, 2u8)
+}
+
+pub fn boss_fell(mut s: Sim, f: Foe) {
+    s.bosses += 1u32
+    emit(mut s, Ev { k: EV_BOSS, a: f.k, x: f.x, z: f.z, v: 2.0 })
+    s.zones.retain { z => z.by != f.k }
+    for _ in 0..(if f.rank == 1u8 { 6u64 } else { 14u64 }) { drop_at(mut s, f.x + rnd(mut s, -2.0, 2.0), f.z + rnd(mut s, -2.0, 2.0), DR_SILVER, 3u32) }
+    drop_at(mut s, f.x, f.z, DR_FOOD, 50u32)
+    s.due_chests += 1u32
+    s.luck = true
+    s.bomb += 1u32
+    if f.rank == 1u8 { s.jarls += 1u32 }
+    if f.rank == 2u8 {
+        s.boss_up = false
+        s.boss_down = true
+        shove(mut s, 40.0, 20.0)
+        emit(mut s, Ev { k: EV_GATE, x: s.sites[3].x, z: s.sites[3].z })
+        emit(mut s, Ev { k: EV_SAY, a: SAY_GATE })
+    }
+}
+
+fn boss_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
+    let book = f.k.to_u64() - K_HAUGBUI.to_u64()
+    let phase = if f.hp > f.maxhp * 0.66 { 0u8 } else if f.hp > f.maxhp * 0.33 { 1u8 } else { 2u8 }
+    if phase > f.phase {
+        f.phase = phase
+        emit(mut s, Ev { k: EV_BOSS, a: f.k, x: f.x, z: f.z, v: 1.0 })
+        if f.st == 0u8 { f.t = 0.3 }
+    }
+    let heat = 1.0 - 0.14 * f.phase.to_f32()
+    f.t -= DT * (if s.slow_t > 0.0 { 0.3 } else { 1.0 })
+    if f.st == 0u8 {
+        if d > f.r + 1.2 { steer(mut f, s.px, s.pz, v * (1.0 + 0.1 * f.phase.to_f32()), 5.0) } else { halt(mut f) }
+        f.y = ease(f.y, 0.0, 8.0, DT)
+        if f.t <= 0.0 {
+            // Later pages open as it bleeds.
+            let n = 3u64 + f.phase.to_u64() + (if f.phase == 2u8 { 1u64 } else { 0u64 })
+            let m = BOOK[book][s.rng.below(n)]
+            if m == f.pat { m = BOOK[book][s.rng.below(n)] }
+            if (m == M_CLEAVE || m == M_SLAM) && d > 9.0 { m = if f.k == K_GARMR || f.k == K_FENRIR { M_LEAP } else { M_CHARGE } }
+            f.pat = m
+            begin(mut s, mut f, m, dmg, d, a, heat)
+        }
+        return
+    }
+    let done = f.t <= 0.0
+    match f.st {
+        2 => {
+            // Wind up, then run the whole marked lane.
+            if f.t2 > 0.0 { halt(mut f); f.t2 -= DT; if f.t2 <= 0.0 { f.mark = 0u32 } }
+            else {
+                f.vx = cos(f.aim) * 23.0
+                f.vz = sin(f.aim) * 23.0
+                if d < f.r + 0.7 && s.py < 2.4 && f.mark == 0u32 { f.mark = 1u32; hurt_hero(mut s, dmg, f.k) }
+                if f.k == K_SURTR && s.tick % 6u64 == 0u64 { pool(mut s, f.x, f.z, 1.6, 4.0, POOL_FIRE, 9.0 * foe_damage(s), true) }
+            }
+        }
+        6 => {
+            if f.t2 > 0.0 { halt(mut f); f.t2 -= DT; if f.t2 <= 0.0 { f.hx = f.x; f.hz = f.z; f.acc_t = f.t } }
+            else {
+                let span = fmax(f.acc_t, 0.1)
+                let k = clamp(1.0 - f.t / span, 0.0, 1.0)
+                f.vx = (f.tx - f.hx) / span
+                f.vz = (f.tz - f.hz) / span
+                f.y = 7.5 * sin(PI * k)
+            }
+        }
+        9 => {
+            halt(mut f)
+            f.face += 2.2 * DT
+            if s.tick % (if f.phase == 2u8 { 5u64 } else { 7u64 }) == 0u64 {
+                let k: u8 = if f.k == K_SURTR { D_FIRE } else { D_CURSE }
+                for side in 0..2 { dart(mut s, f, k, f.face * 1.7 + side.to_f32() * PI, 10.0, dmg * 0.55, 1.0) }
+            }
+        }
+        10 => {
+            if f.t2 > 0.0 {
+                f.t2 -= DT
+                f.y = ease(f.y, -4.5, 5.0, DT)
+                halt(mut f)
+                if f.t2 <= 0.0 { f.mark = 0u32 }
+            } else {
+                f.vx = cos(f.aim) * 26.0
+                f.vz = sin(f.aim) * 26.0
+                let k = clamp(1.0 - f.t / 1.15, 0.0, 1.0)
+                f.y = -4.5 + 8.0 * sin(PI * k)
+                if d < f.r + 0.8 && f.y > -2.0 && std.f32.abs(s.py - f.y) < 3.0 && f.mark == 0u32 { f.mark = 1u32; hurt_hero(mut s, dmg, f.k) }
+            }
+        }
+        _ => halt(mut f)
+    }
+    if done {
+        if f.st == M_FAN { volley(mut s, f, a, dmg) }
+        if f.st == M_CHARGE && f.phase > 0u8 && f.pat == M_CHARGE && f.carry < f.phase.to_u32() {
+            // Bleeding, it comes around again.
+            f.carry += 1u32
+            begin(mut s, mut f, M_CHARGE, dmg, d, a, heat * 0.8)
+            return
+        }
+        f.carry = 0u32
+        f.st = 0u8
+        f.y = fmax(f.y, 0.0)
+        f.vx *= 0.1
+        f.vz *= 0.1
+        f.t = (if f.rank == 1u8 { 1.9 } else { 1.45 }) * heat
+    }
+}
+
+fn volley(mut s: Sim, f: Foe, a: f32, dmg: f32) {
+    let k: u8 = if f.k == K_HRIM { D_ICE } else if f.k == K_SURTR { D_FIRE } else { D_CURSE }
+    let n = 7u64 + 2u64 * f.phase.to_u64()
+    for j in 0..n { dart(mut s, f, k, a + (j.to_f32() - (n - 1u64).to_f32() / 2.0) * 0.2, 13.0, dmg * 0.6, 1.1) }
+}
+
+fn begin(mut s: Sim, mut f: Foe, m: u8, dmg: f32, d: f32, a: f32, heat: f32) {
+    f.st = m
+    f.aim = a
+    f.face = a
+    let after: u8 = match f.k { K_SURTR => POOL_FIRE, K_HRIM => POOL_ICE, _ => 0u8 }
+    emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z, v: m.to_f32() })
+    match m {
+        1 => {
+            f.t = 1.15 * heat
+            zone(mut s, Zone { x: f.x + cos(a) * 2.6, z: f.z + sin(a) * 2.6, r: 5.2, t: 0.0, dur: f.t, dmg, by: f.k, after, owner: f.id })
+        }
+        2 => {
+            f.t2 = 0.85 * heat
+            f.t = f.t2 + 0.85
+            zone(mut s, Zone { x: f.x, z: f.z, r: 20.0, rot: a, shape: Z_LANE, p: f.r * 0.9, t: 0.0, dur: f.t2, dmg: 0.0, by: f.k, owner: f.id })
+        }
+        3 => {
+            f.t = 1.2
+            for k in 0..1u64 + f.phase.to_u64() { zone(mut s, Zone { x: f.x, z: f.z, r: 30.0, shape: Z_WAVE, t: -0.75 - 0.7 * k.to_f32(), dur: 2.3, dmg: dmg * 0.8, by: f.k, owner: f.id }) }
+        }
+        4 => {
+            f.t = 0.8 * heat
+            zone(mut s, Zone { x: f.x, z: f.z, r: 14.0, rot: a, shape: Z_WEDGE, p: 0.75, t: 0.0, dur: f.t, dmg: 0.0, by: f.k, owner: f.id })
+        }
+        5 => {
+            f.t = 1.3
+            let k: u8 = if f.k == K_HRIM { D_ICE } else { D_ROCK }
+            for j in 0..6u64 + 3u64 * f.phase.to_u64() {
+                let b = rnd(mut s, 0.0, TAU)
+                let o = if j == 0u64 { 0.0 } else { rnd(mut s, 2.5, 11.0) }
+                lob(mut s, f, s.px + cos(b) * o + s.vx * 0.4, s.pz + sin(b) * o + s.vz * 0.4, 2.3, 1.0 + 0.11 * j.to_f32(), dmg * 0.7, after, k)
+            }
+        }
+        6 => {
+            f.t2 = 0.55 * heat
+            f.t = f.t2 + 0.95
+            let r = fmin(d, 22.0)
+            f.tx = f.x + cos(a) * r
+            f.tz = f.z + sin(a) * r
+            zone(mut s, Zone { x: f.tx, z: f.tz, r: f.r + 2.6, t: 0.0, dur: f.t, dmg, by: f.k, after, owner: f.id })
+            if f.phase > 0u8 { zone(mut s, Zone { x: f.tx, z: f.tz, r: 18.0, shape: Z_WAVE, t: -f.t, dur: 1.4, dmg: dmg * 0.7, by: f.k, owner: f.id }) }
+        }
+        7 => {
+            f.t = 1.1
+            let kind: u8 = match f.k { K_GARMR | K_FENRIR => K_WOLF, K_NIDHOGG => K_SKULL, _ => K_DRAUGR }
+            let n = 6u64 + 3u64 * f.phase.to_u64()
+            for j in 0..n { let b = j.to_f32() * TAU / n.to_f32(); if s.foes.len() < MAX_FOES { let _ = spawn_foe(mut s, kind, f.x + cos(b) * 5.5, f.z + sin(b) * 5.5, false) } }
+        }
+        8 => {
+            f.t = 0.9 * heat
+            zone(mut s, Zone { x: f.x, z: f.z, r: 7.5, rot: a, shape: Z_WEDGE, p: 0.95, t: 0.0, dur: f.t, dmg, by: f.k, after, owner: f.id })
+        }
+        9 => f.t = 2.6
+        _ => {
+            f.t2 = 0.95 * heat
+            f.t = f.t2 + 1.15
+            zone(mut s, Zone { x: f.x, z: f.z, r: 30.0, rot: a, shape: Z_LANE, p: f.r, t: 0.0, dur: f.t2, dmg: 0.0, by: f.k, owner: f.id })
+        }
+    }
+}

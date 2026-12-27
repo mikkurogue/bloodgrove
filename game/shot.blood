@@ -1,0 +1,67 @@
+namespace bloodgame
+
+pub fn arg(args: [str], name: str) -> Option<str> {
+    for i in 0..args.len() { if args[i] == name && i + 1u64 < args.len() { return .Some(args[i + 1u64].clone()) } }
+    .None
+}
+pub fn arg_n(args: [str], name: str, or: u64) -> u64 { if arg(args, name) is .Some(v) { return std.num.parse_u64(v) ?? or }; or }
+fn text_of(b: Vec<u8>, n: u32) -> str { let o = std.bytes.of_str(""); for i in 0..n.to_u64() { if i < b.len() { o.push(b[i]) } }; std.bytes.Bytes.into_str_lossy(move std.bytes.Bytes.from_vec(move o)) }
+fn engine_error() -> str needs { engine.Engine } { let b = Vec.filled(2048u64, 0u8); let n = engine.Engine.error(mut b.slice_mut(0u64, 2048u64)); text_of(b, n) }
+fn engine_info() -> str needs { engine.Engine } { let b = Vec.filled(512u64, 0u8); let n = engine.Engine.info(mut b.slice_mut(0u64, 512u64)); text_of(b, n) }
+
+pub fn run_shot(args: [str]) -> bool needs { std.sys.Stdio, engine.Engine } {
+    let path = arg(args, "--shot") ?? ""
+    if path == "" { return false }
+    let w = arg_n(args, "--w", 1600u64)
+    let h = arg_n(args, "--h", 900u64)
+    let title = "Bloodgrove"
+    let rc = engine.Engine.open(std.bytes.of_str(title).view_of(), w.to_u32(), h.to_u32(), 1u32, 0u32, 4u32, 2048u32)
+    if rc != 0i32 { std.sys.Stdio.write_out("open ${rc}: ${engine_error()}\n") ?? (); return true }
+    std.sys.Stdio.write_out("${engine_info()}\n") ?? ()
+    let metrics = Vec.filled(2280u64, 0.0f32)
+    let _ = engine.Engine.fonts(mut metrics.slice_mut(0u64, 2280u64))
+    if !load_meshes() { std.sys.Stdio.write_out("meshes: ${engine_error()}\n") ?? () }
+    let s = Sim {}
+    let b = Bot {}
+    let v = View {}
+    let f = Frame {}
+    start_run(mut s, Setup { seed: arg_n(args, "--seed", 7u64), hero: arg_n(args, "--hero", 0u64).to_u8() })
+    let realm = arg_n(args, "--realm", 0u64)
+    for r in 0..realm { enter_realm(mut s, r.to_u8() + 1u8) }
+    s.god = args.any { q => q == "--god" }
+    let _ = load_terrain(s)
+    v.wipe()
+    let ticks = arg_n(args, "--warp", 20u64) * 60u64
+    let frames: u64 = 90u64
+    let o: Vec<f32> = []
+    v.yaw = arg_n(args, "--yaw", 270u64).to_f32() * PI / 180.0
+    v.pitch = arg_n(args, "--pitch", 24u64).to_f32() * PI / 180.0
+    v.dist = arg_n(args, "--dist", 84u64).to_f32() / 10.0
+    for i in 0..ticks + frames {
+        s.events.clear()
+        let inp = bot_think(s, mut b)
+        tick(mut s, inp)
+        if i + 600u64 > ticks {
+            v.t += DT
+            v.hear(s)
+            v.update(s, DT, 1.0)
+        }
+        if i < ticks { v.parts.clear(); v.chunks.clear() }
+    }
+    engine.Engine.emit(v.parts.view_of(), 0u32)
+    engine.Engine.emit(v.chunks.view_of(), 1u32)
+    engine.Engine.mask(v.mask.view_of(), 512u32, 0u32, 512u32)
+    let cam = v.camera(s, w.to_f32() / h.to_f32())
+    f.begin(cam, v.t)
+    let e = env_for(s.realm, s.rt, v.doom)
+    draw_world(mut f, mut v, s, rgb(1.0, 0.1, 0.06), 1.0)
+    let (sx, sy, sk) = fill_frame(mut o, v, s, f, e, w.to_f32(), h.to_f32(), 2048.0, true)
+    f.finish(o[168], o[169])
+    let ui: Vec<f32> = []
+    let opt = [1.0f32, 1.0f32, o[165], sx, sy, sk]
+    let r1 = engine.Engine.frame(o.view_of(), f.insts.view_of(), f.draws.view_of(), f.solid.view_of(), f.blend.view_of(), f.decals.view_of(), f.lights.view_of(), f.grid.view_of(), ui.view_of(), opt)
+    if r1 != 0i32 { std.sys.Stdio.write_out("frame ${r1}: ${engine_error()}\n") ?? () }
+    let r2 = engine.Engine.shot(std.bytes.of_str(path).view_of())
+    std.sys.Stdio.write_out("shot ${r2} insts ${f.insts.len()} foes ${s.foes.len()} lvl ${s.level}\n") ?? ()
+    true
+}

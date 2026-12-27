@@ -1,0 +1,381 @@
+namespace bloodgame
+
+// Builds one picture out of the simulation and the view: camera, light, bodies, magic and markings.
+
+fn row(mut o: Vec<f32>, at: u64, r: u64, v: V3, w: f32) { o[at + r] = v.x; o[at + 4u64 + r] = v.y; o[at + 8u64 + r] = v.z; o[at + 12u64 + r] = w }
+fn four(mut o: Vec<f32>, at: u64, a: f32, b: f32, c: f32, d: f32) { o[at] = a; o[at + 1u64] = b; o[at + 2u64] = c; o[at + 3u64] = d }
+
+/// Where the camera stands this instant, kept out of the ground.
+pub fn View.camera(mut v: View, s: Sim, aspect: f32) -> Cam {
+    let dir = v3(cos(v.yaw) * cos(v.pitch), -sin(v.pitch), sin(v.yaw) * cos(v.pitch))
+    let far = v.dist * (1.0 + 0.012 * v.speed) + 5.0 * smooth(0.0, 1.0, v.intro)
+    let want = v.look.sub(dir.scale(far))
+    let need: f32 = 0.0
+    for k in 1..7 { let t = k.to_f32() / 6.0; let p = v.look.mix(want, t); need = fmax(need, (ground_h(s, p.x, p.z) + 0.55 - p.y) / t) }
+    v.lift = if need > v.lift { need } else { lerp(v.lift, need, 0.06) }
+    let eye = v3(want.x, want.y + v.lift, want.z)
+    let sh = v.shake * v.shake * 0.55
+    let j = v3(sin(v.t * 61.0) + sin(v.t * 37.0), sin(v.t * 53.0 + 1.0) + sin(v.t * 41.0), sin(v.t * 47.0 + 2.0)).scale(sh * 0.4)
+    let fw = v.look.add(v.kick).add(j).sub(eye).norm()
+    let e2 = eye.add(j.scale(0.5))
+    v.eye = e2
+    let roll = v.bank * 0.03 + sh * 0.05 * sin(v.t * 44.0)
+    let rt0 = fw.cross(v3(0.0, 1.0, 0.0)).norm()
+    let up0 = rt0.cross(fw)
+    let rt = rt0.scale(cos(roll)).add(up0.scale(sin(roll)))
+    let fov = v.fov + clamp((v.speed - 9.0) * 0.014, 0.0, 0.2)
+    Cam { eye: e2, fw, rt, up: rt.cross(fw), tan: std.f32.tan(fov * 0.5), aspect, near: 0.12 }
+}
+
+const SPLITS: [f32; 4] = [0.1, 15.0, 42.0, 125.0]
+/// Fills the 304 floats the shaders read, in the order of `Frame` in common.wgsl.
+pub fn fill_frame(mut o: Vec<f32>, v: View, s: Sim, f: Frame, e: Env, w: f32, h: f32, shadow: f32, aa: bool) -> (f32, f32, f32) {
+    while o.len() < 304u64 { o.push(0.0) }
+    let c = f.cam
+    row(mut o, 0u64, 0u64, c.rt.scale(1.0 / (c.tan * c.aspect)), -c.rt.dot(c.eye) / (c.tan * c.aspect))
+    row(mut o, 0u64, 1u64, c.up.scale(1.0 / c.tan), -c.up.dot(c.eye) / c.tan)
+    row(mut o, 0u64, 2u64, v3(0.0, 0.0, 0.0), c.near)
+    row(mut o, 0u64, 3u64, c.fw, -c.fw.dot(c.eye))
+    let az = e.v[0][0]
+    let sun = v3(cos(az) * cos(e.v[0][1]), sin(e.v[0][1]), sin(az) * cos(e.v[0][1]))
+    let lx = sun.cross(v3(0.0, 1.0, 0.0)).norm()
+    let ly = lx.cross(sun.scale(-1.0))
+    let k2 = c.tan * c.tan * (1.0 + c.aspect * c.aspect)
+    for i in 0..3 {
+        let n = SPLITS[i]
+        let r1 = SPLITS[i + 1u64]
+        // The smallest ball around this slice of the view.
+        let mid = fmin((n + r1) * 0.5 * (1.0 + k2), r1)
+        let rad = std.f32.sqrt(sq(r1 - mid) + r1 * r1 * k2)
+        let cc = c.eye.add(c.fw.scale(mid))
+        let texel = 2.0 * rad / shadow
+        let sx = std.f32.floor(lx.dot(cc) / texel) * texel
+        let sy = std.f32.floor(ly.dot(cc) / texel) * texel
+        let at = 16u64 + i * 16u64
+        let span = 2.0 * rad + 70.0
+        row(mut o, at, 0u64, lx.scale(1.0 / rad), -sx / rad)
+        row(mut o, at, 1u64, ly.scale(1.0 / rad), -sy / rad)
+        row(mut o, at, 2u64, sun.scale(-1.0 / span), (sun.dot(cc) + rad + 70.0) / span)
+        row(mut o, at, 3u64, v3(0.0, 0.0, 0.0), 1.0)
+    }
+    let q = e.v
+    four(mut o, 64u64, c.eye.x, c.eye.y, c.eye.z, v.t)
+    four(mut o, 68u64, c.rt.x, c.rt.y, c.rt.z, c.tan * c.aspect)
+    four(mut o, 72u64, c.up.x, c.up.y, c.up.z, c.tan)
+    four(mut o, 76u64, c.fw.x, c.fw.y, c.fw.z, c.near)
+    let storm = if v.boom > 0.0 { 1.0 + v.boom } else { 1.0 }
+    four(mut o, 80u64, sun.x, sun.y, sun.z, q[0][2] * storm)
+    four(mut o, 84u64, q[1][0], q[1][1], q[1][2], q[0][3])
+    for i in 2..6 { four(mut o, 80u64 + i * 4u64, q[i][0], q[i][1], q[i][2], q[i][3]) }
+    let thick = 1.0 + 2.4 * v.intro
+    four(mut o, 104u64, q[6][0], q[6][1], q[6][2], q[6][3] * thick)
+    four(mut o, 108u64, q[7][0], q[7][1], q[7][2], q[1][3])
+    four(mut o, 112u64, SPLITS[1], SPLITS[2], SPLITS[3], 1.0)
+    four(mut o, 116u64, w, h, 1.0 / w, 1.0 / h)
+    four(mut o, 120u64, s.px, v.hero_y, s.pz, if s.slide { 1.5 } else { 1.0 })
+    four(mut o, 124u64, 0.8, 0.6, q[16][0], 0.5 + 0.5 * sin(v.t * 0.37))
+    four(mut o, 128u64, HW, HS, HN.to_f32(), MASK_HALF)
+    for i in 0..5 { four(mut o, 132u64 + i * 4u64, q[8u64 + i][0], q[8u64 + i][1], q[8u64 + i][2], q[8u64 + i][3]) }
+    four(mut o, 152u64, q[13][0], q[13][1], q[13][2], q[13][3])
+    four(mut o, 156u64, q[14][0], q[14][1], q[14][2], q[14][3])
+    let low = clamp(1.0 - s.hp / fmax(s.st.maxhp, 1.0) * 2.8, 0.0, 1.0)
+    four(mut o, 160u64, fmax(v.hurt * v.hurt, low * (0.34 + 0.12 * sin(v.t * 6.0))), v.white, v.grey * 0.75 + (if s.slow_t > 0.0 { 0.35 } else { 0.0 }), 0.0015 + 0.01 * v.hurt + 0.004 * v.shake)
+    four(mut o, 164u64, q[15][0], q[15][1], q[15][2], q[15][3])
+    four(mut o, 168u64, v.look.x - 64.0 + c.fw.x * 34.0, v.look.z - 64.0 + c.fw.z * 34.0, LG_CELL, 32.0)
+    four(mut o, 172u64, 1.0, q[7][3], if aa { 1.0 } else { 0.0 }, 1.0)
+    for i in 0..8 {
+        if i < v.shocks.len() { let k = v.shocks[i]; four(mut o, 176u64 + i * 4u64, k.x, k.y, k.z, k.r); four(mut o, 208u64 + i * 4u64, k.max * 0.2 + 0.4, k.k * sq(1.0 - k.t / k.dur), 0.0, 0.0) }
+        else { four(mut o, 176u64 + i * 4u64, 0.0, 0.0, 0.0, 0.0); four(mut o, 208u64 + i * 4u64, 0.0, 0.0, 0.0, 0.0) }
+    }
+    let nb: u64 = 0u64
+    for e2 in s.foes { if nb >= 16u64 { break }; if !hidden(e2) && dist2(e2.x, e2.z, v.look.x, v.look.z) < 260.0 { four(mut o, 240u64 + nb * 4u64, e2.x, ground_h(s, e2.x, e2.z), e2.z, e2.r * 1.7); nb += 1u64 } }
+    while nb < 16u64 { four(mut o, 240u64 + nb * 4u64, 0.0, 0.0, 0.0, 0.0); nb += 1u64 }
+    // Where the sun stands on screen, and how strong its shafts are.
+    let z = sun.dot(c.fw)
+    if z <= 0.02 { return (0.5, 0.5, 0.0) }
+    (0.5 + 0.5 * sun.dot(c.rt) / (z * c.tan * c.aspect), 0.5 - 0.5 * sun.dot(c.up) / (z * c.tan), smooth(0.02, 0.5, z) * q[7][3])
+}
+
+pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
+    let back = (1.0 - a) * DT
+    let t = v.t
+    // Scenery.
+    for o in s.props {
+        let y = ground_h(s, o.x, o.z)
+        let r = fmax(o.h * 0.6, o.s * 2.2)
+        if !f.visible(v3(o.x, y + o.h * 0.5, o.z), r) { continue }
+        let p = v3(o.x, y, o.z)
+        // Trees between the camera and the hero thin out so nothing dangerous hides behind them.
+        let toh = v3(s.px, v.hero_y + 1.0, s.pz).sub(f.cam.eye)
+        let al = p.sub(f.cam.eye).dot(toh.norm())
+        let off = p.sub(f.cam.eye).sub(toh.norm().scale(al))
+        let near = hyp(off.x, off.z)
+        if al < toh.len() + 1.0 && al > -1.0 && near < 1.6 + o.s && o.h > 2.5 { f.fade = clamp((near - o.s * 0.5) / 1.6, 0.22, 1.0) }
+        draw_prop(mut f, o, y, s.realm, f.lo)
+        f.fade = 1.0
+    }
+    for i in 0..s.sites.len() { draw_site(mut f, s, s.sites[i], i, t) }
+
+    // The horde, and those who have just left it.
+    let front = v3(s.px, v.hero_y, s.pz)
+    for e in s.foes {
+        let x = e.x - (e.vx + e.kx) * back
+        let z = e.z - (e.vz + e.kz) * back
+        draw_foe(mut f, e, v3(x, ground_h(s, x, z), z))
+        if e.spawn > 0.05 { f.decal(x, z, e.r * 2.2, e.seed, rgb(0.08, 0.05, 0.04), 0.8, 5.0, 0.0, 0.0, 0.0) }
+        if e.champion || e.rank > 0u8 { f.light(v3(x, ground_h(s, x, z) + 2.0, z), 6.0 + e.r * 2.0, if e.champion { rgb(1.0, 0.75, 0.25) } else { rgb(1.0, 0.25, 0.15) }, 0.9) }
+        if e.champion { f.decal(x, z, e.r * 2.0, 0.0, rgb(1.0, 0.75, 0.25), 0.6, 2.0, 0.0, 0.0, 1.0) }
+        if e.burn_t > 0.0 { f.light(v3(x, ground_h(s, x, z) + 1.0, z), 4.0, rgb(1.0, 0.45, 0.12), 0.7) }
+        if e.k == K_LINDWORM && e.st == 0u8 { f.decal(x, z, 1.1, 0.0, rgb(0.1, 0.07, 0.05), 0.8, 5.0, 0.0, 0.0, 0.0) }
+    }
+    for b in v.bodies {
+        if !f.visible(b.p, b.f.r * 2.0) { continue }
+        let q = basis(b.f.face).tilt(-b.tip)
+        let tall = FOE[b.f.k.to_u64()].tall * 0.5
+        let c = b.p.add(v3(0.0, tall, 0.0)).sub(q.up.scale(tall))
+        draw_far(mut f, b.f.k, c, q, b.f.r, b.f.age, foe_tone(b.f.k).mix(BLOODC, if bleeds(b.f.k) { 0.3 } else { 0.0 }), clamp(1.0 - b.t * 7.0, 0.0, 1.0))
+    }
+
+    draw_powers(mut f, v, s, a)
+
+    // The hero, last of the bodies, first in the eye.
+    let hx = s.px - s.vx * back
+    let hz = s.pz - s.vz * back
+    f.cls = 0u64
+    f.lo = false
+    let dead = s.mode == .Dying || s.mode == .Dead
+    let blink = s.skin > 0.0 && s.mode == .Playing && sin(t * 42.0) > 0.4 && v.pflash <= 0.0
+    if s.mode == .Dying || s.mode == .Dead { v.squash = 0.0 }
+    let pose = Pose { run: s.stride, speed: if s.ground { v.speed } else { 0.0 }, cast: v.cast, air: v.air, surf: v.surf, dash: if s.dash_t > 0.0 { 1.0 } else { 0.0 }, bank: v.bank, flash: if blink { 0.35 } else { v.pflash }, t, drag: v.drag, pitch: v.pitch_s }
+    if dead { f.fade = clamp(1.0 - s.die_t * 0.1, 0.3, 1.0) }
+    draw_hero(mut f, s.setup.hero, v3(hx, v.hero_y + 0.02 - (if dead { 0.0 } else { fmax(v.squash, 0.0) * 0.18 }), hz), v.face, pose)
+    f.fade = 1.0
+    f.decal(hx, hz, 0.75 + (v.hero_y - ground_h(s, hx, hz)) * 0.08, 0.0, rgb(0.0, 0.0, 0.0), 0.5, 5.0, 0.0, 0.0, 0.0)
+    f.light(v3(hx, v.hero_y + 2.4, hz), 9.0, rgb(1.0, 0.72, 0.46), 1.15 + 0.1 * sin(t * 9.0))
+    if s.ward_up { f.orb(v3(hx, v.hero_y + 1.0, hz), 1.7, rgb(0.35, 0.7, 1.3), 0.4); f.decal(hx, hz, 1.2, t, rgb(0.5, 0.85, 1.4), 0.5, 1.0, 0.0, 0.06, 1.0) }
+
+    // What is about to hurt. Drawn over everything on the ground, in one colour that means only this.
+    for z in s.zones {
+        let k = clamp(z.t / z.dur, 0.0, 1.0)
+        match z.shape {
+            Z_CIRCLE => f.decal(z.x, z.z, z.r, 0.0, danger, 1.0, 0.0, k, 0.0, 0.25)
+            Z_WEDGE => f.decal(z.x, z.z, z.r, z.rot, danger, 1.0, 3.0, k, z.p, 0.25)
+            Z_LANE => f.decal(z.x, z.z, z.r, z.rot, danger, 1.0, 4.0, k, z.p / z.r, 0.25)
+            _ => if z.t > 0.0 { let r = fmax(z.r * k, 0.4); f.decal(z.x, z.z, r / 0.93, 0.0, danger.mul(1.5), 1.0, 1.0, 0.0, clamp(0.9 / r, 0.03, 0.5), 0.3); f.decal(z.x, z.z, r / 0.93, 0.0, WHITE, 1.0, 1.0, 0.0, clamp(0.3 / r, 0.012, 0.2), 0.3) }
+        }
+    }
+    for d in s.darts {
+        let p = v3(d.x - d.vx * back, ground_h(s, d.x, d.z) + d.y, d.z - d.vz * back)
+        if !f.visible(p, 1.0) { continue }
+        let dir = v3(d.vx, d.vy * 0.4, d.vz).norm()
+        match d.k {
+            D_ARROW => { f.tube(p.sub(dir.scale(0.7)), p, 0.035, 0.035, BONE, 0.0, 0.0, 0.0); f.spike(p, p.add(dir.scale(0.32)), 0.09, danger, 0.0, 0.0, 2.6); f.ribbon(p.sub(dir.scale(2.2)), p, 0.09, danger, 0.7, 1.0) }
+            D_ROCK => { f.rock(p, basis(t * 5.0).tilt(t * 7.0), 0.55, 0.5, 0.5, rgb(0.46, 0.44, 0.42), 1.0, 0.0); f.orb(p, 1.1, danger, 0.5) }
+            D_ICE => { f.shape(M_GEM, p, basis(t * 6.0), 0.3, 0.5, 0.3, rgb(0.8, 0.95, 1.0), MAT_ICE); f.orb(p, 1.0, danger, 0.6) }
+            _ => { let c = if d.k == D_CURSE { rgb(1.2, 0.25, 1.1) } else { rgb(1.8, 0.5, 0.12) }; f.glowball(p, 0.22, c.mul(0.6), 3.0); f.orb(p, 1.1, c, 0.8); f.ribbon(p.sub(dir.scale(1.8)), p, 0.2, c, 0.8, 1.0); f.light(p, 5.0, c, 0.8) }
+        }
+        f.decal(p.x, p.z, 0.45, 0.0, danger, 0.5, 5.0, 0.0, 0.0, 0.2)
+    }
+    draw_loot(mut f, v, s, front)
+
+    // Rings, sweeps, bolts, glows.
+    for r in v.rings { let k = r.t / r.dur; let e = std.f32.sqrt(k); if r.kind == 1.0 { f.decal(r.x, r.z, fmax(r.r * e, 0.1) / 0.93, 0.0, r.col, r.a * (1.0 - k), 1.0, 0.0, 0.14, 1.0) } else { f.decal(r.x, r.z, r.r * (0.7 + 0.3 * e), r.rot + t * 0.6, r.col, r.a * (1.0 - k), r.kind, k, 0.0, 1.0) } }
+    for g in v.glows { let k = 1.0 - g.t / g.dur; f.light(g.p, g.r, g.col, g.k * k * k) }
+    for z in v.zaps { if z.t >= 0.0 { draw_zap(mut f, z) } }
+    for q in v.sweeps {
+        let k = q.t / q.dur
+        let y = ground_h(s, q.x, q.z) + 0.95 + q.y
+        let lead = q.a + q.dir * (k * 8.0)
+        for j in 0..14 {
+            let t0 = j.to_f32() / 14.0
+            let t1 = (j + 1u64).to_f32() / 14.0
+            let a0 = lead - q.dir * t0 * 2.9
+            let a1 = lead - q.dir * t1 * 2.9
+            let ri = q.r * 0.42
+            let p = [v3(q.x + cos(a0) * ri, y, q.z + sin(a0) * ri), v3(q.x + cos(a1) * ri, y, q.z + sin(a1) * ri), v3(q.x + cos(a1) * q.r, y - 0.1, q.z + sin(a1) * q.r), v3(q.x + cos(a0) * q.r, y - 0.1, q.z + sin(a0) * q.r)]
+            let al = 0.75 * (1.0 - k * k)
+            f.bv(p[0], t0, 0.0, q.col, al, 2.0, 0.8)
+            f.bv(p[1], t1, 0.0, q.col, al, 2.0, 0.8)
+            f.bv(p[2], t1, 1.0, q.col, al, 2.0, 0.8)
+            f.bv(p[0], t0, 0.0, q.col, al, 2.0, 0.8)
+            f.bv(p[2], t1, 1.0, q.col, al, 2.0, 0.8)
+            f.bv(p[3], t0, 1.0, q.col, al, 2.0, 0.8)
+        }
+        let ax = v3(q.x + cos(lead) * q.r * 0.8, y, q.z + sin(lead) * q.r * 0.8)
+        f.cls = 0u64
+        draw_axe(mut f, ax.sub(v3(cos(lead) * q.r * 0.4, 0.0, sin(lead) * q.r * 0.4)), basis(lead + q.dir * 1.57).tilt(1.5707963).roll(1.5707963), 1.5, rgb(1.0, 0.2, 0.1), 1.0, 0.0)
+    }
+    for g in v.ghosts {
+        let k = g.t / 0.6
+        if g.a > 50.0 {
+            let r = g.a - 100.0
+            for j in 0..9 { let an = j.to_f32() * TAU / 9.0 + g.x; let up = r * 0.75 * smooth(0.0, 0.2, k) * (1.0 - smooth(0.6, 1.0, k)); let p = v3(g.x + cos(an) * r * 0.55, 0.0, g.z + sin(an) * r * 0.55); let b = v3(p.x, ground_h(s, p.x, p.z) - 0.1, p.z); f.cls = 0u64; f.spike(b, b.add(v3(cos(an) * r * 0.3, up, sin(an) * r * 0.3)), 0.16, rgb(0.28, 0.5, 0.18), 0.0, 0.0, 0.3) }
+        } else { f.decal(g.x, g.z, puff_reach(s), g.a, rgb(0.55, 0.95, 1.4), 0.55 * (1.0 - k), 7.0, smooth(0.0, 0.4, k) * 1.02 + 0.05, 0.6, 0.7) }
+    }
+    for p in s.pools {
+        let k = fmin(p.life * 2.0, 1.0) * smooth(0.0, 0.25, p.max - p.life)
+        let c = if p.k == POOL_FIRE { rgb(1.5, 0.42, 0.08) } else if p.k == POOL_ICE { rgb(0.45, 0.85, 1.3) } else { rgb(0.4, 1.0, 0.15) }
+        f.decal(p.x, p.z, p.r * 1.15, 0.0, c, 0.62 * k, 5.0, 0.0, 0.0, 0.7)
+        if p.foe { f.decal(p.x, p.z, p.r, 0.0, danger, 0.8 * k, 1.0, 0.0, 0.05, 0.2) }
+        f.light(v3(p.x, ground_h(s, p.x, p.z) + 0.6, p.z), p.r * 2.6, c, 0.8 * k * (0.85 + 0.15 * sin(t * 17.0 + p.x)))
+    }
+}
+
+fn draw_zap(mut f: Frame, z: Zap) {
+    let k = 1.0 - z.t / 0.2
+    let d = z.b.sub(z.a)
+    let n = clamp(d.len() * 1.3, 3.0, 16.0).to_u64()
+    let side = d.cross(f.cam.fw).norm()
+    let up = side.cross(d).norm()
+    let step = (z.t * 30.0).to_u64()
+    let prev = z.a
+    for i in 1..=n {
+        let t = i.to_f32() / n.to_f32()
+        let w = 0.13 * d.len() / n.to_f32() * (if i == n { 0.0 } else { 3.2 })
+        let p = z.a.mix(z.b, t).add(side.scale((hash01(z.seed + i * 7u64 + step * 131u64) - 0.5) * w)).add(up.scale((hash01(z.seed + i * 13u64 + step * 57u64) - 0.5) * w))
+        f.ribbon(prev, p, z.w * (0.5 + 0.7 * k), z.col, k, 1.0)
+        f.ribbon(prev, p, z.w * 3.6, z.col.mul(0.5), k * 0.4, 1.0)
+        if i % 3u64 == 0u64 && z.w > 0.15 { f.ribbon(p, p.add(side.scale((hash01(z.seed + i) - 0.5) * 5.0)).add(d.norm().scale(1.6)), z.w * 0.4, z.col, k * 0.7, 1.0) }
+        prev = p
+    }
+    f.light(z.b.add(v3(0.0, 1.0, 0.0)), 8.0, z.col, 2.0 * k)
+}
+
+/// The hero's own weapons at work. They fade a little when the screen gets busy, so a warning always wins.
+fn draw_powers(mut f: Frame, v: View, s: Sim, a: f32) {
+    let t = v.t
+    let back = (1.0 - a) * DT
+    let calm: f32 = if s.zones.len() + s.darts.len() > 6u64 { 0.62 } else { 1.0 }
+    let hx = s.px - s.vx * back
+    let hz = s.pz - s.vz * back
+    let off = v3(hx - s.px, 0.0, hz - s.pz)
+    let n = raven_count(s)
+    for k in 0..n {
+        let (x, z, an) = raven_pos(s, k, n)
+        let evo = s.evolved[W_RAVENS]
+        let p = v3(x, v.hero_y + 1.25 + 0.2 * sin(t * 4.0 + k.to_f32()), z).add(off)
+        if !f.visible(p, 1.0) { continue }
+        draw_raven(mut f, p, an + 1.5707963, if evo { 0.62 } else { 0.5 }, t + k.to_f32(), if evo { rgb(0.2, 0.08, 0.14) } else { rgb(0.1, 0.1, 0.17) }, if evo { rgb(1.0, 0.2, 0.3) } else { rgb(0.7, 0.5, 1.0) }, 0.0)
+        let tail = an - 0.55
+        let r = hyp(x - s.px, z - s.pz)
+        f.ribbon(v3(hx + cos(tail) * r, p.y, hz + sin(tail) * r), p, 0.11, if evo { rgb(0.9, 0.15, 0.3) } else { rgb(0.4, 0.28, 0.9) }, 0.5 * calm, 1.0)
+    }
+    if s.weapons[W_CIRCLE] > 0u32 {
+        let r = circle_r(s)
+        let evo = s.evolved[W_CIRCLE]
+        let c = if evo { rgb(0.65, 1.3, 0.4) } else { rgb(1.3, 0.62, 0.2) }
+        f.decal(hx, hz, r, t * 0.35, c, (0.62 + 0.16 * sin(t * 4.0)) * calm, 2.0, 0.0, 0.0, 1.0)
+        f.light(v3(hx, v.hero_y + 0.5, hz), r * 1.5, c, 0.8)
+    }
+    let nb = beam_count(s)
+    let len = beam_len(s)
+    for k in 0..nb {
+        let an = s.beam + k.to_f32() * TAU / nb.to_f32()
+        let y = v.hero_y + 1.0
+        let c = v3(hx, y, hz)
+        let d = v3(cos(an), 0.0, sin(an))
+        let e = v3(hx + d.x * len, fmax(ground_h(s, hx + d.x * len, hz + d.z * len) + 0.7, y - 1.2), hz + d.z * len)
+        let sd = v3(-d.z, 0.0, d.x).scale(if s.evolved[W_BEAM] { 0.62 } else { 0.4 })
+        let c1 = c.add(d.scale(0.5))
+        f.quad([c1.sub(sd), c1.add(sd), e.add(sd), e.sub(sd)], WHITE, 0.72 * calm, 3.0, 0.9)
+        f.ribbon(c1, e, 0.34, WHITE, 0.4 * calm, 3.0)
+        f.light(c.add(d.scale(len * 0.6)), 5.0, rgb(1.0, 0.85, 1.2), 1.0)
+        f.light(e, 5.0, rgb(0.8, 1.0, 1.4), 1.2)
+    }
+    for q in s.shots {
+        let p = v3(q.x - q.vx * back, ground_h(s, q.x, q.z) + q.y, q.z - q.vz * back)
+        if !f.visible(p, 0.8) { continue }
+        let d = v3(q.vx, 0.0, q.vz).norm()
+        match q.k {
+            S_RUNE => { let c = if q.evo { rgb(2.0, 0.25, 0.12) } else { rgb(1.7, 0.45, 0.14) }; f.glowball(p, if q.evo { 0.15 } else { 0.11 }, rgb(1.0, 0.62, 0.3), 3.4); f.glyph(q.src.to_u64() + (q.last % 5u32).to_u64(), p, f.cam.rt, f.cam.up, 0.42, 0.022, c.mul(0.6), 3.0); f.ribbon(p.sub(d.scale(1.4)), p, 0.13, c, 0.85 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
+            S_SHARD => { f.spike(p.sub(d.scale(0.4)), p.add(d.scale(0.5)), 0.13, rgb(0.8, 0.95, 1.0), 0.0, 0.0, 0.5); f.spike(p.sub(d.scale(0.1)), p.sub(d.scale(0.7)), 0.13, rgb(0.6, 0.85, 1.0), 0.0, 0.0, 0.3); f.ribbon(p.sub(d.scale(1.4)), p, 0.1, rgb(0.45, 0.9, 1.5), 0.55 * calm, 1.0) }
+            S_SPEAR => { let c = rgb(1.6, 1.3, 0.6); f.tube(p.sub(d.scale(1.3)), p.add(d.scale(0.5)), 0.045, 0.045, WOOD, 0.0, 0.0, 0.0); f.spike(p.add(d.scale(0.5)), p.add(d.scale(1.15)), 0.12, rgb(1.0, 0.92, 0.7), 0.0, 1.0, 1.2); f.ribbon(p.sub(d.scale(4.2)), p.add(d.scale(0.4)), if q.evo { 0.34 } else { 0.22 }, c, 0.7 * calm, 1.0); f.light(p, 4.0, c, 0.6) }
+            _ => f.tube(p.sub(d.scale(0.25)), p.add(d.scale(0.25)), 0.07, 0.05, BONE, 0.0, 0.0, 0.2)
+        }
+    }
+    for h in s.hammers {
+        let p = v3(h.x, ground_h(s, h.x, h.z) + h.y, h.z)
+        let b = basis(t * 3.0).tilt(t * 21.0)
+        let z = h.size
+        f.cls = 0u64
+        f.obox(p, b, 0.36 * z, 0.2 * z, 0.22 * z, rgb(0.62, 0.66, 0.74), 0.0, 1.0)
+        f.obox(b.at(p, 0.3 * z, 0.0, 0.0), b, 0.05 * z, 0.23 * z, 0.25 * z, GOLD, 0.0, 1.0)
+        f.obox(b.at(p, -0.3 * z, 0.0, 0.0), b, 0.05 * z, 0.23 * z, 0.25 * z, GOLD, 0.0, 1.0)
+        f.tube(p, b.at(p, 0.0, -0.75 * z, 0.0), 0.06 * z, 0.05 * z, WOOD, 0.0, 0.0, 0.0)
+        f.orb(p, 1.5 * z, rgb(0.5, 0.8, 1.6), 0.5 * calm)
+        f.light(p, 7.0, rgb(0.6, 0.85, 1.5), 1.4)
+        if h.evo { for q in 0..3 { let an = t * 9.0 + q.to_f32() * 2.1; let seed = (t * 24.0).to_u64() * 7u64 + q; draw_zap(mut f, Zap { a: p, b: p.add(v3(cos(an) * 1.6, sin(an * 1.7) * 0.7, sin(an) * 1.6)), t: 0.05, col: rgb(0.7, 1.1, 2.1), w: 0.06, seed }) } }
+    }
+    for r in s.rocks {
+        let p = rock_at(s, r)
+        let k = r.t / r.dur
+        f.cls = 0u64
+        f.rock(p, basis(t * 4.0).tilt(t * 5.0), r.r * 0.32, r.r * 0.3, r.r * 0.32, rgb(0.3, 0.16, 0.1), 1.0, 0.0)
+        f.glowball(p, r.r * 0.27, rgb(1.0, 0.5, 0.15), 2.6)
+        f.orb(p, r.r * 0.9, rgb(1.7, 0.6, 0.15), 0.7)
+        f.ribbon(p.add(v3(1.9, 6.5, 1.4)), p, r.r * 0.3, rgb(1.8, 0.62, 0.14), 0.8, 1.0)
+        f.decal(r.x, r.z, r.r, 0.0, rgb(1.0, 0.55, 0.15), 0.4 * calm, 1.0, 0.0, 0.06, 1.0)
+        let _ = k
+        f.light(p, 10.0, rgb(1.0, 0.5, 0.15), 1.6)
+    }
+    for w in s.beasts {
+        let y = ground_h(s, w.x, w.z)
+        let p = v3(w.x, y, w.z)
+        if !f.visible(p.add(v3(0.0, 0.6, 0.0)), 1.6) { continue }
+        let evo = s.evolved[W_WOLVES]
+        let c = if evo { rgb(1.0, 0.55, 0.2) } else { rgb(0.4, 0.95, 0.9) }
+        f.mat = MAT_SPIRIT
+        draw_wolf(mut f, p, basis(w.face), if evo { 0.82 } else { 0.62 }, w.age, if w.run { 2u8 } else { 0u8 }, c, WHITE, 0.0)
+        f.mat = 0.0
+        f.light(p.add(v3(0.0, 0.8, 0.0)), 5.0, c, 0.8)
+    }
+    if is_hero(s, H_ROOSTER) == false && has(s, R_GOOSE) { let y = ground_h(s, s.goose.x, s.goose.z); draw_goose(mut f, v3(s.goose.x, y, s.goose.z), basis(s.goose.face), s.goose.age) }
+    for q in s.snares {
+        let y = ground_h(s, q.x, q.z)
+        if !f.visible(v3(q.x, y, q.z), 1.2) { continue }
+        let hot = q.fuse >= 0.0
+        let c = if hot { rgb(1.6, 1.4, 0.4) } else { rgb(0.5, 1.3, 0.35) }
+        f.decal(q.x, q.z, 0.95, q.x, c, 0.65 * calm, 2.0, 0.0, 0.0, 1.0)
+        for j in 0..3 { let an = j.to_f32() * TAU / 3.0 + q.z; f.spike(v3(q.x + cos(an) * 0.35, y, q.z + sin(an) * 0.35), v3(q.x + cos(an) * 0.18, y + 0.42, q.z + sin(an) * 0.18), 0.07, rgb(0.3, 0.55, 0.2), 0.0, 0.0, 0.4) }
+    }
+}
+
+/// The goose. Nobody knows.
+fn draw_goose(mut f: Frame, p: V3, b: Basis, age: f32) {
+    if !f.visible(p, 1.0) { return }
+    let w = rgb(0.95, 0.95, 0.92)
+    let orange = rgb(1.0, 0.55, 0.12)
+    let bob = std.f32.abs(sin(age * 11.0)) * 0.05
+    let c = b.at(p, 0.0, 0.48 + bob, 0.0)
+    f.ell(c, b.tilt(-0.12).roll(sin(age * 11.0) * 0.12), 0.42, 0.26, 0.26, w, 0.0, 0.0)
+    f.spike(b.at(c, -0.3, 0.05, 0.0), b.at(c, -0.62, 0.2, 0.0), 0.16, w, 0.0, 0.0, 0.0)
+    let h = b.at(c, 0.5, 0.62, 0.0)
+    f.limb(b.at(c, 0.28, 0.08, 0.0), h, 0.12, 0.085, w, 0.0)
+    f.ball(h, 0.12, w, 0.0, 0.0)
+    f.spike(b.at(h, 0.08, -0.01, 0.0), b.at(h, 0.3, -0.04, 0.0), 0.06, orange, 0.0, 0.0, 0.0)
+    for k in 0..2 { let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }; f.ball(b.at(h, 0.06, 0.04, 0.09 * sg), 0.024, DARK, 0.0, 0.0); f.ell(b.at(c, -0.04, 0.06, 0.24 * sg), b.roll(sg * 0.2), 0.3, 0.17, 0.05, rgb(0.84, 0.85, 0.85), 0.0, 0.0); f.tube(b.at(c, 0.0, -0.2, 0.1 * sg), b.at(p, sin(age * 11.0 + k.to_f32() * PI) * 0.14, 0.02, 0.1 * sg), 0.03, 0.05, orange, 0.0, 0.0, 0.0) }
+}
+
+fn draw_loot(mut f: Frame, v: View, s: Sim, hero: V3) {
+    let t = v.t
+    for d in s.drops {
+        let y = ground_h(s, d.x, d.z)
+        let p = v3(d.x, y + 0.42 + d.y + 0.08 * sin(t * 3.0 + d.x * 3.0), d.z)
+        if !f.visible(p, 0.5) || f.cls == 3u64 { continue }
+        let b = basis(t * 2.2 + d.x)
+        match d.k {
+            DR_XP => {
+                let c = xp_tone(d.val)
+                let z = 0.13 + 0.035 * fmin(std.f32.sqrt(d.val.to_f32()), 6.0)
+                f.glow = 0.55
+                f.shape(M_GEM, p, b, z, z * 1.5, z, c.mul(0.62), MAT_ICE)
+                f.glow = 0.0
+                if d.val >= 8u32 { f.light(p, 3.4, c, 0.5); f.orb(p, 0.7, c, 0.4) }
+                if d.pull { let to = hero.add(v3(0.0, 1.0, 0.0)).sub(p).norm(); f.ribbon(p.sub(to.scale(1.2)), p, 0.08, c, 0.6, 1.0) }
+            }
+            DR_SILVER => { f.shape(M_TUBE_LO, p, b.tilt(1.5707963), 0.17, 0.035, 0.17, rgb(0.95, 0.95, 1.0), MAT_METAL); f.orb(p, 0.4, rgb(0.9, 0.9, 1.1), 0.25) }
+            DR_FOOD => { f.ell(p, b.tilt(0.5), 0.24, 0.17, 0.17, rgb(0.62, 0.28, 0.14), 0.0, 0.0); f.tube(b.tilt(0.5).at(p, 0.2, 0.0, 0.0), b.tilt(0.5).at(p, 0.45, 0.0, 0.0), 0.045, 0.05, BONE, 0.0, 0.0, 0.0); f.orb(p, 0.9, rgb(0.4, 1.2, 0.4), 0.4); f.pillar(p, 5.0, 0.16, rgb(0.4, 1.2, 0.4), 0.4) }
+            _ => { f.shape(M_GEM, p.add(v3(0.0, 0.2, 0.0)), b, 0.25, 0.42, 0.25, rgb(0.8, 0.5, 1.0), MAT_ICE); f.glowball(p.add(v3(0.0, 0.2, 0.0)), 0.13, rgb(0.8, 0.5, 1.0), 3.0); f.orb(p, 1.3, rgb(0.8, 0.5, 1.5), 0.6); f.pillar(p, 9.0, 0.25, rgb(0.8, 0.5, 1.5), 0.5) }
+        }
+    }
+}

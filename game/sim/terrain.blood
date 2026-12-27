@@ -1,0 +1,96 @@
+namespace bloodgame
+
+// The height field. The renderer draws exactly these triangles, so feet meet the ground.
+
+pub const HS: f32 = 2.0
+pub const HN: u64 = 145u64
+pub const HW: f32 = 144.0
+
+/// Lava in Muspelheim, ice in Jotunheim and the river in Helheim all fill the ground below this height.
+pub const WET_Y: f32 = -1.1
+
+fn terrain_at(s: Sim, x: f32, z: f32, p: [f32]) -> f32 {
+    let d0 = hyp(x, z)
+    let hm: f32 = 0.0
+    for m in s.mesas { hm = fmax(hm, m.h * smooth(0.0, 1.0, (m.r + m.w - hyp(x - m.x, z - m.z)) / m.w)) }
+    let far = fmax(d0 - (WORLD_R - 4.0), 0.0)
+    let a = std.f32.atan2(z, x)
+    let ridge = 0.5 + 0.5 * sin(a * 7.0 + p[5]) * cos(a * 3.0 + p[2])
+    let jag = std.f32.abs(sin(a * 23.0 + p[0]) * cos(d0 * 0.21 + p[3]))
+    let edge = 46.0 * (1.0 - std.f32.exp(-far * far / 420.0)) * (0.7 + 0.55 * ridge + 0.2 * jag) + far * 0.14
+    let k = smooth(5.0, 15.0, d0)
+    let roll = 1.5 * sin(x * 0.075 + p[0]) * sin(z * 0.083 + p[1]) + 1.7 * sin(x * 0.034 + p[3]) * cos(z * 0.041 + p[4]) + 0.35 * sin((x - z) * 0.19 + p[2])
+    let base = match s.realm {
+        0 => roll * 1.15 + 1.4,
+        // Long steep slopes made for a shield, with frozen lakes between them.
+        1 => roll * 2.0 + 1.2,
+        // Flat plates cut by rivers of fire.
+        2 => {
+            let c = std.f32.abs(sin(x * 0.045 + p[0] + 0.8 * sin(z * 0.05 + p[1])) + 0.5 * cos(z * 0.06 + p[2]))
+            0.7 + roll * 0.35 - 2.6 * smooth(0.2, 0.06, c)
+        }
+        // One slow river winds through the dark.
+        _ => {
+            let c = std.f32.abs(z * 0.7 + x * 0.7 + 22.0 * sin((x - z) * 0.035 + p[0])) 
+            let c2 = std.f32.abs(c - 26.0)
+            0.9 + roll * 0.7 - 2.7 * smooth(6.5, 2.5, c2)
+        }
+    }
+    hm + base * k + edge
+}
+
+pub fn build_terrain(mut s: Sim) {
+    s.mesas.clear()
+    let first = rnd(mut s, 0.0, TAU)
+    let tall: f32 = if s.realm == REALM_JOTUN { 1.7 } else if s.realm == REALM_MUSPEL { 0.7 } else { 1.0 }
+    // Four great hills carry the jarls' stones and the gate.
+    for k in 0..4 {
+        let a = first + k.to_f32() * TAU / 4.0 + rnd(mut s, -0.3, 0.3)
+        let d = rnd(mut s, 46.0, 62.0)
+        s.mesas.push(Mesa { x: cos(a) * d, z: sin(a) * d, r: rnd(mut s, 8.0, 10.0), w: rnd(mut s, 9.0, 13.0), h: rnd(mut s, 5.0, 7.5) * tall })
+    }
+    let tries: u64 = 0u64
+    while s.mesas.len() < 13u64 && tries < 260u64 {
+        tries += 1u64
+        let a = rnd(mut s, 0.0, TAU)
+        let d = rnd(mut s, 20.0, 76.0)
+        let m = Mesa { x: cos(a) * d, z: sin(a) * d, r: rnd(mut s, 2.5, 6.5), w: rnd(mut s, 6.0, 11.0), h: rnd(mut s, 2.2, 5.2) * tall }
+        let ok = true
+        for o in s.mesas { if dist2(m.x, m.z, o.x, o.z) < sq(m.r + o.r + 9.0) { ok = false } }
+        if ok { s.mesas.push(m) }
+    }
+    let p: Vec<f32> = []
+    for _ in 0..6 { p.push(rnd(mut s, 0.0, TAU)) }
+    s.hgrid.clear()
+    for iz in 0..HN { for ix in 0..HN { s.hgrid.push(terrain_at(s, ix.to_f32() * HS - HW, iz.to_f32() * HS - HW, p.view_of())) } }
+}
+
+/// Ground height at (x, z), on the same triangles the renderer draws.
+pub fn ground_h(s: Sim, x: f32, z: f32) -> f32 {
+    if s.hgrid.len() < HN * HN { return 0.0 }
+    let fx = clamp((x + HW) / HS, 0.0, 143.999)
+    let fz = clamp((z + HW) / HS, 0.0, 143.999)
+    let ix = fx.to_u64()
+    let iz = fz.to_u64()
+    let u = fx - ix.to_f32()
+    let v = fz - iz.to_f32()
+    let at = iz * HN + ix
+    let h00 = s.hgrid[at]
+    let h11 = s.hgrid[at + HN + 1u64]
+    if u >= v {
+        let h10 = s.hgrid[at + 1u64]
+        h00 + u * (h10 - h00) + v * (h11 - h10)
+    } else {
+        let h01 = s.hgrid[at + HN]
+        h00 + v * (h01 - h00) + u * (h11 - h01)
+    }
+}
+/// Which way is up the hill, and how steeply: rise per metre along x and z.
+pub fn slope(s: Sim, x: f32, z: f32) -> (f32, f32) {
+    ((ground_h(s, x + 0.7, z) - ground_h(s, x - 0.7, z)) / 1.4, (ground_h(s, x, z + 0.7) - ground_h(s, x, z - 0.7)) / 1.4)
+}
+/// Low ground that is filled with something, and what: 0 dry, 1 ice, 2 lava, 3 river.
+pub fn wet_at(s: Sim, x: f32, z: f32) -> u8 {
+    if s.realm == REALM_GROVE || ground_h(s, x, z) > WET_Y { return 0u8 }
+    s.realm
+}

@@ -1,0 +1,477 @@
+namespace bloodgame
+
+// How each foe behaves. States: 0 is always "coming for you"; the others belong to each kind.
+// Every blow is announced: a raised arm for the small ones, a marked patch of ground for the rest.
+
+pub fn spawn_foe(mut s: Sim, k: u8, x0: f32, z0: f32, champion: bool) -> u64 {
+    let d = FOE[k.to_u64()]
+    let size: f32 = if champion { 1.45 } else { 1.0 }
+    let hp = d.hp * foe_health(s) * (if champion { 9.0 } else { 1.0 })
+    let (x, z, _) = collide(mut s, x0, z0, d.r)
+    let f = Foe { id: s.next_id, k, x, z, hp, maxhp: hp, r: d.r * size, champion, seed: rnd(mut s, 0.0, TAU), face: angle_to(x, z, s.px, s.pz), t: rnd(mut s, 0.6, 3.0) }
+    if k == K_RAVEN { f.y = 2.6 }
+    if is_boss(k) { f.spawn = 1.8; f.t = 1.2 }
+    s.next_id += 1u32
+    s.foes.push(f)
+    if champion || is_big(k) { emit(mut s, Ev { k: EV_SPAWN, a: k, x, z, w: f.r }) }
+    s.foes.len() - 1u64
+}
+
+fn zone(mut s: Sim, z: Zone) { if s.zones.len() < 160u64 { s.zones.push(z) } }
+fn dart(mut s: Sim, f: Foe, k: u8, a: f32, v: f32, dmg: f32, y: f32) {
+    s.darts.push(Dart { x: f.x + cos(a) * f.r, y, z: f.z + sin(a) * f.r, vx: cos(a) * v, vy: 0.0, vz: sin(a) * v, r: 0.35, dmg, life: 44.0 / v, k, by: f.k })
+    emit(mut s, Ev { k: EV_SHOOT, a: k, x: f.x, y, z: f.z, u: a })
+}
+/// Throws something in an arc at a marked patch of ground. The patch does the damage.
+fn lob(mut s: Sim, f: Foe, x: f32, z: f32, r: f32, dur: f32, dmg: f32, after: u8, k: u8) {
+    let y = FOE[f.k.to_u64()].tall
+    s.darts.push(Dart { x: f.x, y, z: f.z, vx: (x - f.x) / dur, vy: 9.0 * dur - y / dur, vz: (z - f.z) / dur, r: 0.0, dmg: 0.0, life: dur, k, by: f.k })
+    zone(mut s, Zone { x, z, r, t: 0.0, dur, dmg, by: f.k, after })
+    emit(mut s, Ev { k: EV_SHOOT, a: k, x: f.x, y, z: f.z })
+}
+fn steer(mut f: Foe, tx: f32, tz: f32, v: f32, grip: f32) {
+    let d = hyp(tx - f.x, tz - f.z)
+    if d < 0.05 { return }
+    f.vx = ease(f.vx, (tx - f.x) / d * v, grip, DT)
+    f.vz = ease(f.vz, (tz - f.z) / d * v, grip, DT)
+}
+fn halt(mut f: Foe) { f.vx = ease(f.vx, 0.0, 10.0, DT); f.vz = ease(f.vz, 0.0, 10.0, DT) }
+
+fn update_foes(mut s: Sim) {
+    let fast = foe_speed(s) * (if s.slow_t > 0.0 { 0.3 } else { 1.0 })
+    let hurt = foe_damage(s)
+    let count = s.foes.len()
+    for i in 0..count {
+        let f = s.foes[i]
+        if f.dead { continue }
+        f.age += DT
+        f.flash = fmax(f.flash - DT, 0.0)
+        f.squash = fmax(f.squash - DT * 5.0, 0.0)
+        if f.spawn > 0.0 {
+            f.spawn -= DT
+            s.foes[i] = f
+            continue
+        }
+        let push = 1.0 - 7.0 * DT
+        f.kx *= push
+        f.kz *= push
+        f.chill_t = fmax(f.chill_t - DT, 0.0)
+        if f.freeze_t > 0.0 {
+            f.freeze_t -= DT
+            f.vx = 0.0
+            f.vz = 0.0
+        } else {
+            let v = FOE[f.k.to_u64()].speed * fast * (if f.chill_t > 0.0 { if is_boss(f.k) { 0.9 } else { 0.68 } } else { 1.0 }) * (if f.champion { 0.92 } else { 1.0 })
+            let dmg = FOE[f.k.to_u64()].dmg * hurt * (if f.champion { 1.5 } else { 1.0 })
+            think(mut s, mut f, v, dmg)
+        }
+        let nx = f.x + (f.vx + f.kx) * DT
+        let nz = f.z + (f.vz + f.kz) * DT
+        if !f.dead {
+            if f.k == K_RAVEN || f.k == K_WRAITH || f.k == K_SKULL || is_boss(f.k) || f.y > 0.6 {
+                let d = hyp(nx, nz)
+                let k = if d > WORLD_R { WORLD_R / d } else { 1.0 }
+                f.x = nx * k
+                f.z = nz * k
+            } else {
+                let (cx, cz, _) = collide(mut s, nx, nz, f.r)
+                f.x = cx
+                f.z = cz
+            }
+            if hyp(f.vx, f.vz) > 0.4 && f.st == 0u8 { f.face += turn(f.face, std.f32.atan2(f.vz, f.vx)) * fmin(9.0 * DT, 1.0) }
+        }
+        if (i + s.tick) % 2u64 == 0u64 && f.y < 1.2 { part(mut s, i, mut f) }
+        f.dead = f.dead || s.foes[i].dead
+        s.foes[i] = f
+        if f.dead { continue }
+        // Fire and wounds.
+        let sap: f32 = 0.0
+        if f.burn_t > 0.0 { sap += f.burn * DT; s.foes[i].burn_t = f.burn_t - DT }
+        if f.bleed_t > 0.0 { sap += f.bleed * DT; if !has(s, R_NIDSCALE) { s.foes[i].bleed_t = f.bleed_t - DT } }
+        if f.acc > 0.0 {
+            s.foes[i].acc_t = f.acc_t - DT
+            if f.acc_t <= 0.0 { emit(mut s, Ev { k: EV_DOT, x: f.x, y: f.y + 1.4, z: f.z, w: f.acc }); s.foes[i].acc = 0.0; s.foes[i].acc_t = 0.5 }
+        }
+        if sap > 0.0 { sap_foe(mut s, i, sap, if f.burn_t > 0.0 { SRC_BURN } else { SRC_BLEED }) }
+    }
+}
+
+/// Keeps bodies out of each other, using the grid from the start of the tick.
+fn part(mut s: Sim, i: u64, mut f: Foe) {
+    s.fgrid.near(f.x, f.z, f.r + 0.9, mut s.near)
+    let seen: u64 = 0u64
+    for j in s.near {
+        if j.to_u64() == i || seen > 10u64 { continue }
+        let o = s.foes[j.to_u64()]
+        let rr = (f.r + o.r) * 0.92
+        let d2 = dist2(f.x, f.z, o.x, o.z)
+        if d2 >= rr * rr || o.dead || o.y > 1.2 { continue }
+        seen += 1u64
+        let d = fmax(std.f32.sqrt(d2), 0.05)
+        let share = clamp(o.r / f.r, 0.05, 1.0)
+        let k = fmin((rr - d) * 0.45, 0.2) * share / d
+        f.x += (f.x - o.x) * k + (if d2 < 0.0001 { 0.02 * f.seed - 0.06 } else { 0.0 })
+        f.z += (f.z - o.z) * k
+    }
+}
+
+/// Close in and strike: a raised arm, then the blow.
+fn melee(mut s: Sim, mut f: Foe, v: f32, dmg: f32, reach: f32, wind: f32) {
+    let d = hyp(s.px - f.x, s.pz - f.z)
+    if f.st == 0u8 {
+        f.t2 -= DT
+        // They spread out a little so the crowd wraps around instead of queueing.
+        let off = clamp(d * 0.16, 0.0, 2.2) * sin(f.seed * 3.0)
+        let a = angle_to(f.x, f.z, s.px, s.pz)
+        steer(mut f, s.px - sin(a) * off, s.pz + cos(a) * off, v, 7.0)
+        if d < reach + f.r && s.py < FOE[f.k.to_u64()].tall && f.t2 <= 0.0 { f.st = 1u8; f.t = wind; f.aim = a }
+        return
+    }
+    halt(mut f)
+    f.face += turn(f.face, angle_to(f.x, f.z, s.px, s.pz)) * fmin(5.0 * DT, 1.0)
+    f.t -= DT
+    if f.t <= 0.0 {
+        f.st = 0u8
+        f.t2 = 0.7
+        if d < reach + f.r + 0.35 && s.py < FOE[f.k.to_u64()].tall { strike(mut s, mut f, dmg) }
+    }
+}
+fn strike(mut s: Sim, mut f: Foe, dmg: f32) {
+    hurt_hero(mut s, dmg, f.k)
+    if s.st.thorns > 0.0 && !f.dead {
+        f.hp -= dmg * 1.5 * s.st.thorns * s.st.dmg
+        f.flash = 0.14
+        if f.hp <= 0.0 { f.hp = 0.1; f.bleed = f.maxhp; f.bleed_t = 1.0 }
+    }
+}
+
+fn think(mut s: Sim, mut f: Foe, v: f32, dmg: f32) {
+    let d = hyp(s.px - f.x, s.pz - f.z)
+    let a = angle_to(f.x, f.z, s.px, s.pz)
+    if is_boss(f.k) { boss_think(mut s, mut f, v, dmg, d, a); return }
+    match f.k {
+        1 => raven_think(mut s, mut f, v, dmg, d, a)
+        2 | 4 => {
+            // The heavy ones mark the ground before they hit it.
+            let r: f32 = if f.k == K_JOTUN { 3.8 } else { 2.3 }
+            if f.st == 0u8 {
+                f.t -= DT
+                steer(mut f, s.px, s.pz, v, 5.0)
+                if d < r + f.r && f.t <= 0.0 {
+                    f.st = 1u8
+                    f.t = if f.k == K_JOTUN { 1.15 } else { 0.85 }
+                    f.aim = a
+                    let reach = f.r + r * 0.5
+                    zone(mut s, Zone { x: f.x + cos(a) * reach, z: f.z + sin(a) * reach, r, t: 0.0, dur: f.t, dmg, by: f.k, owner: f.id })
+                    emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z })
+                } else if f.k == K_JOTUN && d > 9.0 && d < 24.0 && f.t <= 0.0 {
+                    f.st = 2u8
+                    f.t = 0.8
+                    f.face = a
+                }
+            } else {
+                halt(mut f)
+                f.t -= DT
+                if f.st == 2u8 && f.t <= 0.0 { lob(mut s, f, s.px + s.vx * 0.5, s.pz + s.vz * 0.5, 2.6, 1.1, dmg * 0.8, 0u8, D_ROCK) }
+                if f.t <= 0.0 { f.t = if f.st == 2u8 { 3.0 } else { 1.0 }; f.st = 0u8 }
+            }
+        }
+        3 | 11 => {
+            if f.k == K_ICEHOUND && f.st == 0u8 && d < 7.5 && d > 2.0 && f.t2 <= 0.0 && f.seed > 2.5 {
+                f.st = 3u8
+                f.t = 0.75
+                f.t2 = 5.0
+                f.aim = a
+                f.face = a
+                zone(mut s, Zone { x: f.x, z: f.z, r: 6.5, rot: a, shape: Z_WEDGE, p: 0.45, t: 0.0, dur: 0.75, dmg, by: f.k, after: POOL_ICE, owner: f.id })
+                emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z })
+                return
+            }
+            f.t2 -= DT
+            if f.st == 3u8 { halt(mut f); f.t -= DT; if f.t <= 0.0 { f.st = 0u8; f.t = 1.5 }; return }
+            leap_think(mut s, mut f, v, dmg, d, a)
+        }
+        5 => melee(mut s, mut f, v, dmg, 1.25, 0.5)
+        6 => {
+            f.t -= DT
+            if f.st == 0u8 {
+                keep_away(mut s, mut f, v, d, a, 12.0)
+                if f.t <= 0.0 && d < 21.0 {
+                    f.st = 1u8
+                    f.t = 0.95
+                    f.aim = angle_to(f.x, f.z, s.px + s.vx * 0.35, s.pz + s.vz * 0.35)
+                    f.face = f.aim
+                    zone(mut s, Zone { x: f.x, z: f.z, r: 24.0, rot: f.aim, shape: Z_LANE, p: 0.22, t: 0.0, dur: 0.95, dmg: 0.0, by: f.k, owner: f.id })
+                    emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z })
+                }
+            } else { halt(mut f); if f.t <= 0.0 { dart(mut s, f, D_ARROW, f.aim, 27.0, dmg, 1.1); f.st = 0u8; f.t = rnd(mut s, 2.4, 4.0) } }
+        }
+        7 => {
+            f.t -= DT
+            if f.st == 0u8 {
+                keep_away(mut s, mut f, v, d, a, 13.0)
+                let near = s.corpses.any { c => dist2(c.x, c.z, f.x, f.z) < 120.0 }
+                if f.t <= 0.0 && near { f.st = 1u8; f.t = 2.0; emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+            } else {
+                halt(mut f)
+                if f.t <= 0.0 {
+                    f.st = 0u8
+                    f.t = 5.0
+                    let up: Vec<Corpse> = []
+                    for c in mut s.corpses { if up.len() < 5u64 && dist2(c.x, c.z, f.x, f.z) < 120.0 { up.push(c); c.t = 0.0 } }
+                    if s.foes.len() < MAX_FOES { for c in up { let j = spawn_foe(mut s, if is_big(c.k) { K_DRAUGR } else { c.k }, c.x, c.z, false); s.foes[j].hp = s.foes[j].maxhp * 0.6 } }
+                }
+            }
+        }
+        8 => {
+            f.t -= DT
+            if f.st == 0u8 {
+                f.y = ease(f.y, -2.2, 6.0, DT)
+                steer(mut f, s.px + s.vx * 0.3, s.pz + s.vz * 0.3, v, 3.0)
+                if d < 2.0 && f.t <= 0.0 { f.st = 1u8; f.t = 0.62; zone(mut s, Zone { x: f.x, z: f.z, r: 1.9, t: 0.0, dur: 0.62, dmg, by: f.k }); emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+            } else if f.st == 1u8 { f.vx = 0.0; f.vz = 0.0; if f.t <= 0.0 { f.st = 2u8; f.t = 2.4; f.y = 0.0 } }
+            else { halt(mut f); f.face = a; if f.t <= 0.0 { f.st = 0u8; f.t = 1.4 } }
+        }
+        9 => nisse_think(mut s, mut f, v, d, a)
+        10 => {
+            if f.st == 0u8 {
+                steer(mut f, s.px, s.pz, v, 8.0)
+                if d < 2.0 && s.py < 1.6 { f.st = 1u8; f.t = 0.6; zone(mut s, Zone { x: f.x, z: f.z, r: 2.4, t: 0.0, dur: 0.6, dmg, by: f.k, after: POOL_ICE, owner: f.id }); emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+            } else {
+                halt(mut f)
+                f.t -= DT
+                if f.t <= 0.0 { f.dead = true; emit(mut s, Ev { k: EV_KILL, a: f.k, x: f.x, z: f.z, v: 3.0, w: f.r }); emit(mut s, Ev { k: EV_BLAST, a: 3u8, x: f.x, z: f.z, w: 2.4 }) }
+            }
+        }
+        12 => {
+            f.t -= DT
+            keep_away(mut s, mut f, v, d, a, 8.0)
+            f.y = std.f32.abs(sin(f.age * 6.0 + f.seed)) * 0.5
+            if f.t <= 0.0 && d < 15.0 { lob(mut s, f, s.px + s.vx * 0.4, s.pz + s.vz * 0.4, 1.4, 0.95, dmg, 0u8, D_COAL); f.t = rnd(mut s, 2.6, 4.4) }
+        }
+        13 => charge_think(mut s, mut f, v, dmg, d, a)
+        14 => {
+            f.t -= DT
+            if f.st == 0u8 {
+                steer(mut f, s.px, s.pz, v, 4.0)
+                if f.t <= 0.0 && d < 20.0 { f.st = 1u8; f.t = 0.7; f.face = a; emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+            } else {
+                halt(mut f)
+                if f.t <= 0.0 { for k in 0..3 { let b = k.to_f32() * 2.09 + f.seed; let o: f32 = if k == 0u64 { 0.0 } else { 3.4 }; lob(mut s, f, s.px + cos(b) * o, s.pz + sin(b) * o, 2.0, 1.1, dmg, POOL_FIRE, D_ROCK) }; f.st = 0u8; f.t = 3.8 }
+            }
+        }
+        15 => {
+            f.t -= DT
+            if f.st == 0u8 {
+                steer(mut f, s.px, s.pz, v * 0.8, 4.0)
+                if f.t <= 0.0 && d < 16.0 { f.st = 1u8; f.t = 1.2; f.tx = s.px - cos(s.face) * 2.6; f.tz = s.pz - sin(s.face) * 2.6 }
+            } else if f.st == 1u8 {
+                f.tx = s.px - cos(s.face) * 2.4
+                f.tz = s.pz - sin(s.face) * 2.4
+                steer(mut f, f.tx, f.tz, 15.0, 6.0)
+                if f.t <= 0.0 { f.st = 2u8; f.t = 0.62; f.vx = 0.0; f.vz = 0.0; f.face = a; f.aim = a; zone(mut s, Zone { x: f.x, z: f.z, r: 3.4, rot: a, shape: Z_WEDGE, p: 0.7, t: 0.0, dur: 0.62, dmg, by: f.k, owner: f.id }); emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+            } else { halt(mut f); if f.t <= 0.0 { f.st = 0u8; f.t = 3.2 } }
+        }
+        16 => {
+            let w = sin(f.age * 5.0 + f.seed) * 0.5
+            f.y = 0.7 + 0.3 * sin(f.age * 4.0 + f.seed)
+            if f.st == 0u8 { f.t2 -= DT; f.vx = ease(f.vx, cos(a + w) * v, 3.0, DT); f.vz = ease(f.vz, sin(a + w) * v, 3.0, DT); if d < 1.3 && f.t2 <= 0.0 && s.py < 2.4 { f.st = 1u8; f.t = 0.26 } }
+            else { halt(mut f); f.t -= DT; if f.t <= 0.0 { f.st = 0u8; f.t2 = 0.8; if d < 1.4 && s.py < 2.4 { strike(mut s, mut f, dmg) } } }
+        }
+        17 => {
+            f.t -= DT
+            if f.st == 0u8 { keep_away(mut s, mut f, v, d, a, 11.0); if f.t <= 0.0 && d < 20.0 { f.st = 1u8; f.t = 0.8; f.face = a; emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) } }
+            else { halt(mut f); if f.t <= 0.0 { for k in 0..3 { dart(mut s, f, D_CURSE, a + (k.to_f32() - 1.0) * 0.32, 9.5, dmg, 1.2) }; f.st = 0u8; f.t = 3.4 } }
+        }
+        _ => melee(mut s, mut f, v, dmg, 0.95, 0.42)
+    }
+}
+
+fn keep_away(mut s: Sim, mut f: Foe, v: f32, d: f32, a: f32, want: f32) {
+    if d > want + 3.0 { steer(mut f, s.px, s.pz, v, 5.0) }
+    else if d < want - 3.0 { steer(mut f, f.x - cos(a) * 5.0, f.z - sin(a) * 5.0, v * 0.9, 5.0) }
+    else { let side: f32 = if f.seed > PI { 1.0 } else { -1.0 }; steer(mut f, f.x - sin(a) * 5.0 * side, f.z + cos(a) * 5.0 * side, v * 0.6, 4.0) }
+    f.face += turn(f.face, a) * fmin(6.0 * DT, 1.0)
+}
+
+fn raven_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
+    f.t -= DT
+    if f.st == 0u8 {
+        f.y = ease(f.y, 2.7 + 0.3 * sin(f.age * 3.0 + f.seed), 4.0, DT)
+        let side: f32 = if f.seed > PI { 1.0 } else { -1.0 }
+        let b = a + PI + side * 0.6
+        if d > 11.0 { steer(mut f, s.px, s.pz, v * 1.5, 4.0) } else { steer(mut f, s.px + cos(b) * 8.0, s.pz + sin(b) * 8.0, v * 1.3, 3.0) }
+        if f.t <= 0.0 && d < 13.0 {
+            f.st = 1u8
+            f.t = 0.65
+            f.aim = angle_to(f.x, f.z, s.px + s.vx * 0.3, s.pz + s.vz * 0.3)
+            f.face = f.aim
+            zone(mut s, Zone { x: f.x, z: f.z, r: 14.0, rot: f.aim, shape: Z_LANE, p: 0.5, t: 0.0, dur: 0.65, dmg: 0.0, by: f.k, owner: f.id })
+            emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z })
+        }
+    } else if f.st == 1u8 { halt(mut f); if f.t <= 0.0 { f.st = 2u8; f.t = 0.85; f.mark = 0u32 } }
+    else {
+        f.vx = cos(f.aim) * 17.0
+        f.vz = sin(f.aim) * 17.0
+        f.y = ease(f.y, if f.t > 0.3 { 0.8 } else { 2.7 }, 9.0, DT)
+        if d < 1.1 && std.f32.abs(s.py - f.y) < 1.6 && f.mark == 0u32 { f.mark = 1u32; strike(mut s, mut f, dmg) }
+        if f.t <= 0.0 { f.st = 0u8; f.t = rnd(mut s, 1.8, 3.6) }
+    }
+}
+
+fn leap_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
+    f.t -= DT
+    if f.st == 0u8 {
+        // The pack runs at your flanks.
+        let side: f32 = if f.seed > PI { 0.5 } else { -0.5 }
+        steer(mut f, s.px + cos(a + PI + side) * 3.0, s.pz + sin(a + PI + side) * 3.0, v, 4.5)
+        if d < 7.0 && f.t <= 0.0 { f.st = 1u8; f.t = 0.5; emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z }) }
+    } else if f.st == 1u8 {
+        halt(mut f)
+        f.face = a
+        if f.t <= 0.0 {
+            f.st = 2u8
+            f.t = 0.55
+            f.mark = 0u32
+            f.hx = f.x
+            f.hz = f.z
+            let reach = fmin(d + 1.0, 8.5)
+            let b = angle_to(f.x, f.z, s.px + s.vx * 0.3, s.pz + s.vz * 0.3)
+            f.tx = f.x + cos(b) * reach
+            f.tz = f.z + sin(b) * reach
+            f.face = b
+        }
+    } else {
+        let k = 1.0 - fmax(f.t, 0.0) / 0.55
+        f.vx = (f.tx - f.hx) / 0.55
+        f.vz = (f.tz - f.hz) / 0.55
+        f.y = 1.5 * sin(PI * k)
+        if d < f.r + 0.55 && std.f32.abs(s.py - f.y) < 1.4 && f.mark == 0u32 { f.mark = 1u32; strike(mut s, mut f, dmg) }
+        if f.t <= 0.0 { f.st = 0u8; f.y = 0.0; f.t = rnd(mut s, 1.4, 2.8); f.vx *= 0.2; f.vz *= 0.2 }
+    }
+}
+
+fn charge_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
+    f.t -= DT
+    if f.st == 0u8 {
+        steer(mut f, s.px, s.pz, v, 5.0)
+        if d < 12.0 && f.t <= 0.0 {
+            f.st = 1u8
+            f.t = 0.75
+            f.aim = a
+            f.face = a
+            zone(mut s, Zone { x: f.x, z: f.z, r: 14.0, rot: a, shape: Z_LANE, p: 0.9, t: 0.0, dur: 0.75, dmg: 0.0, by: f.k, owner: f.id })
+            emit(mut s, Ev { k: EV_TELL, a: f.k, x: f.x, z: f.z })
+        }
+    } else if f.st == 1u8 { halt(mut f); if f.t <= 0.0 { f.st = 2u8; f.t = 0.9; f.mark = 0u32 } }
+    else {
+        f.vx = cos(f.aim) * 15.5
+        f.vz = sin(f.aim) * 15.5
+        if d < f.r + 0.6 && s.py < FOE[f.k.to_u64()].tall && f.mark == 0u32 { f.mark = 1u32; strike(mut s, mut f, dmg) }
+        if s.tick % 9u64 == 0u64 { pool(mut s, f.x, f.z, 0.9, 2.6, POOL_FIRE, 8.0 * foe_damage(s), true) }
+        if f.t <= 0.0 { f.st = 0u8; f.t = rnd(mut s, 2.5, 4.0) }
+    }
+}
+
+fn nisse_think(mut s: Sim, mut f: Foe, v: f32, d: f32, a: f32) {
+    if f.st == 0u8 {
+        if (s.tick + f.id.to_u64()) % 24u64 == 0u64 {
+            let bd: f32 = 900.0
+            f.tx = f.x
+            f.tz = f.z
+            for g in s.drops { if g.k == DR_XP { let e = dist2(g.x, g.z, f.x, f.z); if e < bd { bd = e; f.tx = g.x; f.tz = g.z } } }
+        }
+        steer(mut f, f.tx, f.tz, v, 6.0)
+        for g in mut s.drops { if g.k == DR_XP && !g.dead && !g.pull && dist2(g.x, g.z, f.x, f.z) < 1.0 { f.carry += g.val; g.dead = true } }
+        if d < 7.0 || f.age > 12.0 || f.hp < f.maxhp { f.st = 1u8; f.t = 14.0 }
+    } else {
+        f.t -= DT
+        let away = a + PI + 0.6 * sin(f.age * 1.7 + f.seed)
+        let r = hyp(f.x, f.z)
+        // Turns along the edge instead of running into it.
+        if r > WORLD_R - 8.0 { away += turn(away, std.f32.atan2(f.z, f.x) + (if f.seed > PI { 1.9 } else { -1.9 })) }
+        steer(mut f, f.x + cos(away) * 6.0, f.z + sin(away) * 6.0, v * 1.08, 6.0)
+        if f.t <= 0.0 { f.dead = true; emit(mut s, Ev { k: EV_SAY, a: SAY_NISSE_GONE }); emit(mut s, Ev { k: EV_BLAST, a: 1u8, x: f.x, z: f.z, w: 1.0 }) }
+    }
+}
+
+/// Lands every blow whose time has come, and moves whatever was thrown.
+fn update_threats(mut s: Sim) {
+    let slow: f32 = if s.slow_t > 0.0 { 0.3 } else { 1.0 }
+    for i in 0..s.zones.len() {
+        let z = s.zones[i]
+        if z.dur < 0.0 { continue }
+        z.t += DT * slow
+        if z.shape == Z_WAVE {
+            let r = z.r * fmin(z.t / z.dur, 1.0)
+            if !z.hit && z.t > 0.0 && std.f32.abs(hyp(s.px - z.x, s.pz - z.z) - r) < 0.7 && s.py < 0.7 { z.hit = true; hurt_hero(mut s, z.dmg, z.by) }
+        } else if z.t >= z.dur && z.dmg > 0.0 {
+            let inside = match z.shape {
+                0 => dist2(s.px, s.pz, z.x, z.z) < sq(z.r + 0.2)
+                1 => dist2(s.px, s.pz, z.x, z.z) < sq(z.r + 0.2) && std.f32.abs(turn(z.rot, angle_to(z.x, z.z, s.px, s.pz))) < z.p + 0.05
+                _ => {
+                    let dx = s.px - z.x
+                    let dz = s.pz - z.z
+                    let along = dx * cos(z.rot) + dz * sin(z.rot)
+                    along > 0.0 && along < z.r && std.f32.abs(dz * cos(z.rot) - dx * sin(z.rot)) < z.p + 0.3
+                }
+            }
+            if inside && s.py < 1.7 { hurt_hero(mut s, z.dmg, z.by); if z.after == POOL_ICE { s.chill = 1.6 } }
+            if z.shape == Z_CIRCLE { emit(mut s, Ev { k: EV_BLAST, a: if z.after == POOL_FIRE { 0u8 } else if z.after == POOL_ICE { 3u8 } else { 1u8 }, x: z.x, z: z.z, v: 1.0, w: z.r }) }
+            if z.after != 0u8 {
+                let ox = if z.shape == Z_WEDGE { cos(z.rot) * z.r * 0.6 } else { 0.0 }
+                let oz = if z.shape == Z_WEDGE { sin(z.rot) * z.r * 0.6 } else { 0.0 }
+                pool(mut s, z.x + ox, z.z + oz, if z.shape == Z_WEDGE { 2.2 } else { z.r * 0.8 }, 3.6, z.after, 9.0 * foe_damage(s), true)
+            }
+        }
+        s.zones[i] = z
+    }
+    s.zones.retain { z => z.dur > 0.0 && z.t < z.dur }
+
+    for i in 0..s.darts.len() {
+        let d = s.darts[i]
+        d.life -= DT * slow
+        if d.k == D_CURSE {
+            // Curses lean toward you, but they turn slower than you do.
+            let v = hyp(d.vx, d.vz)
+            let a = std.f32.atan2(d.vz, d.vx)
+            let b = a + clamp(turn(a, angle_to(d.x, d.z, s.px, s.pz)), -0.9 * DT, 0.9 * DT)
+            d.vx = cos(b) * v
+            d.vz = sin(b) * v
+        }
+        d.x += d.vx * DT * slow
+        d.z += d.vz * DT * slow
+        if d.r <= 0.0 { d.vy -= 18.0 * DT * slow; d.y += d.vy * DT * slow }
+        else {
+            if dist2(d.x, d.z, s.px, s.pz) < sq(d.r + 0.42) && std.f32.abs(s.py + 0.9 - d.y) < 1.15 { d.life = 0.0; hurt_hero(mut s, d.dmg, d.by) }
+            for j in s.pgrid_hits(d.x, d.z) { let o = s.props[j.to_u64()]; if o.solid && d.y < o.h && dist2(o.x, o.z, d.x, d.z) < o.r * o.r { d.life = 0.0 } }
+        }
+        s.darts[i] = d
+    }
+    s.darts.retain { d => d.life > 0.0 }
+
+    for i in 0..s.pools.len() {
+        let p = s.pools[i]
+        p.life -= DT
+        s.pools[i].life = p.life
+        if p.foe {
+            if s.py < 0.5 && dist2(p.x, p.z, s.px, s.pz) < sq(p.r + 0.2) {
+                if p.k == POOL_ICE { s.chill = fmax(s.chill, 0.2) } else if s.tick % 20u64 == 0u64 { hurt_hero(mut s, p.dmg, BY_FIRE) }
+            }
+        } else if (s.tick + i) % 15u64 == 0u64 {
+            for j in around(s, p.x, p.z, p.r + 1.5) {
+                let f = s.foes[j.to_u64()]
+                if !hidden(f) && f.y < 1.0 && dist2(f.x, f.z, p.x, p.z) < sq(p.r + f.r) { sap_foe(mut s, j.to_u64(), p.dmg * 0.25, if p.k == POOL_FIRE { SRC_BURN } else { SRC_RELIC }) }
+            }
+        }
+    }
+    s.pools.retain { p => p.life > 0.0 }
+    for c in mut s.corpses { c.t -= DT }
+    s.corpses.retain { c => c.t > 0.0 }
+}
+
+fn Sim.pgrid_hits(s: Sim, x: f32, z: f32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    s.pgrid.near(x, z, 0.5, mut out)
+    out
+}

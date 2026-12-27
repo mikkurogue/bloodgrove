@@ -1,0 +1,379 @@
+namespace bloodgame
+
+// Bodies built from ellipsoids and tubes around a moving basis. Forward is fw, height is up, sideways is sd.
+
+const FUR: Rgb = Rgb { r: 0.62, g: 0.5, b: 0.36 }
+const DARK: Rgb = Rgb { r: 0.06, g: 0.04, b: 0.05 }
+const BONE: Rgb = Rgb { r: 0.95, g: 0.91, b: 0.82 }
+const GOLD: Rgb = Rgb { r: 0.98, g: 0.78, b: 0.3 }
+const WOOD: Rgb = Rgb { r: 0.42, g: 0.27, b: 0.16 }
+const IRON: Rgb = Rgb { r: 0.5, g: 0.52, b: 0.56 }
+
+fn mid3(a: V3, b: V3) -> V3 { a.add(b).scale(0.5) }
+/// Stone with a dusting of rime, moss or ash.
+fn Frame.rock_x(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, cap: Rgb, amt: f32, seed: f32, fl: f32) { f.rock(p, b, x * 1.12, y * 1.12, z * 1.12, col.mix(cap, amt * 0.35), seed, fl) }
+
+fn draw_raven(mut f: Frame, body: V3, face: f32, s: f32, t: f32, col: Rgb, eye: Rgb, fl: f32) {
+    let b = basis(face)
+    let flap = sin(t * 13.0) * 0.6
+    let sheen = col.mix(rgb(0.25, 0.3, 0.55), 0.25)
+    f.ell(body, b, s * 0.55, s * 0.3, s * 0.3, col, fl, 0.7)
+    f.ell(b.at(body, s * 0.25, -s * 0.06, 0.0), b, s * 0.3, s * 0.24, s * 0.26, sheen, fl, 0.8)
+    let head = b.at(body, s * 0.5, s * 0.14, 0.0)
+    f.ball(head, s * 0.22, col.mul(1.1), fl, 0.8)
+    // Shaggy throat feathers.
+    for k in 0..3 {
+        let z = (k.to_f32() - 1.0) * s * 0.09
+        f.spike(b.at(head, s * 0.05, -s * 0.12, z), b.at(head, -s * 0.05, -s * 0.32, z * 1.4), s * 0.06, col.mul(0.9), fl, 0.4, 0.0)
+    }
+    let beak = rgb(0.2, 0.2, 0.22)
+    f.tube(b.at(head, s * 0.15, 0.0, 0.0), b.at(head, s * 0.5, -s * 0.07, 0.0), s * 0.08, 0.01, beak, fl, 0.9, 0.0)
+    f.tube(b.at(head, s * 0.15, -s * 0.05, 0.0), b.at(head, s * 0.4, -s * 0.1, 0.0), s * 0.05, 0.01, beak.mul(0.8), fl, 0.6, 0.0)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        f.eye(b.at(head, s * 0.12, s * 0.07, s * 0.14 * sgn), s * 0.05, eye)
+        // The arm of the wing, then a fan of long flight feathers.
+        let wb = b.roll(sgn * flap)
+        let wb2 = b.roll(sgn * flap * 1.45)
+        let root = b.at(body, 0.0, s * 0.1, s * 0.2 * sgn)
+        f.ell(wb.at(root, -s * 0.05, 0.0, s * 0.32 * sgn), wb, s * 0.3, s * 0.06, s * 0.36, col.mul(0.9), fl, 0.5)
+        let wrist = wb.at(root, -s * 0.1, 0.0, s * 0.64 * sgn)
+        for q in 0..5 {
+            let ang = 0.15 + q.to_f32() * 0.22
+            let dir = wb2.sd.scale(sgn * cos(ang)).add(wb2.fw.scale(-sin(ang)))
+            let len = s * (0.42 - 0.04 * q.to_f32())
+            let perp_v = dir.cross(wb2.up).norm()
+            f.blob(wrist.add(dir.scale(len * 0.8)), dir.scale(len), wb2.up.scale(s * 0.025), perp_v.scale(s * 0.075), col.mul(0.78 + 0.04 * q.to_f32()), fl, 0.6, 0.0)
+        }
+        // Tucked talons.
+        f.spike(b.at(body, s * 0.05, -s * 0.25, s * 0.08 * sgn), b.at(body, -s * 0.15, -s * 0.33, s * 0.1 * sgn), s * 0.04, rgb(0.25, 0.22, 0.2), fl, 0.3, 0.0)
+    }
+    // A wedge of tail feathers.
+    for q in 0..5 {
+        let z = (q.to_f32() - 2.0) * s * 0.07
+        f.blob(b.at(body, -s * 0.75, -s * 0.03, z * 1.6), b.fw.scale(s * 0.32).add(b.sd.scale(z)), b.up.scale(s * 0.02), b.sd.scale(s * 0.07), col.mul(0.85), fl, 0.6, 0.0)
+    }
+}
+
+fn draw_draugr(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, flesh: Rgb, eye: Rgb, fl: f32) {
+    let step = age * 5.0 + ph
+    let sway = sin(step) * 0.12
+    let hb = b.roll(sway * 0.5).tilt(0.35)
+    let hip = base.add(v3(0.0, s * 0.95, 0.0))
+    let rust = rgb(0.45, 0.3, 0.2)
+    let mailc = rgb(0.42, 0.41, 0.4)
+    let rag = rgb(0.3, 0.27, 0.22)
+    let leather = rgb(0.28, 0.2, 0.14)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let sw = sin(step + k.to_f32() * PI) * 0.35
+        let hj = b.at(hip, 0.0, 0.0, s * 0.2 * sgn)
+        let knee = b.at(hip, sw * s * 0.3 + s * 0.06, -s * 0.45, s * 0.22 * sgn)
+        let ank = b.at(base, sw * s * 0.5, s * 0.08, s * 0.24 * sgn)
+        f.limb(hj, knee, s * 0.14, s * 0.11, rag, fl)
+        f.ball(knee, s * 0.1, flesh.mul(0.75), fl, 0.1)
+        f.limb(knee, ank, s * 0.1, s * 0.075, flesh.mul(0.7), fl)
+        f.limb(b.at(ank, 0.0, s * 0.18, 0.0), ank, s * 0.095, s * 0.1, leather, fl)
+        f.ell(b.at(ank, s * 0.08, -s * 0.03, 0.0), b, s * 0.16, s * 0.07, s * 0.1, leather.mul(0.8), fl, 0.1)
+    }
+    // Mail skirt, a belt and a hauberk torn open over the ribs.
+    f.tube(hb.at(hip, 0.0, -s * 0.28, 0.0), hb.at(hip, 0.0, s * 0.2, 0.0), s * 0.42, s * 0.34, mailc.mul(0.9), fl, 0.6, 0.0)
+    let chest = hb.at(hip, s * 0.05, s * 0.55, 0.0)
+    f.ell(chest, hb, s * 0.36, s * 0.44, s * 0.44, mailc, fl, 0.7)
+    f.tube(hb.at(hip, 0.0, s * 0.16, 0.0), hb.at(hip, 0.0, s * 0.24, 0.0), s * 0.37, s * 0.36, leather, fl, 0.2, 0.0)
+    f.ell(hb.at(hip, s * 0.36, s * 0.2, 0.0), hb, s * 0.04, s * 0.06, s * 0.07, GOLD.mul(0.55), fl, 0.7)
+    let rib = hb.at(chest, s * 0.3, -s * 0.02, s * 0.12)
+    f.ell(rib, hb, s * 0.08, s * 0.17, s * 0.14, rgb(0.14, 0.05, 0.05), fl, 0.0)
+    for r in 0..3 {
+        let y = -s * 0.1 + r.to_f32() * s * 0.09
+        f.tube(hb.at(rib, s * 0.06, y, -s * 0.11), hb.at(rib, s * 0.08, y + s * 0.02, s * 0.11), s * 0.022, s * 0.02, BONE.mul(0.9), fl, 0.3, 0.0)
+    }
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        f.ell(hb.at(chest, -s * 0.02, s * 0.3, s * 0.38 * sgn), hb.roll(0.45 * sgn), s * 0.22, s * 0.11, s * 0.2, rust, fl, 0.6)
+    }
+    // A tattered cloak, ragged at the hem, flapping as it shambles.
+    let cols: u64 = 5u64
+    f.vw.clear()
+    for r in 0..4 {
+        let v = r.to_f32() / 3.0
+        for c in 0..cols {
+            let u = c.to_f32() / (cols - 1u64).to_f32()
+            let side = 0.36 - 0.72 * u
+            let top = hb.at(chest, -s * 0.3, s * 0.3, s * side)
+            let jag = hash01(c * 7u64 + 3u64) * s * 0.35
+            let bot = b.at(base, -s * 0.55 - sway * s, s * 0.45 + jag, s * side * 1.2)
+            let wave = sin(step * 1.3 + u * 4.0 - v * 3.0) * s * 0.08 * v
+            f.vw.push(top.add(bot.sub(top).scale(v)).add(b.fw.scale(wave - s * 0.08 * sin(u * PI) * v)))
+        }
+    }
+    f.cloth(cols, 4u64, rag.mul(0.9), rag, 9u64, fl)
+    // Arms: a notched sword in the right hand, a clawing left hand.
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let reach = sin(step * 0.5 + k.to_f32()) * 0.15
+        let sh = hb.at(chest, 0.0, s * 0.25, s * 0.42 * sgn)
+        let hand = b.at(chest, s * (0.85 + reach), s * 0.05, s * 0.32 * sgn)
+        let elbow = mid3(sh, hand).add(b.up.scale(-s * 0.12)).add(b.sd.scale(s * 0.06 * sgn))
+        f.limb(sh, elbow, s * 0.11, s * 0.085, flesh.mul(0.9), fl)
+        f.ball(elbow, s * 0.085, flesh.mul(0.8), fl, 0.1)
+        f.limb(elbow, hand, s * 0.085, s * 0.07, flesh, fl)
+        f.tube(mid3(elbow, hand), hand, s * 0.1, s * 0.09, rust.mul(0.9), fl, 0.4, 0.0)
+        f.ball(hand, s * 0.08, flesh.mul(0.9), fl, 0.1)
+        if k == 0 {
+            let dir = b.fw.scale(0.8).add(b.up.scale(0.45 + 0.2 * sin(step))).norm()
+            let side = dir.cross(b.sd).norm()
+            f.tube(hand.add(b.sd.scale(-s * 0.16)), hand.add(b.sd.scale(s * 0.16)), s * 0.03, s * 0.03, rust, fl, 0.5, 0.0)
+            f.blob(hand.add(dir.scale(s * 0.62)), dir.scale(s * 0.58), b.sd.scale(s * 0.065), side.scale(s * 0.018), rgb(0.6, 0.58, 0.55), fl, 0.9, 0.0)
+            f.ball(hand.add(dir.scale(-s * 0.14)), s * 0.05, rust, fl, 0.6)
+        } else {
+            for q in 0..3 {
+                let z = (q.to_f32() - 1.0) * s * 0.05
+                f.spike(hand.add(b.sd.scale(z)), b.at(hand, s * 0.2, -s * 0.06, z * 1.8), s * 0.03, BONE.mul(0.75), fl, 0.2, 0.0)
+            }
+        }
+    }
+    // Head: a gaunt skull face with a slack jaw, under a rusted horned helm with a nasal.
+    let head = hb.at(chest, s * 0.3, s * 0.55, 0.0)
+    f.limb(chest, head, s * 0.1, s * 0.08, flesh.mul(0.7), fl)
+    f.ball(head, s * 0.26, flesh.mul(1.05), fl, 0.15)
+    let gape = 0.5 + 0.5 * sin(step * 0.7)
+    f.ell(hb.at(head, s * 0.16, -s * 0.2 - gape * s * 0.04, 0.0), hb, s * 0.13, s * 0.08, s * 0.17, flesh.mul(0.85), fl, 0.1)
+    f.ell(hb.at(head, s * 0.22, -s * 0.12, 0.0), hb, s * 0.05, s * 0.03 + gape * s * 0.03, s * 0.1, DARK, 0.0, 0.0)
+    for q in 0..4 {
+        let z = (q.to_f32() - 1.5) * s * 0.045
+        f.ball(hb.at(head, s * 0.25, -s * 0.1, z), s * 0.022, BONE.mul(0.85), fl, 0.4)
+    }
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        f.ell(hb.at(head, s * 0.2, s * 0.0, s * 0.1 * sgn), hb, s * 0.05, s * 0.05, s * 0.06, DARK, 0.0, 0.0)
+        f.eye(hb.at(head, s * 0.24, s * 0.0, s * 0.1 * sgn), s * 0.05, eye)
+        f.ell(hb.at(head, s * 0.1, -s * 0.07, s * 0.19 * sgn), hb, s * 0.07, s * 0.06, s * 0.03, flesh.mul(0.6), fl, 0.0)
+    }
+    let helm = hb.at(head, -s * 0.02, s * 0.1, 0.0)
+    f.ell(helm, hb, s * 0.29, s * 0.2, s * 0.29, rust, fl, 0.55)
+    f.tube(hb.at(helm, 0.0, -s * 0.04, 0.0), hb.at(helm, 0.0, s * 0.0, 0.0), s * 0.295, s * 0.295, rust.mul(0.8), fl, 0.5, 0.0)
+    f.tube(hb.at(helm, s * 0.28, s * 0.02, 0.0), hb.at(helm, s * 0.3, -s * 0.2, 0.0), s * 0.03, s * 0.025, rust.mul(0.9), fl, 0.6, 0.0)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let h0 = hb.at(helm, 0.0, s * 0.08, s * 0.24 * sgn)
+        let h1 = hb.at(helm, s * 0.05, s * 0.26, s * 0.38 * sgn)
+        f.tube(h0, h1, s * 0.06, s * 0.045, BONE.mul(0.75), fl, 0.3, 0.0)
+        f.spike(h1, hb.at(helm, s * 0.15, s * 0.42, s * 0.36 * sgn), s * 0.045, BONE.mul(0.8), fl, 0.3, 0.0)
+    }
+    // Lank grey hair hanging from under the helm.
+    for q in 0..5 {
+        let z = (q.to_f32() - 2.0) * s * 0.1
+        let swing = sin(step + q.to_f32()) * s * 0.05
+        f.tube(hb.at(head, -s * 0.18, -s * 0.02, z), b.at(hb.at(head, -s * 0.3, -s * 0.05, z), swing, -s * 0.38, 0.0), s * 0.035, s * 0.01, rgb(0.66, 0.66, 0.6), fl, 0.1, 0.0)
+    }
+}
+
+fn draw_wolf(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, state: u8, fur: Rgb, eye: Rgb, fl: f32) {
+    let gait = if state == 2u8 { age * 22.0 } else { age * 11.0 }
+    let tilt: f32 = if state == 1u8 { 0.15 } else if state == 2u8 { -0.08 } else { 0.0 }
+    let bb = b.tilt(tilt)
+    let body = bb.at(base, 0.0, s * 0.9, 0.0)
+    let pale = fur.mix(WHITE, 0.14)
+    let saddle = fur.mul(0.72)
+    for k in 0..4 {
+        let front = k < 2
+        let fx: f32 = if front { 0.5 } else { -0.5 }
+        let fz: f32 = if k % 2 == 0 { 0.24 } else { -0.24 }
+        let sw = sin(gait + k.to_f32() * 1.6) * 0.35
+        let top = b.at(base, fx * s, s * 0.75, fz * s)
+        let knee = b.at(base, fx * s + sw * s * 0.25 + (if front { 0.04 } else { -0.14 }) * s, s * 0.4, fz * s * 1.05)
+        let paw = b.at(base, fx * s + sw * s * 0.45, s * 0.05, fz * s)
+        f.limb(top, knee, s * 0.15, s * 0.09, fur.mul(0.85), fl)
+        f.limb(knee, paw, s * 0.075, s * 0.06, fur.mul(0.72), fl)
+        f.ell(b.at(paw, s * 0.05, 0.0, 0.0), b, s * 0.1, s * 0.05, s * 0.08, saddle, fl, 0.1)
+    }
+    // One long coat over the body and chest: dark along the back, pale under the belly.
+    f.ell(bb.at(body, -s * 0.05, 0.0, 0.0), bb, s * 0.95, s * 0.4, s * 0.37, fur, fl, 0.1)
+    f.ell(bb.at(body, s * 0.45, 0.02, 0.0), bb, s * 0.48, s * 0.44, s * 0.4, fur, fl, 0.1)
+    // Hackles along the spine and a thick ruff about the neck.
+    for q in 0..5 {
+        let x = s * (0.55 - q.to_f32() * 0.22)
+        f.spike(bb.at(body, x, s * 0.34, 0.0), bb.at(body, x - s * 0.25, s * 0.52 - q.to_f32() * s * 0.03, 0.0), s * 0.08, saddle.mul(1.1), fl, 0.0, 0.0)
+    }
+    f.ell(bb.at(body, s * 0.72, s * 0.12, 0.0), bb.tilt(0.4), s * 0.3, s * 0.42, s * 0.4, fur, fl, 0.0)
+    let head = bb.at(body, s * 0.98, s * 0.3, 0.0)
+    f.ell(head, bb, s * 0.3, s * 0.26, s * 0.26, fur, fl, 0.1)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        f.ell(bb.at(head, -s * 0.02, -s * 0.06, s * 0.18 * sgn), bb, s * 0.14, s * 0.16, s * 0.1, pale, fl, 0.0)
+    }
+    // Muzzle, then a lower jaw that drops open to snap.
+    let open = if state == 2u8 { 0.55 } else { 0.18 + 0.08 * sin(age * 9.0) }
+    let snout = bb.at(head, s * 0.2, -s * 0.04, 0.0)
+    let tip = bb.at(snout, s * 0.34, -s * 0.04, 0.0)
+    f.tube(snout, tip, s * 0.14, s * 0.075, fur.mix(WHITE, 0.2), fl, 0.1, 0.0)
+    f.ball(bb.at(tip, s * 0.02, s * 0.02, 0.0), s * 0.055, DARK, 0.0, 1.0)
+    let jb = bb.tilt(open)
+    let jaw_end = jb.at(snout, s * 0.3, -s * 0.1, 0.0)
+    f.tube(bb.at(snout, -s * 0.05, -s * 0.08, 0.0), jaw_end, s * 0.09, s * 0.05, pale, fl, 0.1, 0.0)
+    if open > 0.25 {
+        f.ell(mid3(bb.at(snout, s * 0.05, -s * 0.08, 0.0), jaw_end), jb, s * 0.14, s * 0.02, s * 0.06, rgb(0.75, 0.3, 0.35), fl, 0.5)
+    }
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        f.spike(bb.at(tip, -s * 0.04, -s * 0.06, s * 0.05 * sgn), bb.at(tip, -s * 0.05, -s * 0.15, s * 0.05 * sgn), s * 0.022, BONE, fl, 0.6, 0.0)
+        f.spike(jb.at(jaw_end, -s * 0.04, s * 0.02, s * 0.04 * sgn), jb.at(jaw_end, -s * 0.05, s * 0.1, s * 0.04 * sgn), s * 0.018, BONE, fl, 0.6, 0.0)
+        let ear = bb.at(head, -s * 0.05, s * 0.22, s * 0.13 * sgn)
+        f.spike(ear, bb.at(ear, -s * 0.03, s * 0.26, s * 0.04 * sgn), s * 0.085, fur.mul(0.8), fl, 0.0, 0.0)
+        let ep = bb.at(head, s * 0.2, s * 0.08, s * 0.12 * sgn)
+        if state == 1u8 { f.eye(ep, s * 0.055, eye) } else { f.eye(ep, s * 0.04, eye.mul(0.8)) }
+    }
+    // A bushy tail in three tufts.
+    let wag = sin(age * 8.0) * 0.2
+    let t0 = bb.at(body, -s * 0.8, s * 0.12, 0.0)
+    let t1 = bb.at(t0, -s * 0.28, -s * 0.12, wag * s * 0.5)
+    let t2 = bb.at(t1, -s * 0.26, -s * 0.12, wag * s)
+    f.ell(mid3(t0, t1), bb.tilt(-0.4), s * 0.2, s * 0.12, s * 0.12, fur.mul(0.9), fl, 0.0)
+    f.ell(mid3(t1, t2), bb.tilt(-0.5), s * 0.2, s * 0.13, s * 0.13, fur.mul(0.85), fl, 0.0)
+    f.ell(t2, bb.tilt(-0.6), s * 0.14, s * 0.09, s * 0.09, pale, fl, 0.0)
+}
+
+fn draw_troll(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, charge: f32, skin: Rgb, fl: f32) {
+    let wb = b.roll(sin(age * 6.0) * 0.12)
+    let moss = rgb(0.3, 0.43, 0.18)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let st = sin(age * 6.0 + k.to_f32() * PI)
+        let hj = wb.at(base, 0.0, s * 0.62, s * 0.35 * sgn)
+        let foot = wb.at(base, st * s * 0.2, s * 0.08, s * 0.42 * sgn)
+        let knee = mid3(hj, foot).add(b.fw.scale(s * 0.12))
+        f.limb(hj, knee, s * 0.25, s * 0.2, skin.mul(0.82), fl)
+        f.limb(knee, foot, s * 0.2, s * 0.15, skin.mul(0.78), fl)
+        f.ell(b.at(foot, s * 0.12, -s * 0.02, 0.0), b, s * 0.28, s * 0.1, s * 0.2, skin.mul(0.7), fl, 0.1)
+        for q in 0..3 {
+            f.ball(b.at(foot, s * 0.38, -s * 0.03, (q.to_f32() - 1.0) * s * 0.1), s * 0.045, BONE.mul(0.7), fl, 0.4)
+        }
+    }
+    let body = wb.at(base, 0.0, s * 1.0, 0.0)
+    f.ell(body, wb, s * 0.78, s * 0.64, s * 0.82, skin, fl, 0.15)
+    f.ell(wb.at(body, s * 0.1, -s * 0.48, 0.0), wb, s * 0.55, s * 0.18, s * 0.66, rgb(0.36, 0.25, 0.15), fl, 0.05)
+    // The mossy hump and what grows on it.
+    let hump = wb.at(body, -s * 0.22, s * 0.45, 0.0)
+    f.rock_x(hump, wb, s * 0.56, s * 0.32, s * 0.62, moss, moss.mix(rgb(0.5, 0.62, 0.25), 0.5), 0.6, s * 3.0, fl)
+    for q in 0..3 {
+        let z = (q.to_f32() - 1.0) * s * 0.32
+        let x = -s * (0.1 + 0.15 * q.to_f32())
+        let stem = wb.at(hump, x, s * 0.22, z)
+        let top = wb.at(stem, 0.0, s * (0.12 + 0.05 * q.to_f32()), 0.0)
+        f.tube(stem, top, s * 0.035, s * 0.03, rgb(0.9, 0.86, 0.75), fl, 0.0, 0.0)
+        f.ell(top, wb, s * 0.1, s * 0.05, s * 0.1, if q == 1u64 { rgb(0.85, 0.15, 0.1) } else { rgb(0.8, 0.55, 0.25) }, fl, 0.4)
+    }
+    for q in 0..3 {
+        f.spike(wb.at(body, -s * (0.3 + 0.2 * q.to_f32()), s * 0.6 - q.to_f32() * s * 0.1, 0.0), wb.at(body, -s * (0.5 + 0.22 * q.to_f32()), s * 0.85 - q.to_f32() * s * 0.12, 0.0), s * 0.08, BONE.mul(0.7), fl, 0.3, 0.0)
+    }
+    // The head: brow, bulbous nose, tusks, pointed ears and a few tufts of hair.
+    let head = wb.at(body, s * 0.6, s * 0.35, 0.0)
+    f.ball(head, s * 0.38, skin.mul(1.05), fl, 0.15)
+    f.ell(wb.at(head, s * 0.24, s * 0.14, 0.0), wb, s * 0.14, s * 0.08, s * 0.3, skin.mul(0.9), fl, 0.1)
+    f.ball(wb.at(head, s * 0.42, -s * 0.06, 0.0), s * 0.15, skin.mix(rgb(0.7, 0.45, 0.4), 0.3), fl, 0.3)
+    f.ell(wb.at(head, s * 0.22, -s * 0.24, 0.0), wb, s * 0.22, s * 0.12, s * 0.28, skin.mul(0.92), fl, 0.1)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let eyec = rgb(1.0, 0.75, 0.2).mix(rgb(1.0, 0.15, 0.1), charge)
+        f.eye(wb.at(head, s * 0.33, s * 0.08, s * 0.14 * sgn), s * 0.055, eyec)
+        f.spike(wb.at(head, s * 0.3, -s * 0.24, s * 0.13 * sgn), wb.at(head, s * 0.38, -s * 0.02, s * 0.17 * sgn), s * 0.05, BONE, 0.0, 0.5, 0.0)
+        f.spike(wb.at(head, 0.0, s * 0.05, s * 0.33 * sgn), wb.at(head, -s * 0.12, s * 0.2, s * 0.62 * sgn), s * 0.1, skin.mul(0.9), fl, 0.1, 0.0)
+        f.ball(wb.at(head, s * 0.25, s * 0.2, s * 0.22 * sgn), s * 0.04, skin.mul(0.8), fl, 0.2)
+    }
+    for q in 0..4 {
+        let z = (q.to_f32() - 1.5) * s * 0.1
+        f.spike(wb.at(head, -s * 0.05, s * 0.32, z), wb.at(head, -s * 0.25, s * 0.55, z * 1.5), s * 0.05, rgb(0.2, 0.24, 0.16), fl, 0.0, 0.0)
+    }
+    // Long arms, the right swinging the club up as it winds up.
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let sh2 = wb.at(body, s * 0.1, s * 0.3, s * 0.8 * sgn)
+        let hand = wb.at(base, s * 0.5, s * 0.25, s * 0.95 * sgn)
+        let elbow = mid3(sh2, hand).add(b.sd.scale(s * 0.15 * sgn))
+        f.limb(sh2, elbow, s * 0.19, s * 0.15, skin.mul(0.9), fl)
+        f.limb(elbow, hand, s * 0.16, s * 0.13, skin.mul(0.88), fl)
+        f.ball(hand, s * 0.17, skin.mul(0.85), fl, 0.1)
+        if k == 0 {
+            let cb = b.tilt(-0.6 - charge * 0.8)
+            let ctop = cb.at(hand, 0.0, s * 1.1, 0.0)
+            f.tube(hand, ctop, s * 0.08, s * 0.13, WOOD, fl, 0.1, 0.0)
+            f.rock_x(ctop, cb, s * 0.22, s * 0.26, s * 0.22, rgb(0.5, 0.5, 0.5), moss, 0.4, s * 7.0, fl)
+            for q in 0..4 {
+                let a = q.to_f32() * TAU / 4.0
+                let dir = cb.fw.scale(cos(a)).add(cb.sd.scale(sin(a))).add(cb.up.scale(0.3)).norm()
+                f.spike(ctop.add(dir.scale(s * 0.15)), ctop.add(dir.scale(s * 0.42)), s * 0.05, BONE, fl, 0.5, 0.0)
+            }
+        }
+    }
+}
+
+fn draw_giant(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, stone: Rgb, heart: Rgb, fl: f32) {
+    let stomp = sin(age * 4.0)
+    let bob = std.f32.abs(stomp) * s * 0.05
+    let tb = b.tilt(0.22)
+    let cap = stone.mix(heart, 0.3).mix(WHITE, 0.35)
+    let crystal = stone.mix(heart, 0.6).mix(WHITE, 0.2)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let phs = age * 4.0 + k.to_f32() * PI
+        let lift = fmax(0.0, sin(phs)) * s * 0.14
+        let fwd = sin(phs) * s * 0.2
+        let hj = b.at(base, 0.0, s * 0.85 + bob, s * 0.36 * sgn)
+        let knee = b.at(base, fwd * 0.5 + s * 0.12, s * 0.48 + lift, s * 0.42 * sgn)
+        let foot = b.at(base, fwd, s * 0.12 + lift * 0.6, s * 0.44 * sgn)
+        f.rock_x(mid3(hj, knee), b, s * 0.25, s * 0.27, s * 0.24, stone.mul(0.85), cap, 0.3, k.to_f32() * 1.3, fl)
+        f.rock_x(mid3(knee, foot), b, s * 0.21, s * 0.24, s * 0.21, stone.mul(0.8), cap, 0.2, k.to_f32() * 2.1 + 0.5, fl)
+        f.rock_x(b.at(foot, s * 0.1, 0.0, 0.0), b, s * 0.32, s * 0.13, s * 0.24, stone.mul(0.72), cap, 0.0, k.to_f32() * 0.7 + 1.0, fl)
+    }
+    f.rock_x(b.at(base, -s * 0.05, s * 0.95 + bob, 0.0), b, s * 0.42, s * 0.3, s * 0.55, stone.mul(0.85), cap, 0.2, 3.0, fl)
+    let torso = b.at(base, s * 0.12, s * 1.45 + bob, 0.0)
+    f.rock_x(torso, tb, s * 0.6, s * 0.58, s * 0.8, stone, cap, 0.55, 4.0, fl)
+    f.rock_x(tb.at(torso, -s * 0.3, s * 0.35, 0.0), tb, s * 0.45, s * 0.35, s * 0.55, stone.mul(0.95), cap, 0.8, 5.0, fl)
+    // The heart, and veins of its light cracking out across the chest.
+    let pulse = 1.0 + 0.15 * sin(age * 6.0)
+    let hc = tb.at(torso, s * 0.56, s * 0.02, 0.0)
+    if tb.fw.dot(f.cam.eye.sub(hc)) > 0.0 {
+        for k in 0..7 {
+            let a = k.to_f32() * TAU / 7.0 + 0.3
+            let dir = tb.up.scale(cos(a)).add(tb.sd.scale(sin(a) * 1.2))
+            let p1 = hc.add(dir.scale(s * 0.26)).add(tb.fw.scale(-s * 0.05))
+            let p2 = p1.add(dir.scale(s * 0.22)).add(tb.sd.scale(s * 0.08 * sin(k.to_f32() * 1.7))).add(tb.fw.scale(-s * 0.1))
+            f.tube(hc, p1, s * 0.035, s * 0.024, heart, 0.0, 0.0, 1.0)
+            f.tube(p1, p2, s * 0.024, s * 0.006, heart.mix(WHITE, 0.2), 0.0, 0.0, 1.0)
+        }
+    }
+    f.glowball(hc.add(tb.fw.scale(s * 0.04)), s * 0.16 * pulse, heart, 2.6)
+    for k in 0..2 {
+        let sgn: f32 = if k == 0 { 1.0 } else { -1.0 }
+        let swing = sin(age * 4.0 + k.to_f32() * PI) * 0.35
+        let ab = b.tilt(-swing)
+        let shoulder = tb.at(torso, -s * 0.05, s * 0.3, s * 0.85 * sgn)
+        f.rock_x(shoulder, b.roll(0.3 * sgn), s * 0.34, s * 0.3, s * 0.32, stone.mul(0.95), cap, 0.9, 6.0 + k.to_f32(), fl)
+        for q in 0..3 {
+            let qo = q.to_f32() - 1.0
+            let dir = b.up.add(b.sd.scale(0.45 * sgn)).add(b.fw.scale(qo * 0.35)).norm()
+            let r0 = shoulder.add(b.up.scale(s * 0.18)).add(b.fw.scale(qo * s * 0.13)).add(b.sd.scale(s * 0.05 * sgn))
+            let len = s * (if q == 1u64 { 0.5 } else { 0.32 })
+            f.spike(r0, r0.add(dir.scale(len)), s * 0.08, crystal, fl, 0.9, 0.35)
+        }
+        let elbow = ab.at(shoulder, s * 0.1, -s * 0.6, s * 0.1 * sgn)
+        let fist = ab.at(shoulder, s * 0.3, -s * 1.12, s * 0.05 * sgn)
+        f.rock_x(mid3(shoulder, elbow), ab, s * 0.22, s * 0.32, s * 0.22, stone.mul(0.9), cap, 0.3, 7.5 + k.to_f32(), fl)
+        f.rock_x(mid3(elbow, fist), ab, s * 0.27, s * 0.34, s * 0.27, stone.mul(0.86), cap, 0.3, 8.5 + k.to_f32(), fl)
+        f.rock_x(fist, ab, s * 0.3, s * 0.26, s * 0.28, stone.mul(0.8), cap, 0.2, 9.5 + k.to_f32(), fl)
+    }
+    // A head sunk between the shoulders: heavy brow, glowing eyes and a lit maw.
+    let head = tb.at(torso, s * 0.45, s * 0.6, 0.0)
+    f.rock_x(head, tb, s * 0.3, s * 0.26, s * 0.3, stone.mul(1.05), cap, 0.6, 11.0, fl)
+    f.rock_x(tb.at(head, s * 0.22, s * 0.09, 0.0), tb, s * 0.12, s * 0.07, s * 0.3, stone.mul(0.9), cap, 0.5, 12.0, fl)
+    f.rock_x(tb.at(head, s * 0.18, -s * 0.18, 0.0), tb, s * 0.17, s * 0.1, s * 0.25, stone.mul(0.85), cap, 0.0, 13.0, fl)
+    f.glowball(tb.at(head, s * 0.3, -s * 0.1, 0.0), s * 0.05, heart, 2.0)
+    f.eye(tb.at(head, s * 0.31, s * 0.02, s * 0.12), s * 0.06, heart.mix(WHITE, 0.4))
+    f.eye(tb.at(head, s * 0.31, s * 0.02, -s * 0.12), s * 0.06, heart.mix(WHITE, 0.4))
+    for k in 0..5 {
+        let a = k.to_f32() * TAU / 5.0
+        let r0 = head.add(v3(cos(a) * s * 0.2, s * 0.18, sin(a) * s * 0.2))
+        f.spike(r0, r0.add(v3(cos(a) * s * 0.08, s * 0.32, sin(a) * s * 0.08)), s * 0.07, crystal, fl, 0.9, 0.3)
+    }
+    }

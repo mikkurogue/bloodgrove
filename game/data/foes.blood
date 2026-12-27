@@ -1,0 +1,108 @@
+namespace bloodgame
+
+// Who comes for you. Behaviour lives in sim/foes.blood; this says how big, how fast, how hard.
+
+pub const FOES: u64 = 24u64
+pub const K_DRAUGR: u8 = 0u8
+pub const K_RAVEN: u8 = 1u8
+pub const K_TROLL: u8 = 2u8
+pub const K_WOLF: u8 = 3u8
+pub const K_JOTUN: u8 = 4u8
+pub const K_SHIELD: u8 = 5u8
+pub const K_ARCHER: u8 = 6u8
+pub const K_VOLVA: u8 = 7u8
+pub const K_LINDWORM: u8 = 8u8
+pub const K_NISSE: u8 = 9u8
+pub const K_RIMLING: u8 = 10u8
+pub const K_ICEHOUND: u8 = 11u8
+pub const K_EMBER: u8 = 12u8
+pub const K_THRALL: u8 = 13u8
+pub const K_MAGMA: u8 = 14u8
+pub const K_WRAITH: u8 = 15u8
+pub const K_SKULL: u8 = 16u8
+pub const K_HAG: u8 = 17u8
+// The jarls.
+pub const K_HAUGBUI: u8 = 18u8
+pub const K_GARMR: u8 = 19u8
+pub const K_HRIM: u8 = 20u8
+pub const K_SURTR: u8 = 21u8
+pub const K_NIDHOGG: u8 = 22u8
+pub const K_FENRIR: u8 = 23u8
+
+/// Speed in metres a second, damage per blow. `mass` resists being thrown. `tall` is how high you must jump to clear it.
+pub struct FoeDef { name: str, note: str, hp: f32, r: f32, speed: f32, dmg: f32, xp: u32, mass: f32, tall: f32 }
+
+pub const FOE: [FoeDef; 24] = [
+    FoeDef { name: "Draugr", note: "Dead, and annoyed about it. Walks straight at you, which is most of its plan.", hp: 14.0, r: 0.62, speed: 4.1, dmg: 9.0, xp: 1u32, mass: 1.0, tall: 1.5 }
+    FoeDef { name: "Corpse Raven", note: "Circles, screams once, then dives in a straight line. Step aside.", hp: 11.0, r: 0.6, speed: 4.6, dmg: 8.0, xp: 2u32, mass: 0.6, tall: 2.4 }
+    FoeDef { name: "Troll", note: "Raises the club, then lowers it. Two draugr live inside. Nobody knows why.", hp: 78.0, r: 1.05, speed: 2.7, dmg: 18.0, xp: 5u32, mass: 4.0, tall: 2.6 }
+    FoeDef { name: "Wolf", note: "Runs in packs, crouches, then leaps where you were going.", hp: 17.0, r: 0.72, speed: 6.4, dmg: 10.0, xp: 2u32, mass: 1.0, tall: 1.3 }
+    FoeDef { name: "Stone Jotun", note: "A hill that took it personally. Slams, and throws the bits.", hp: 420.0, r: 1.7, speed: 2.7, dmg: 24.0, xp: 30u32, mass: 14.0, tall: 4.0 }
+    FoeDef { name: "Shieldbearer", note: "Blocks what comes from the front. Stands in walls. Go around, or over.", hp: 34.0, r: 0.68, speed: 3.1, dmg: 11.0, xp: 3u32, mass: 2.4, tall: 1.7 }
+    FoeDef { name: "Bone Archer", note: "Draws a pale line at you, waits a breath, then shoots along it.", hp: 13.0, r: 0.58, speed: 3.6, dmg: 12.0, xp: 3u32, mass: 0.8, tall: 1.7 }
+    FoeDef { name: "Volva", note: "Sings the fallen back up. Kill her first. Everyone always does it last.", hp: 46.0, r: 0.62, speed: 3.0, dmg: 8.0, xp: 8u32, mass: 1.2, tall: 1.9 }
+    FoeDef { name: "Lindworm Whelp", note: "Swims under the grass. The ground bulges before it bites.", hp: 38.0, r: 0.75, speed: 7.2, dmg: 15.0, xp: 4u32, mass: 2.0, tall: 2.2 }
+    FoeDef { name: "Nisse", note: "Steals your crystals and runs. Drops all of them, and more, if you are quick.", hp: 40.0, r: 0.45, speed: 8.4, dmg: 0.0, xp: 4u32, mass: 0.6, tall: 1.0 }
+    FoeDef { name: "Rimling", note: "Small, round, cheerful. Bursts into frost at your feet.", hp: 12.0, r: 0.5, speed: 6.0, dmg: 14.0, xp: 2u32, mass: 0.5, tall: 1.1 }
+    FoeDef { name: "Ice Hound", note: "A wolf that breathes winter. Leaves the ground slick.", hp: 44.0, r: 0.85, speed: 6.0, dmg: 13.0, xp: 4u32, mass: 1.6, tall: 1.5 }
+    FoeDef { name: "Ember Imp", note: "Hops, throws a coal, laughs. Mostly laughs.", hp: 15.0, r: 0.48, speed: 5.2, dmg: 10.0, xp: 2u32, mass: 0.5, tall: 1.2 }
+    FoeDef { name: "Fire Thrall", note: "Charges with its head on fire and leaves the trail burning.", hp: 52.0, r: 0.75, speed: 4.4, dmg: 16.0, xp: 4u32, mass: 1.8, tall: 1.8 }
+    FoeDef { name: "Magma Brute", note: "Lobs its own fists. They grow back.", hp: 190.0, r: 1.3, speed: 2.3, dmg: 20.0, xp: 12u32, mass: 8.0, tall: 3.0 }
+    FoeDef { name: "Wraith", note: "Fades out, drifts through everything, fades in behind you.", hp: 36.0, r: 0.62, speed: 5.0, dmg: 14.0, xp: 4u32, mass: 0.7, tall: 2.2 }
+    FoeDef { name: "Screaming Skull", note: "There is never just one.", hp: 8.0, r: 0.4, speed: 7.4, dmg: 7.0, xp: 1u32, mass: 0.3, tall: 2.0 }
+    FoeDef { name: "Barrow Hag", note: "Throws curses in threes and keeps a polite distance.", hp: 95.0, r: 0.75, speed: 2.8, dmg: 13.0, xp: 9u32, mass: 2.0, tall: 2.1 }
+    FoeDef { name: "Haugbui, the Barrow Jarl", note: "Buried with his sword, his ship and his grudges.", hp: 2100.0, r: 1.9, speed: 3.7, dmg: 22.0, xp: 90u32, mass: 60.0, tall: 4.4 }
+    FoeDef { name: "Garmr, Hound of Hel", note: "Good boy. Not your good boy.", hp: 2000.0, r: 2.0, speed: 6.4, dmg: 20.0, xp: 90u32, mass: 60.0, tall: 3.2 }
+    FoeDef { name: "Hrimthurs, the Frost Jotun", note: "Jumps. The whole of him. All at once.", hp: 2700.0, r: 2.5, speed: 3.2, dmg: 26.0, xp: 110u32, mass: 90.0, tall: 6.0 }
+    FoeDef { name: "Surtr's Herald", note: "Carries the small sword. The small sword is on fire.", hp: 3000.0, r: 2.4, speed: 3.7, dmg: 26.0, xp: 120u32, mass: 90.0, tall: 6.0 }
+    FoeDef { name: "Nidhogg", note: "Gnaws the root of the world. You are a change of diet.", hp: 3400.0, r: 2.6, speed: 5.2, dmg: 25.0, xp: 140u32, mass: 90.0, tall: 5.0 }
+    FoeDef { name: "Fenrir, the Unbound", note: "The chain held for a very long time.", hp: 4200.0, r: 2.9, speed: 7.2, dmg: 28.0, xp: 160u32, mass: 99.0, tall: 5.0 }
+]
+
+pub fn is_boss(k: u8) -> bool { k >= K_HAUGBUI }
+pub fn is_big(k: u8) -> bool { k >= K_HAUGBUI || k == K_JOTUN || k == K_MAGMA }
+
+// What can kill the hero besides a foe's own blow. Added to 100 so one byte names every cause.
+pub const BY_LAVA: u8 = 100u8
+pub const BY_FROST: u8 = 101u8
+pub const BY_FIRE: u8 = 102u8
+pub const BY_CURSE: u8 = 103u8
+pub const BY_RIVER: u8 = 104u8
+
+pub fn cause_name(by: u8) -> str {
+    match by {
+        100 => "a lake of lava",
+        101 => "the cold",
+        102 => "burning ground",
+        103 => "your own bargain",
+        104 => "the river of the dead",
+        _ => if by.to_u64() < FOES { FOE[by.to_u64()].name.clone() } else { "nobody in particular" },
+    }
+}
+
+// ---- realms ---------------------------------------------------------------------------------
+
+pub const REALMS: u64 = 4u64
+pub const REALM_GROVE: u8 = 0u8
+pub const REALM_JOTUN: u8 = 1u8
+pub const REALM_MUSPEL: u8 = 2u8
+pub const REALM_HEL: u8 = 3u8
+
+/// `cast` weights the eighteen common foes; `jarls` wake one after the other and `boss` guards the bridge.
+pub struct RealmDef { name: str, title: str, line: str, hazard: str, boss: u8, jarls: [u8; 3], cast: [u16; 18] }
+
+pub const REALM: [RealmDef; 4] = [
+    RealmDef { name: "The Bloodgrove", title: "THE BLOODGROVE", line: "Birch, barrow and mist. Something under the hill has woken up.", hazard: "Hills are for sliding", boss: K_HAUGBUI, jarls: [K_GARMR, K_JOTUN, K_HRIM], cast: [100u16, 34u16, 20u16, 40u16, 3u16, 22u16, 20u16, 6u16, 10u16, 4u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16] }
+    RealmDef { name: "Jotunheim", title: "JOTUNHEIM", line: "Everything here is bigger than you and most of it is weather.", hazard: "The lakes are ice. Ice is fast", boss: K_HRIM, jarls: [K_JOTUN, K_GARMR, K_HAUGBUI], cast: [46u16, 24u16, 34u16, 20u16, 9u16, 16u16, 14u16, 6u16, 12u16, 4u16, 60u16, 40u16, 0u16, 0u16, 0u16, 0u16, 0u16, 0u16] }
+    RealmDef { name: "Muspelheim", title: "MUSPELHEIM", line: "The sparks here lit the stars. They are still going.", hazard: "The rivers are lava. Jump", boss: K_SURTR, jarls: [K_HAUGBUI, K_MAGMA, K_GARMR], cast: [34u16, 26u16, 10u16, 0u16, 4u16, 20u16, 22u16, 8u16, 14u16, 4u16, 0u16, 0u16, 80u16, 48u16, 9u16, 0u16, 14u16, 0u16] }
+    RealmDef { name: "Helheim", title: "HELHEIM", line: "Quiet at first. They are only waiting for you to finish arriving.", hazard: "The river Gjoll drinks from whoever stands in it", boss: K_NIDHOGG, jarls: [K_GARMR, K_HAUGBUI, K_SURTR], cast: [70u16, 30u16, 0u16, 0u16, 5u16, 30u16, 28u16, 12u16, 10u16, 4u16, 0u16, 0u16, 0u16, 0u16, 0u16, 46u16, 60u16, 16u16] }
+]
+
+// ---- runestone blessings ----------------------------------------------------------------------
+
+pub const BLESSINGS: u64 = 8u64
+pub struct BlessDef { desc: str, rune: u64 }
+pub const BLESS: [BlessDef; 8] = [
+    BlessDef { desc: "+10% damage", rune: 1u64 }, BlessDef { desc: "+6% speed", rune: 4u64 }, BlessDef { desc: "+12% experience", rune: 0u64 }, BlessDef { desc: "+20 health", rune: 14u64 }
+    BlessDef { desc: "Weapons are 7% quicker", rune: 15u64 }, BlessDef { desc: "+9% size", rune: 5u64 }, BlessDef { desc: "A gift from the stone", rune: 6u64 }, BlessDef { desc: "+2 thunder strikes", rune: 8u64 }
+]

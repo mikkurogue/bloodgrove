@@ -1,0 +1,51 @@
+namespace engine
+
+/// One row of the instance buffer: three rows of an affine transform, a colour, then glow, flash, taper and material.
+@repr(C) @derive(Copy)
+pub struct Inst { ax: f32, ay: f32, az: f32, x: f32, bx: f32, by: f32, bz: f32, y: f32, cx: f32, cy: f32, cz: f32, z: f32, r: f32, g: f32, b: f32, a: f32, emit: f32, flash: f32, taper: f32, mat: f32 }
+
+/// The native side of the game: one window, one GPU device, one mixer. It takes flat arrays and holds no game rules.
+pub extern service Engine {
+    /// flags: 1 offscreen, 2 vsync, 4 fullscreen. backend: 0 best, 1 Vulkan, 2 D3D12.
+    fn open(title: [u8], w: u32, h: u32, flags: u32, backend: u32, msaa: u32, shadow: u32) -> i32 = "eng_open"
+    fn close() = "eng_close"
+    fn error(mut out: [u8]) -> u32 = "eng_error"
+    fn info(mut out: [u8]) -> u32 = "eng_info"
+    fn alive() -> u32 = "eng_alive"
+    fn message(text: [u8]) = "eng_message"
+    fn pref_dir(mut out: [u8]) -> u32 = "eng_pref_dir"
+    fn base_dir(mut out: [u8]) -> u32 = "eng_base_dir"
+    fn now() -> u64 = "eng_now"
+    fn sleep(ns: u64) = "eng_sleep"
+
+    fn mesh(slot: i32, verts: [f32], idx: [u32]) -> i32 = "eng_mesh"
+    fn heights(h: [f32], side: u32) = "eng_heights"
+    fn mask(px: [u8], side: u32, y0: u32, rows: u32) = "eng_mask"
+    fn fonts(mut metrics: [f32]) -> i32 = "eng_fonts"
+    fn emit(parts: [f32], chunks: u32) = "eng_emit"
+    fn clear_parts() = "eng_clear_parts"
+    fn frame(f: [f32], insts: [Inst], draws: [u32], solid: [f32], blend: [f32], decals: [f32], lights: [f32], grid: [u32], ui: [f32], opt: [f32]) -> i32 = "eng_frame"
+    fn shot(path: [u8]) -> i32 = "eng_shot"
+    fn gpu_ns() -> u64 = "eng_gpu_ns"
+    fn wait() = "eng_wait"
+
+    fn quality(msaa: u32, shadow: u32, scale: f32, vsync: u32) = "eng_quality"
+    /// mode: 0 windowed, 1 borderless, 2 fullscreen.
+    fn window(mode: u32, w: u32, h: u32) = "eng_window"
+    fn size(mut out: [f32]) = "eng_size"
+    fn mouse_lock(on: u32) = "eng_mouse_lock"
+    fn text_input(on: u32) = "eng_text_input"
+    fn rumble(lo: f32, hi: f32, ms: u32) = "eng_rumble"
+    /// Rows of kind, code, x, y. See engine.c for the kinds.
+    fn poll(mut out: [f32]) -> u32 = "eng_poll"
+    fn key_name(scancode: u32, mut out: [u8]) -> u32 = "eng_key_name"
+
+    fn audio(device: u32) -> i32 = "eng_audio"
+    fn sound(id: u32, samples: [i16], channels: u32, rate: u32) = "eng_sound"
+    fn play(id: u32, left: f32, right: f32, speed: f32, looped: u32) -> u32 = "eng_play"
+    fn voice(id: u32, left: f32, right: f32, speed: f32) = "eng_voice"
+    fn stop(id: u32) = "eng_stop"
+    fn master(gain: f32, cutoff: f32) = "eng_master"
+    fn audio_hold(on: u32) = "eng_audio_hold"
+    fn mix(mut out: [f32]) = "eng_mix"
+}

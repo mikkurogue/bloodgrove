@@ -1,0 +1,194 @@
+namespace bloodgame
+
+// Dealing damage, and everything that happens because something died.
+
+pub fn around(s: Sim, x: f32, z: f32, r: f32) -> Vec<u32> {
+    let out: Vec<u32> = []
+    s.fgrid.near(x, z, r, mut out)
+    out
+}
+/// Out of reach: still climbing from the ground, under it, or faded away.
+pub fn hidden(f: Foe) -> bool { f.dead || f.spawn > 0.0 || (f.k == K_LINDWORM && f.st == 0u8) || (f.k == K_WRAITH && f.st == 1u8) || (f.k == K_NIDHOGG && f.st == 10u8 && f.y < -0.5) }
+
+pub fn nearest(s: Sim, x: f32, z: f32, range: f32) -> i64 {
+    let best: i64 = -1i64
+    let bd = range * range
+    for i in around(s, x, z, range) {
+        if i.to_u64() >= s.foes.len() { continue }
+        let f = s.foes[i.to_u64()]
+        if hidden(f) { continue }
+        let d = dist2(f.x, f.z, x, z)
+        if d < bd { bd = d; best = i.to_i64() }
+    }
+    best
+}
+
+pub fn pool(mut s: Sim, x: f32, z: f32, r: f32, life: f32, k: u8, dmg: f32, foe: bool) {
+    if s.pools.len() < 90u64 { s.pools.push(Pool { x, z, r, life, max: life, k, dmg, foe }) }
+}
+
+/// Hits everything in a circle. `look` picks the picture: 0 fire, 1 dust, 2 spirit, 3 frost, 4 blood, 5 thorns.
+pub fn blast(mut s: Sim, x: f32, z: f32, r: f32, dmg: f32, src: u8, force: f32, look: u8) {
+    emit(mut s, Ev { k: EV_BLAST, a: look, x, z, w: r })
+    for i in around(s, x, z, r + 2.5) {
+        let f = s.foes[i.to_u64()]
+        if hidden(f) || dist2(f.x, f.z, x, z) > sq(r + f.r) { continue }
+        hurt_foe(mut s, i.to_u64(), dmg, angle_to(x, z, f.x, f.z), src, force)
+        if look == 3u8 { s.foes[i.to_u64()].chill_t = 2.5 }
+    }
+    for i in 0..s.sites.len() { if s.sites[i].k == SITE_URN && !s.sites[i].done && dist2(s.sites[i].x, s.sites[i].z, x, z) < r * r { break_urn(mut s, i) } }
+}
+
+fn credit(mut s: Sim, src: u8, d: f32) {
+    s.dealt[src.to_u64()] = s.dealt[src.to_u64()] + d
+    s.dealt_all += d
+    if s.st.drink > 0.0 {
+        s.chalice += d * s.st.drink / (230.0 * foe_health(s))
+        if s.chalice >= 1.0 { s.chalice = fmin(s.chalice - 1.0, 0.9); heal(mut s, 4.0) }
+    }
+}
+
+/// One blow. `ang` is the way it pushes.
+pub fn hurt_foe(mut s: Sim, i: u64, dmg0: f32, ang: f32, src: u8, force: f32) {
+    let f = s.foes[i]
+    if hidden(f) { return }
+    let d = dmg0
+    if f.k == K_SHIELD && src < 13u8 && cos(ang - f.face) < -0.35 && f.freeze_t <= 0.0 {
+        d *= 0.2
+        emit(mut s, Ev { k: EV_BLOCK, x: f.x, y: 1.0, z: f.z, u: ang })
+    }
+    if f.hp >= f.maxhp && has(s, R_BELT) { d *= 3.0 }
+    if f.champion || is_big(f.k) { d *= s.st.jotun }
+    if f.chill_t > 0.0 { d *= 1.0 + 0.08 * s.st.chill }
+    if has(s, R_COIN) { d *= if chance(mut s, 0.5) { 2.6 } else { 0.0 } }
+    let crit = chance(mut s, s.st.crit)
+    if crit {
+        d *= s.st.critx
+        s.crits += 1u32
+        if has(s, R_EYELET) && s.crits % 5u32 == 0u32 { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 45.0 * s.st.dmg, src: SRC_RELIC, force: 5.0, look: 6u8, t: 0.1 }) }
+    }
+    if has(s, R_GLEIPNIR) && !f.bound && (f.champion || is_boss(f.k)) { f.bound = true; f.freeze_t = 2.0; emit(mut s, Ev { k: EV_FREEZE, x: f.x, z: f.z }) }
+    if s.st.chill > 0.0 { f.chill_t = 1.6 + 0.3 * s.st.chill }
+    if s.st.burn > 0.0 { f.burn = fmax(f.burn, d * 0.12 * s.st.burn); f.burn_t = 3.0 }
+    if s.st.bleed > 0.0 { f.bleed = fmax(f.bleed, d * 0.1 * s.st.bleed); f.bleed_t = 3.0 }
+    f.hp -= d
+    f.flash = 0.14
+    f.squash = fmin(f.squash + 0.3, 1.0)
+    let mass = FOE[f.k.to_u64()].mass * (if f.champion { 3.0 } else { 1.0 })
+    let push = force * s.st.knock / mass
+    f.kx = clamp(f.kx + cos(ang) * push, -30.0, 30.0)
+    f.kz = clamp(f.kz + sin(ang) * push, -30.0, 30.0)
+    s.best_hit = fmax(s.best_hit, d)
+    s.foes[i] = f
+    emit(mut s, Ev { k: EV_HIT, a: src, x: f.x, y: f.y + FOE[f.k.to_u64()].tall * 0.6, z: f.z, u: ang, v: clamp(d / f.maxhp, 0.0, 1.0), w: if crit { -d } else { d } })
+    credit(mut s, src, d)
+    reap(mut s, i, ang, force, src)
+}
+
+/// Steady damage: no push, no luck, no flash.
+pub fn sap_foe(mut s: Sim, i: u64, d: f32, src: u8) {
+    if hidden(s.foes[i]) { return }
+    s.foes[i].hp = s.foes[i].hp - d
+    s.foes[i].acc = s.foes[i].acc + d
+    credit(mut s, src, d)
+    reap(mut s, i, s.foes[i].face + PI, 3.0, src)
+}
+
+fn reap(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
+    let f = s.foes[i]
+    let hel = s.st.hel * (if is_boss(f.k) || f.champion { 0.35 } else { 1.0 })
+    if f.hp <= 0.0 || f.hp < f.maxhp * hel { fell(mut s, i, ang, force, src) }
+}
+
+fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
+    let f = s.foes[i]
+    let k = f.k.to_u64()
+    s.foes[i].dead = true
+    for z in mut s.zones { if z.owner == f.id && f.id != 0u32 { z.t = -9.0; z.dur = -10.0 } }
+    s.kills += 1u32
+    s.slain[k] = s.slain[k] + 1u32
+    s.combo += 1u32
+    s.combo_t = 2.6
+    s.best_combo = if s.combo > s.best_combo { s.combo } else { s.best_combo }
+    s.charge += (if s.god_of == GOD_THOR { 2.0 } else { 1.0 }) * (if f.champion || is_big(f.k) { 0.08 } else { 0.007 })
+    if s.st.hunger > 0.0 { s.hunger += 0.0004 * s.st.hunger }
+    emit(mut s, Ev { k: EV_KILL, a: f.k, x: f.x, y: f.y, z: f.z, u: ang, v: force, w: f.r })
+    if !is_boss(f.k) && s.corpses.len() < 60u64 { s.corpses.push(Corpse { x: f.x, z: f.z, k: f.k, t: 9.0 }) }
+
+    // What it leaves behind.
+    let xp = FOE[k].xp * (if f.champion { 8u32 } else { 1u32 })
+    if xp >= 20u32 { for j in 0..8 { let a = j.to_f32() * TAU / 8.0; drop_at(mut s, f.x + cos(a) * 1.6, f.z + sin(a) * 1.6, DR_XP, xp / 8u32 + 1u32) } }
+    else if s.foes.len() < 260u64 || chance(mut s, 0.5) { drop_at(mut s, f.x, f.z, DR_XP, if s.foes.len() < 260u64 { xp } else { xp * 2u32 }) }
+    if chance(mut s, if f.champion { 1.0 } else { 0.022 }) { drop_at(mut s, f.x + 0.4, f.z, DR_SILVER, if f.champion { 8u32 } else { 1u32 }) }
+    if has(s, R_DRAUPNIR) && s.kills % 9u32 == 0u32 { drop_at(mut s, f.x, f.z + 0.4, DR_SILVER, 1u32) }
+    if chance(mut s, if has(s, R_GOATBELL) { 0.013 } else { 0.006 }) { drop_at(mut s, f.x, f.z - 0.4, DR_FOOD, 20u32) }
+    if chance(mut s, 0.0012) { drop_at(mut s, f.x, f.z - 0.4, DR_MAGNET, 1u32) }
+    if f.k == K_NISSE {
+        let back = f.carry * (if has(s, R_HOOD) { 2u32 } else { 1u32 }) + 6u32
+        for j in 0..10 { let a = j.to_f32() * TAU / 10.0; drop_at(mut s, f.x + cos(a), f.z + sin(a), DR_XP, back / 10u32 + 1u32) }
+        for _ in 0..(if has(s, R_HOOD) { 12u64 } else { 6u64 }) { drop_at(mut s, f.x, f.z, DR_SILVER, 2u32) }
+    }
+    if f.k == K_TROLL && !f.champion { for d in 0..2 { let a = ang + 1.5 - 3.0 * d.to_f32(); let j = spawn_foe(mut s, K_DRAUGR, f.x + cos(a) * 0.7, f.z + sin(a) * 0.7, false); s.foes[j].spawn = 0.25; s.foes[j].kx = cos(a) * 7.0; s.foes[j].kz = sin(a) * 7.0 } }
+    if f.champion && (has(s, R_SPADE) || chance(mut s, 0.45)) { s.sites.push(Site { x: f.x, z: f.z, k: SITE_CHEST, rot: ang }) }
+
+    // What the hero makes of it.
+    if has(s, R_TOOTH) || (is_hero(s, H_BERSERKER) && s.hp < s.st.maxhp * 0.5) {
+        s.leech += 1u32
+        if s.leech % (if is_hero(s, H_BERSERKER) && s.hp < s.st.maxhp * 0.5 { 5u32 } else { 10u32 }) == 0u32 { heal(mut s, 1.0) }
+    }
+    if is_hero(s, H_SMITH) && s.kills % 120u32 == 0u32 { temper(mut s) }
+    let pw = s.st.dmg
+    if f.burn_t > 0.0 {
+        if has(s, R_EMBERJAR) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 22.0 * pw + f.maxhp * 0.12, src: SRC_BURN, force: 7.0, look: 0u8, t: 0.09 }) }
+        else { spread_fire(mut s, f) }
+    }
+    if f.chill_t > 0.0 && has(s, R_TOE) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.4, dmg: 18.0 * pw + f.maxhp * 0.1, src: SRC_RELIC, force: 5.0, look: 3u8, t: 0.09 }) }
+    if is_hero(s, H_SEER) && chance(mut s, 0.06) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.8, dmg: 40.0 * pw, src: W_BOLT.to_u8(), force: 5.0, look: 6u8, t: 0.12 }) }
+    if has(s, R_BONEMEAL) && chance(mut s, 0.125) { for j in 0..7 { let a = j.to_f32() * TAU / 7.0 + ang; s.shots.push(Shot { x: f.x, y: 0.9, z: f.z, vx: cos(a) * 19.0, vz: sin(a) * 19.0, dmg: 14.0 * pw, pierce: 2u32, life: 0.5, max: 0.5, src: SRC_RELIC, k: S_BONE }) } }
+    if has(s, R_GLOVES) && force > 8.0 { s.booms.push(Boom { x: f.x + cos(ang) * 2.0, z: f.z + sin(ang) * 2.0, r: 1.7, dmg: 14.0 * pw, src: SRC_RELIC, force: 8.0, look: 1u8, t: 0.07 }) }
+    if is_boss(f.k) { boss_fell(mut s, f) }
+    let _ = src
+}
+
+fn spread_fire(mut s: Sim, f: Foe) {
+    for j in around(s, f.x, f.z, 2.6) {
+        let o = s.foes[j.to_u64()]
+        if !hidden(o) && o.burn_t <= 0.0 && dist2(o.x, o.z, f.x, f.z) < 6.8 { s.foes[j.to_u64()].burn = f.burn * 0.7; s.foes[j.to_u64()].burn_t = 2.6 }
+    }
+}
+
+/// Ragna hammers one weapon a level past its limit.
+fn temper(mut s: Sim) {
+    let best: i64 = -1i64
+    for w in s.order { if s.over[w] < 3u32 && (best < 0i64 || s.weapons[w] > s.weapons[best.to_u64()]) { best = w.to_i64() } }
+    if best < 0i64 { return }
+    let w = best.to_u64()
+    s.over[w] = s.over[w] + 1u32
+    s.weapons[w] = s.weapons[w] + 1u32
+    s.temper += 1u32
+    emit(mut s, Ev { k: EV_SAY, a: SAY_TEMPER })
+}
+
+pub fn update_booms(mut s: Sim) {
+    let due: Vec<Boom> = []
+    for b in mut s.booms { b.t -= DT; if b.t <= 0.0 && due.len() < 24u64 { due.push(b) } }
+    s.booms.retain { b => b.t > 0.0 }
+    for b in due {
+        if b.look == 6u8 { emit(mut s, Ev { k: EV_ZAP, a: 1u8, x: b.x, y: 16.0, z: b.z, u: b.x, v: 0.0, w: b.z }) }
+        blast(mut s, b.x, b.z, b.r, b.dmg, b.src, b.force, if b.look == 6u8 { 2u8 } else { b.look })
+    }
+}
+
+pub const SAY_CHARGED: u8 = 0u8
+pub const SAY_NORN: u8 = 1u8
+pub const SAY_BURIED: u8 = 2u8
+pub const SAY_TEMPER: u8 = 3u8
+pub const SAY_NISSE: u8 = 4u8
+pub const SAY_NISSE_GONE: u8 = 5u8
+pub const SAY_PACK: u8 = 6u8
+pub const SAY_WALL: u8 = 7u8
+pub const SAY_FLOCK: u8 = 8u8
+pub const SAY_SKULLS: u8 = 9u8
+pub const SAY_CHAMPION: u8 = 10u8
+pub const SAY_GATE: u8 = 11u8
+pub const SAY: [str; 12] = ["The storm is charged", "The Norns hold their breath", "Somebody buried this for a reason", "The steel folds again", "A nisse is after your crystals", "The nisse got away", "The pack is hunting", "A shield wall forms", "The sky fills with wings", "Something screams, many times", "A champion walks", "The Bifrost is open"]

@@ -1,0 +1,390 @@
+namespace bloodgame
+
+/// How many ravens are flying, and where each of them is.
+pub fn raven_count(s: Sim) -> u64 {
+    let l = s.weapons[W_RAVENS].to_u64()
+    if l == 0u64 { return 0u64 }
+    (1u64 + (l + 1u64) / 2u64 + s.st.more) * (if s.evolved[W_RAVENS] { 2u64 } else { 1u64 })
+}
+pub fn raven_pos(s: Sim, k: u64, n: u64) -> (f32, f32, f32) {
+    let lvl = s.weapons[W_RAVENS].to_f32()
+    let wide = if s.evolved[W_RAVENS] { 1.6 + 1.0 * sin(s.time * 0.9 + k.to_f32() * 2.4) } else { 1.0 }
+    let r = (2.5 + 0.13 * lvl) * std.f32.sqrt(s.st.area) * wide
+    let a = s.spin + k.to_f32() * TAU / n.to_f32()
+    (s.px + cos(a) * r, s.pz + sin(a) * r, a)
+}
+pub fn circle_r(s: Sim) -> f32 { (2.9 + 0.17 * s.weapons[W_CIRCLE].to_f32()) * s.st.area }
+pub fn beam_count(s: Sim) -> u64 { if s.weapons[W_BEAM] == 0u32 { 0u64 } else { 1u64 + s.weapons[W_BEAM].to_u64() / 3u64 + s.st.more + (if s.evolved[W_BEAM] { 2u64 } else { 0u64 }) } }
+pub fn beam_len(s: Sim) -> f32 { (6.6 + 0.35 * s.weapons[W_BEAM].to_f32()) * s.st.area * (if s.evolved[W_BEAM] { 1.4 } else { 1.0 }) }
+
+fn mine(s: Sim, w: u64) -> f32 {
+    let g: f32 = if s.god_of == GOD_THOR && (w == W_BOLT || w == W_HAMMER) { 1.4 } else { 1.0 }
+    let echo: f32 = if has(s, R_CANDLE) && s.order[0] == w && (w == W_RAVENS || w == W_CIRCLE || w == W_WOLVES || w == W_BEAM) { 1.5 } else { 1.0 }
+    weapon_dmg(w, s.weapons[w], s.evolved[w]) * power(s) * g * echo
+}
+
+fn update_weapons(mut s: Sim) {
+    s.spin += DT * 3.0
+    s.beam += DT * (if s.evolved[W_BEAM] { 1.9 } else { 1.45 })
+    for w in s.order.clone() {
+        if w == W_RAVENS || w == W_CIRCLE || w == W_BEAM || w == W_WOLVES { steady(mut s, w); continue }
+        s.cd[w] = s.cd[w] - DT
+        if s.cd[w] > 0.0 { continue }
+        if cast(mut s, w, 1.0) {
+            s.cd[w] = cooldown(s, w)
+            if w == s.order[0] && has(s, R_CANDLE) { s.echo_t = 0.24 }
+        } else { s.cd[w] = 0.1 }
+    }
+    if s.echo_t > 0.0 { s.echo_t -= DT; if s.echo_t <= 0.0 { let _ = cast(mut s, s.order[0], 0.5) } }
+    // The frost breath keeps blowing for a moment after it starts.
+    if s.puff_t > 0.0 { let b = (s.puff_t * 8.0).to_u64(); s.puff_t -= DT; if (fmax(s.puff_t, 0.0) * 8.0).to_u64() != b { puff(mut s) } }
+    if has(s, R_GOOSE) { honk(mut s) }
+}
+
+fn cooldown(s: Sim, w: u64) -> f32 {
+    let l = s.weapons[w].to_f32()
+    let own = match w {
+        3 => (1.0 - 0.05 * l) * (if s.evolved[w] { 0.45 } else { 1.0 })
+        0 => if s.evolved[w] { 0.75 } else { 1.0 }
+        7 => 1.0 - 0.04 * l
+        9 => if s.evolved[w] { 0.7 } else { 1.0 }
+        11 => 1.0 - 0.05 * l
+        _ => 1.0
+    }
+    WEAPON[w].cd * own * s.st.cd
+}
+
+/// Swings a weapon once. Answers false when there was nothing to swing at.
+fn cast(mut s: Sim, w: u64, mult: f32) -> bool {
+    let l = s.weapons[w].to_u64()
+    let evo = s.evolved[w]
+    let dmg = mine(s, w) * mult
+    let src = w.to_u8()
+    let more = s.st.more
+    let area = s.st.area
+    let hy = s.py + 1.0
+    match w {
+        0 => {
+            let t = nearest(s, s.px, s.pz, 22.0)
+            if t < 0i64 { return false }
+            let f = s.foes[t.to_u64()]
+            let lead = hyp(f.x - s.px, f.z - s.pz) / 30.0
+            let a = angle_to(s.px, s.pz, f.x + f.vx * lead, f.z + f.vz * lead)
+            let n = 1u64 + l / 2u64 + more
+            for k in 0..n {
+                let b = a + (k.to_f32() - (n - 1u64).to_f32() / 2.0) * 0.13
+                s.shots.push(Shot { x: s.px, y: hy, z: s.pz, vx: cos(b) * 30.0 * s.st.far, vz: sin(b) * 30.0 * s.st.far, dmg, pierce: 1u32 + s.st.pierce, life: 0.85, max: 0.85, src, k: S_RUNE, evo })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: a })
+        }
+        2 => {
+            let n = 8u64 + 4u64 * l + 6u64 * more
+            let life = 0.62 * s.st.far
+            for k in 0..n {
+                let b = s.time + k.to_f32() * TAU / n.to_f32()
+                s.shots.push(Shot { x: s.px, y: hy, z: s.pz, vx: cos(b) * 20.0, vz: sin(b) * 20.0, dmg, pierce: 2u32 + s.st.pierce, life, max: life, src, k: S_SHARD, evo })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, v: 20.0 * life })
+        }
+        3 => {
+            let r = (3.3 + 0.13 * l.to_f32()) * area
+            if nearest(s, s.px, s.pz, r + 1.5) < 0i64 { return false }
+            let n: u32 = 0u32
+            for i in around(s, s.px, s.pz, r + 2.5) {
+                let f = s.foes[i.to_u64()]
+                if hidden(f) || dist2(f.x, f.z, s.px, s.pz) > sq(r + f.r) { continue }
+                hurt_foe(mut s, i.to_u64(), dmg * (1.0 + 0.25 * more.to_f32()), angle_to(s.px, s.pz, f.x, f.z), src, 9.0)
+                n += 1u32
+            }
+            if evo && n > 0u32 { heal(mut s, fmin(0.12 * n.to_f32(), 0.9)) }
+            urns_near(mut s, s.px, s.pz, r)
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: s.face, v: r })
+        }
+        4 => {
+            let hops = if evo { 34u64 } else { 2u64 + l + 2u64 * more }
+            let hit: Vec<u32> = []
+            let x = s.px
+            let z = s.pz
+            let y = hy + 1.0
+            let reach: f32 = 17.0
+            for h in 0..hops {
+                let best: i64 = -1i64
+                let bd = sq(if h == 0u64 { reach } else { 7.5 * std.f32.sqrt(area) })
+                for i in around(s, x, z, std.f32.sqrt(bd)) {
+                    let f = s.foes[i.to_u64()]
+                    let d = dist2(f.x, f.z, x, z)
+                    if d < bd && !hidden(f) && !hit.contains(f.id) { bd = d; best = i.to_i64() }
+                }
+                if best < 0i64 { break }
+                let f = s.foes[best.to_u64()]
+                hit.push(f.id)
+                emit(mut s, Ev { k: EV_ZAP, x, y, z, u: f.x, v: f.y + 1.0, w: f.z })
+                hurt_foe(mut s, best.to_u64(), dmg * std.f32.pow(0.96, h.to_f32()), angle_to(x, z, f.x, f.z), src, 4.0)
+                x = f.x
+                z = f.z
+                y = f.y + 1.0
+            }
+            if hit.len() == 0u64 { return false }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz })
+        }
+        5 => {
+            let who = around(s, s.px, s.pz, 17.0)
+            who.retain { i => !hidden(s.foes[i.to_u64()]) && dist2(s.foes[i.to_u64()].x, s.foes[i.to_u64()].z, s.px, s.pz) < 289.0 }
+            if who.len() == 0u64 { return false }
+            for _ in 0..1u64 + (l + 1u64) / 2u64 + more {
+                let f = s.foes[who[s.rng.below(who.len())].to_u64()]
+                let dur = rnd(mut s, 0.55, 0.95)
+                s.rocks.push(Rock { x: f.x + f.vx * dur * 0.7 + rnd(mut s, -0.8, 0.8), z: f.z + f.vz * dur * 0.7 + rnd(mut s, -0.8, 0.8), t: 0.0, dur, r: (2.5 + 0.1 * l.to_f32()) * area * (if evo { 1.4 } else { 1.0 }), dmg, evo })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz })
+        }
+        7 => {
+            let a = s.face
+            if hyp(s.vx, s.vz) < 1.0 {
+                let t = nearest(s, s.px, s.pz, 20.0)
+                if t < 0i64 { return false }
+                a = angle_to(s.px, s.pz, s.foes[t.to_u64()].x, s.foes[t.to_u64()].z)
+            }
+            let n = 1u64 + l / 3u64 + more
+            for k in 0..n {
+                let b = a + (k.to_f32() - (n - 1u64).to_f32() / 2.0) * 0.2
+                let life = 0.75 * s.st.far
+                s.shots.push(Shot { x: s.px, y: hy, z: s.pz, vx: cos(b) * 33.0, vz: sin(b) * 33.0, dmg, pierce: 6u32 + l.to_u32() + 2u32 * s.st.pierce, life, max: life, src, k: S_SPEAR, evo })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: a })
+        }
+        8 => {
+            let t = nearest(s, s.px, s.pz, 18.0)
+            if t < 0i64 { return false }
+            let a = angle_to(s.px, s.pz, s.foes[t.to_u64()].x, s.foes[t.to_u64()].z)
+            let n = 1u64 + l / 3u64 + more
+            for k in 0..n {
+                s.mark += 2u32
+                s.hammers.push(Hammer { a: a + k.to_f32() * TAU / n.to_f32(), t: 0.0, dur: 1.25, range: (8.0 + 0.6 * l.to_f32()) * s.st.far, dmg, leg: s.mark, x: s.px, z: s.pz, y: hy, size: area, evo })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: a })
+        }
+        9 => {
+            let r = puff_reach(s)
+            let t = nearest(s, s.px, s.pz, r + 1.0)
+            if t < 0i64 { return false }
+            s.puff_a = angle_to(s.px, s.pz, s.foes[t.to_u64()].x, s.foes[t.to_u64()].z)
+            s.puff_t = 0.6 + 0.12 * more.to_f32()
+            s.puff_m = mult
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: s.puff_a, v: r, w: 0.6 })
+        }
+        _ => {
+            for k in 0..1u64 + more {
+                if s.snares.len() >= 6u64 + 2u64 * l + 4u64 * more { s.snares[0].life = 0.0; s.snares.retain { n => n.life > 0.0 } }
+                let a = s.face + PI + k.to_f32() * 2.1
+                let d: f32 = if k == 0u64 { 0.8 } else { 2.2 }
+                s.snares.push(Snare { x: s.px + cos(a) * d, z: s.pz + sin(a) * d, life: 18.0 })
+            }
+            emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, z: s.pz })
+        }
+    }
+    true
+}
+
+fn urns_near(mut s: Sim, x: f32, z: f32, r: f32) {
+    for i in 0..s.sites.len() { if s.sites[i].k == SITE_URN && !s.sites[i].done && dist2(s.sites[i].x, s.sites[i].z, x, z) < r * r { break_urn(mut s, i) } }
+}
+
+pub fn puff_reach(s: Sim) -> f32 { (6.2 + 0.35 * s.weapons[W_BREATH].to_f32()) * s.st.area }
+fn puff(mut s: Sim) {
+    let r = puff_reach(s)
+    let evo = s.evolved[W_BREATH]
+    let dmg = mine(s, W_BREATH) * 0.3 * s.puff_m
+    for side in 0..(if evo { 2u64 } else { 1u64 }) {
+        let a = s.puff_a + side.to_f32() * PI
+        for i in around(s, s.px, s.pz, r + 1.5) {
+            let f = s.foes[i.to_u64()]
+            if hidden(f) || dist2(f.x, f.z, s.px, s.pz) > sq(r + f.r) { continue }
+            let b = angle_to(s.px, s.pz, f.x, f.z)
+            if std.f32.abs(turn(a, b)) > 0.62 { continue }
+            hurt_foe(mut s, i.to_u64(), dmg, b, W_BREATH.to_u8(), 2.5)
+            s.foes[i.to_u64()].chill_t = 2.4
+            if evo && !is_boss(f.k) && chance(mut s, 0.16) { s.foes[i.to_u64()].freeze_t = 1.6 }
+        }
+    }
+}
+
+/// The weapons that never stop.
+fn steady(mut s: Sim, w: u64) {
+    let src = w.to_u8()
+    match w {
+        1 => {
+            if s.tick % 9u64 != 0u64 { return }
+            let n = raven_count(s)
+            let dmg = mine(s, w) * 0.15
+            for k in 0..n {
+                let (x, z, a) = raven_pos(s, k, n)
+                for i in around(s, x, z, 2.4) {
+                    let f = s.foes[i.to_u64()]
+                    if !hidden(f) && dist2(f.x, f.z, x, z) < sq(0.95 * s.st.area + f.r) { hurt_foe(mut s, i.to_u64(), dmg, a + 1.57, src, 1.6) }
+                }
+                urns_near(mut s, x, z, 1.0)
+            }
+        }
+        6 => {
+            let evo = s.evolved[w]
+            let r = circle_r(s)
+            if s.tick % 15u64 != 0u64 { return }
+            let beat = evo && s.tick % 60u64 == 0u64
+            let dmg = mine(s, w) * 0.25 * (if beat { 3.0 } else { 1.0 })
+            for i in around(s, s.px, s.pz, r + 1.5) {
+                let f = s.foes[i.to_u64()]
+                if hidden(f) || dist2(f.x, f.z, s.px, s.pz) > sq(r + f.r) { continue }
+                hurt_foe(mut s, i.to_u64(), dmg, angle_to(f.x, f.z, s.px, s.pz), src, if beat { 5.0 } else { 0.4 })
+                s.foes[i.to_u64()].chill_t = fmax(s.foes[i.to_u64()].chill_t, 0.35)
+            }
+            if beat { emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, z: s.pz, v: r }) }
+        }
+        12 => {
+            if s.tick % 6u64 != 0u64 { return }
+            let n = beam_count(s)
+            let len = beam_len(s)
+            let wide: f32 = if s.evolved[w] { 0.95 } else { 0.6 }
+            let dmg = mine(s, w) * 0.1
+            let who = around(s, s.px, s.pz, len + 1.5)
+            for k in 0..n {
+                let (sa, ca) = std.f32.sin_cos(s.beam + k.to_f32() * TAU / n.to_f32())
+                for i in who {
+                    let f = s.foes[i.to_u64()]
+                    let dx = f.x - s.px
+                    let dz = f.z - s.pz
+                    let along = dx * ca + dz * sa
+                    if along < 0.0 || along > len + f.r || std.f32.abs(dz * ca - dx * sa) > wide + f.r { continue }
+                    hurt_foe(mut s, i.to_u64(), dmg, std.f32.atan2(sa, ca) + 1.57, src, 1.0)
+                }
+            }
+        }
+        _ => {
+            let want = 2u64 + s.weapons[w].to_u64() / 3u64 + s.st.more
+            while s.beasts.len() < want { s.beasts.push(Beast { x: s.px + rnd(mut s, -1.5, 1.5), z: s.pz + rnd(mut s, -1.5, 1.5) }) }
+            let dmg = mine(s, w)
+            for k in 0..s.beasts.len() {
+                let b = s.beasts[k]
+                s.beasts[k] = prowl(mut s, b, k, dmg, src, 14.0, if s.evolved[w] { 2.0 } else { 0.0 })
+            }
+        }
+    }
+}
+
+/// A beast on the hero's side: finds something, runs at it, bites.
+fn prowl(mut s: Sim, b0: Beast, k: u64, dmg: f32, src: u8, leash: f32, sweep: f32) -> Beast {
+    let b = b0
+    b.age += DT
+    b.cd -= DT
+    let far = dist2(b.x, b.z, s.px, s.pz)
+    if far > 900.0 { b.x = s.px; b.z = s.pz }
+    let t = if far > sq(leash + 4.0) { -1i64 } else { nearest(s, b.x, b.z, 9.0) }
+    if t < 0i64 { t = if far > sq(leash) { -1i64 } else { nearest(s, s.px, s.pz, leash) } }
+    let home = s.time * 0.5 + k.to_f32() * 2.4
+    let tx = s.px + cos(home) * 2.6
+    let tz = s.pz + sin(home) * 2.6
+    let reach: f32 = 0.4
+    if t >= 0i64 {
+        let f = s.foes[t.to_u64()]
+        tx = f.x
+        tz = f.z
+        reach = f.r + 0.7
+    }
+    let d = hyp(tx - b.x, tz - b.z)
+    b.run = d > reach
+    if d > 0.05 { b.face += turn(b.face, angle_to(b.x, b.z, tx, tz)) * fmin(12.0 * DT, 1.0) }
+    if b.run { let v = fmin(17.0 * s.st.speed * DT, d); b.x += (tx - b.x) / d * v; b.z += (tz - b.z) / d * v }
+    else if t >= 0i64 && b.cd <= 0.0 {
+        b.cd = 0.62 * s.st.cd * (1.0 - 0.03 * s.weapons[W_WOLVES].to_f32())
+        if sweep > 0.0 { blast(mut s, tx, tz, sweep * s.st.area, dmg, src, 6.0, 4u8) } else { hurt_foe(mut s, t.to_u64(), dmg, b.face, src, 6.0) }
+    }
+    b
+}
+fn honk(mut s: Sim) {
+    let b = s.goose
+    let run = prowl(mut s, b, 7u64, (12.0 + 3.0 * s.level.to_f32()) * power(s), SRC_GOOSE, 11.0, 0.0)
+    s.goose = run
+}
+
+fn update_shots(mut s: Sim) {
+    for i in 0..s.shots.len() {
+        let b = s.shots[i]
+        b.x += b.vx * DT
+        b.z += b.vz * DT
+        b.life -= DT
+        if b.k == S_SPEAR && b.evo {
+            // Gungnir comes home.
+            if b.life < b.max * 0.5 && !b.back { b.back = true; b.last = 0u32; b.life += 0.4 }
+            if b.back {
+                let a = angle_to(b.x, b.z, s.px, s.pz)
+                b.vx = ease(b.vx, cos(a) * 36.0, 7.0, DT)
+                b.vz = ease(b.vz, sin(a) * 36.0, 7.0, DT)
+            }
+        }
+        for j in around(s, b.x, b.z, 2.4) {
+            let f = s.foes[j.to_u64()]
+            let r: f32 = if b.k == S_SPEAR { 0.55 } else { 0.4 }
+            if hidden(f) || f.id == b.last || dist2(f.x, f.z, b.x, b.z) > sq(f.r + r) { continue }
+            b.last = f.id
+            let a = std.f32.atan2(b.vz, b.vx)
+            hurt_foe(mut s, j.to_u64(), b.dmg, a, b.src, if b.k == S_SPEAR { 7.0 } else { 3.5 })
+            if b.evo && b.k == S_RUNE { s.booms.push(Boom { x: b.x, z: b.z, r: 1.9 * s.st.area, dmg: b.dmg * 0.6, src: b.src, force: 4.0, look: 0u8, t: 0.01 }) }
+            if b.evo && b.k == S_SHARD && !is_boss(f.k) { s.foes[j.to_u64()].freeze_t = fmax(s.foes[j.to_u64()].freeze_t, 1.3) }
+            if b.pierce == 0u32 { b.life = 0.0; break }
+            b.pierce -= 1u32
+        }
+        if b.life > 0.0 {
+            for o in s.props { if o.solid && o.k != O_TREE && o.k != O_PINE && b.k != S_SPEAR && dist2(o.x, o.z, b.x, b.z) < o.r * o.r { b.life = 0.0 } }
+            if s.tick % 3u64 == 0u64 { urns_near(mut s, b.x, b.z, 0.8) }
+        }
+        s.shots[i] = b
+    }
+    s.shots.retain { b => b.life > 0.0 }
+
+    for i in 0..s.hammers.len() {
+        let h = s.hammers[i]
+        let was = h.t
+        h.t += DT
+        let k = h.t / h.dur
+        let d = h.range * sin(PI * fmin(k, 1.0))
+        let a = h.a + 1.1 * k
+        h.x = s.px + cos(a) * d
+        h.z = s.pz + sin(a) * d
+        if was < h.dur * 0.5 && h.t >= h.dur * 0.5 { h.leg += 1u32 }
+        for j in around(s, h.x, h.z, 3.0) {
+            let f = s.foes[j.to_u64()]
+            if hidden(f) || f.mark == h.leg || dist2(f.x, f.z, h.x, h.z) > sq(1.0 * h.size + f.r) { continue }
+            s.foes[j.to_u64()].mark = h.leg
+            hurt_foe(mut s, j.to_u64(), h.dmg, a, W_HAMMER.to_u8(), 9.0)
+            if h.evo && chance(mut s, 0.35) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.2, dmg: h.dmg * 0.5, src: W_HAMMER.to_u8(), force: 4.0, look: 6u8, t: 0.05 }) }
+        }
+        urns_near(mut s, h.x, h.z, 1.2)
+        s.hammers[i] = h
+    }
+    s.hammers.retain { h => h.t < h.dur }
+
+    let down: Vec<Rock> = []
+    for r in mut s.rocks { r.t += DT; if r.t >= r.dur { down.push(r) } }
+    s.rocks.retain { r => r.t < r.dur }
+    for r in down {
+        blast(mut s, r.x, r.z, r.r, r.dmg, W_METEOR.to_u8(), 11.0, 0u8)
+        if r.evo { pool(mut s, r.x, r.z, r.r * 0.8, 3.0, POOL_FIRE, r.dmg * 0.4, false) }
+    }
+
+    let burst: Vec<Snare> = []
+    for i in 0..s.snares.len() {
+        let n = s.snares[i]
+        n.life -= DT
+        n.arm -= DT
+        if n.fuse >= 0.0 { n.fuse -= DT }
+        let near = n.arm <= 0.0 && s.tick % 3u64 == i % 3u64 && nearest(s, n.x, n.z, 1.5) >= 0i64
+        if near || (n.fuse < 0.0 && n.fuse > -0.9) { n.life = -1.0; burst.push(n) }
+        s.snares[i] = n
+    }
+    s.snares.retain { n => n.life > 0.0 }
+    for n in burst {
+        blast(mut s, n.x, n.z, (2.2 + 0.1 * s.weapons[W_SNARE].to_f32()) * s.st.area, mine(s, W_SNARE), W_SNARE.to_u8(), 8.0, 5u8)
+        if s.evolved[W_SNARE] { for o in mut s.snares { if o.fuse < 0.0 && dist2(o.x, o.z, n.x, n.z) < 42.0 { o.fuse = 0.12 } } }
+    }
+    update_booms(mut s)
+}

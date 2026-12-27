@@ -1,0 +1,404 @@
+namespace bloodgame
+
+pub const RUN: f32 = 9.2
+const GRAV: f32 = 30.0
+
+/// Moves the hero for one tick. The rules reward momentum: running eases in, landing on a buffered jump keeps
+/// every bit of speed, crests throw you, and on the shield the hill does the work.
+fn update_hero(mut s: Sim, inp: Input) {
+    let base = RUN * s.st.speed
+    let wish = hyp(inp.mx, inp.mz)
+    let wx = if wish > 1.0 { inp.mx / wish } else { inp.mx }
+    let wz = if wish > 1.0 { inp.mz / wish } else { inp.mz }
+    let moving = wish > 0.1
+    let wet = wet_at(s, s.px, s.pz)
+    let ice = wet == 1u8 || s.chill > 0.0
+    s.chill = fmax(s.chill - DT, 0.0)
+    s.dash_cd = fmax(s.dash_cd - DT, 0.0)
+    s.slide_cd = fmax(s.slide_cd - DT, 0.0)
+    s.buffer = if inp.jump { 0.13 } else { fmax(s.buffer - DT, 0.0) }
+    s.coyote = if s.ground { 0.11 } else { fmax(s.coyote - DT, 0.0) }
+    let v = hyp(s.vx, s.vz)
+    let (gx, gz) = slope(s, s.px, s.pz)
+
+    if inp.dash && s.dash_cd <= 0.0 {
+        let fx = if moving { wx / wish } else { cos(s.face) }
+        let fz = if moving { wz / wish } else { sin(s.face) }
+        s.dash_x = fx
+        s.dash_z = fz
+        s.dash_t = 0.17
+        s.dash_cd = 1.15
+        s.safe = fmax(s.safe, 0.26)
+        emit(mut s, Ev { k: EV_DASH, x: s.px, y: s.py, z: s.pz, u: std.f32.atan2(fz, fx) })
+        if has(s, R_BOOT) { boot(mut s, std.f32.atan2(fz, fx)) }
+    }
+
+    let was = s.slide
+    s.slide = inp.slide && s.dash_t <= 0.0 && (s.ground || was) && (was || v > 2.5)
+    if s.slide && !was {
+        if s.slide_cd <= 0.0 && s.ground {
+            // Dropping onto the shield gives a shove, but not over and over.
+            let to = fmax(v, base * 1.38)
+            s.vx *= to / fmax(v, 0.1)
+            s.vz *= to / fmax(v, 0.1)
+            s.slide_cd = 1.0
+        }
+        emit(mut s, Ev { k: EV_SLIDE, x: s.px, z: s.pz })
+    }
+    s.slide_t = if s.slide { s.slide_t + DT } else { 0.0 }
+
+    if s.dash_t > 0.0 {
+        s.dash_t -= DT
+        s.vx = s.dash_x * base * 3.1
+        s.vz = s.dash_z * base * 3.1
+        s.vy = fmax(s.vy, 0.0)
+        if s.dash_t <= 0.0 { s.vx *= 0.42; s.vz *= 0.42 }
+    } else if s.ground {
+        if s.slide {
+            // The hill pulls; the shield barely drags; leaning steers without costing speed.
+            s.vx -= gx * GRAV * 0.62 * DT
+            s.vz -= gz * GRAV * 0.62 * DT
+            let sp = hyp(s.vx, s.vz)
+            if moving && sp > 0.5 {
+                let a = std.f32.atan2(s.vz, s.vx)
+                let d = clamp(turn(a, std.f32.atan2(wz, wx)), -2.7 * DT, 2.7 * DT)
+                s.vx = cos(a + d) * sp
+                s.vz = sin(a + d) * sp
+            }
+            let drag = if ice { 0.05 } else { 0.42 + 0.006 * sp }
+            s.vx *= 1.0 - drag * DT
+            s.vz *= 1.0 - drag * DT
+            if sp < 2.2 && hyp(gx, gz) < 0.1 { s.slide = false }
+        } else {
+            let climb = clamp(1.0 - 0.24 * (gx * wx + gz * wz), 0.78, 1.25)
+            let to = base * climb * (if wet == 3u8 { 0.6 } else { 1.0 })
+            let grip: f32 = if ice { 0.16 } else { 1.0 }
+            let tx = wx * to
+            let tz = wz * to
+            // Quick to start and turn, slow to give up speed won on a slope or from a hop.
+            let fast = v > to * 1.04 && s.vx * wx + s.vz * wz > 0.0
+            let a = (if fast { 13.0 } else if moving { 58.0 } else { 46.0 }) * grip
+            let dx = tx - s.vx
+            let dz = tz - s.vz
+            let d = hyp(dx, dz)
+            let k = if d > 0.0001 { fmin(a * DT / d, 1.0) } else { 0.0 }
+            s.vx += dx * k
+            s.vz += dz * k
+        }
+    } else {
+        // In the air: steer, never brake.
+        let cap = fmax(v, base)
+        s.vx += wx * 26.0 * DT
+        s.vz += wz * 26.0 * DT
+        let n = hyp(s.vx, s.vz)
+        if n > cap { s.vx *= cap / n; s.vz *= cap / n }
+    }
+
+    // Jumping, with a little forgiveness at both ends.
+    let lift = 11.4 * s.st.jump
+    if s.buffer > 0.0 && (s.ground || s.coyote > 0.0) && s.dash_t <= 0.0 {
+        let hop = s.slide_t > 0.0 || (s.ground && s.fall_from > 0.0)
+        s.vy = lift + fmax(s.vg, 0.0) * 0.6
+        if s.hops > 0u32 || hop {
+            // A hop straight off a landing feeds the next one.
+            let gain: f32 = if has(s, R_SLEIPNIR) { 1.07 } else { 1.035 }
+            let most = if has(s, R_SLEIPNIR) { 60.0 } else { base * 2.1 }
+            let beat = is_hero(s, H_SKALD) && (s.tick % 30u64 < 5u64 || s.tick % 30u64 > 25u64)
+            let to = fmin(v * (if beat { 1.12 } else { gain }), fmax(most, v))
+            if v > 1.0 { s.vx *= to / v; s.vz *= to / v }
+        }
+        s.hops += 1u32
+        s.ground = false
+        s.coyote = 0.0
+        s.buffer = 0.0
+        s.air_left = s.st.air
+        s.jumps += 1u32
+        emit(mut s, Ev { k: EV_JUMP, a: if s.hops > 1u32 { 2u8 } else { 0u8 }, x: s.px, z: s.pz })
+    } else if inp.jump && !s.ground && s.air_left > 0u32 {
+        s.air_left -= 1u32
+        s.vy = lift * 0.92
+        s.buffer = 0.0
+        s.jumps += 1u32
+        emit(mut s, Ev { k: EV_JUMP, a: 1u8, x: s.px, y: s.py, z: s.pz })
+        if has(s, R_ACORN) { blast(mut s, s.px, s.pz, 3.6, 40.0 * power(s), SRC_RELIC, 9.0, 0u8) }
+    }
+
+    let y0 = ground_h(s, s.px, s.pz)
+    let (nx, nz, bump) = collide(mut s, s.px + s.vx * DT, s.pz + s.vz * DT, 0.45)
+    if bump {
+        // Lose only the part of the speed that went into the wall.
+        s.vx = (nx - s.px) / DT
+        s.vz = (nz - s.pz) / DT
+    }
+    s.px = nx
+    s.pz = nz
+    let y1 = ground_h(s, nx, nz)
+    if s.ground {
+        let climb = (y1 - y0) / DT
+        // Over a crest at speed the ground falls away faster than you do.
+        if s.vg - climb > 5.5 && hyp(s.vx, s.vz) > 11.0 && s.vg > 0.5 {
+            s.ground = false
+            s.vy = fmin(s.vg, 15.0)
+            s.py = fmax(y0 + s.vg * DT - y1, 0.0)
+            s.air_left = s.st.air
+            s.hops += 1u32
+        } else { s.vg = ease(s.vg, climb, 14.0, DT); s.py = 0.0 }
+    }
+    if !s.ground {
+        let glide = inp.hold && s.vy < 0.0 && (has(s, R_FEATHER) || is_hero(s, H_ROOSTER))
+        let g = if s.vy > 0.0 { if inp.hold { GRAV * 0.86 } else { GRAV * 1.5 } } else { GRAV * 1.25 }
+        s.vy -= g * DT
+        if glide { s.vy = fmax(s.vy, -2.6) }
+        s.py += s.vy * DT + y0 - y1
+        s.air_time += DT
+        s.fall_from = fmax(s.fall_from, s.py)
+        if s.py <= 0.0 { land(mut s, gx, gz) }
+    } else {
+        s.fall_from = 0.0
+        if s.buffer <= 0.0 { s.hops = 0u32 }
+    }
+
+    let sp = hyp(s.vx, s.vz)
+    s.top_speed = fmax(s.top_speed, sp)
+    if s.slide { s.surfed += sp * DT }
+    if sp > 0.6 {
+        let step = s.stride
+        s.stride += DT * sp * 1.2
+        s.face += turn(s.face, std.f32.atan2(s.vz, s.vx)) * fmin(1.0, DT * 15.0)
+        if s.ground && !s.slide && (step / PI).to_u64() != (s.stride / PI).to_u64() { emit(mut s, Ev { k: EV_STEP, a: s.realm, x: s.px, z: s.pz, v: sp }) }
+    }
+    s.still = if sp < 0.5 { s.still + DT } else { 0.0 }
+    upkeep(mut s, inp, sp, wet)
+}
+
+fn land(mut s: Sim, gx: f32, gz: f32) {
+    let hard = -s.vy
+    s.ground = true
+    s.py = 0.0
+    // Landing along a slope turns the fall into speed.
+    let along = -(gx * s.vx + gz * s.vz)
+    if s.slide && along > 0.0 {
+        let v = fmax(hyp(s.vx, s.vz), 0.1)
+        let k = 1.0 + fmin(hard * 0.03 * fmin(along / v, 1.0), 0.4)
+        s.vx *= k
+        s.vz *= k
+    }
+    s.vy = 0.0
+    s.vg = 0.0
+    emit(mut s, Ev { k: EV_LAND, x: s.px, z: s.pz, v: hard })
+    if has(s, R_ANTLER) && s.fall_from > 2.2 { blast(mut s, s.px, s.pz, 3.0 + 0.5 * fmin(s.fall_from, 10.0), 16.0 * fmin(s.fall_from, 14.0) * power(s), SRC_RELIC, 12.0, 1u8) }
+}
+
+fn boot(mut s: Sim, a: f32) {
+    let who = around(s, s.px, s.pz, 5.0)
+    for i in who {
+        let f = s.foes[i.to_u64()]
+        if dist2(f.x, f.z, s.px, s.pz) < sq(3.4 + f.r) { hurt_foe(mut s, i.to_u64(), 30.0 * power(s), a, SRC_RAM, 26.0) }
+    }
+}
+
+/// Timers, wards, healing and everything a relic does on its own clock.
+fn upkeep(mut s: Sim, inp: Input, sp: f32, wet: u8) {
+    s.safe = fmax(s.safe - DT, 0.0)
+    s.unhurt += DT
+    s.unhurt_best = fmax(s.unhurt_best, s.unhurt)
+    s.slow_t = fmax(s.slow_t - DT, 0.0)
+    s.slow_cd = fmax(s.slow_cd - DT, 0.0)
+    s.combo_t -= DT
+    if s.combo_t <= 0.0 { s.combo = 0u32 }
+    if s.hp < s.st.maxhp {
+        let r = s.st.regen + (if has(s, R_IDUNN) && s.unhurt > 5.0 { 3.0 } else { 0.0 })
+        s.hp = fmin(s.hp + r * DT, s.st.maxhp)
+    }
+    if s.st.ward > 0.0 && !s.ward_up {
+        s.ward_t -= DT
+        if s.ward_t <= 0.0 { s.ward_up = true; emit(mut s, Ev { k: EV_WARD, a: 1u8, x: s.px, y: s.py, z: s.pz }) }
+    }
+    if s.charge >= 1.0 && s.bomb < 9u32 { s.charge -= 1.0; s.bomb += 1u32; emit(mut s, Ev { k: EV_SAY, a: SAY_CHARGED }) }
+    if inp.power { thunder(mut s) }
+    if s.ground {
+        if wet == 2u8 { hurt_hero(mut s, 14.0, BY_LAVA) }
+        if wet == 3u8 && s.tick % 30u64 == 0u64 { hurt_hero(mut s, 5.0, BY_RIVER) }
+    }
+    if has(s, R_BRISING) { s.brising -= DT; if s.brising <= 0.0 { s.brising = 12.0; for c in mut s.cd { c = 0.0 } } }
+    if has(s, R_BRISTLE) { s.bristle -= DT; if s.bristle <= 0.0 { s.bristle = 30.0; for d in mut s.drops { d.pull = true; d.age = 1.0 } } }
+    if is_hero(s, H_ROOSTER) {
+        s.crow -= DT
+        if s.crow <= 0.0 {
+            s.crow = 20.0
+            emit(mut s, Ev { k: EV_CROW, x: s.px, y: s.py, z: s.pz })
+            for f in mut s.foes { if dist2(f.x, f.z, s.px, s.pz) < 400.0 { f.freeze_t = if is_boss(f.k) { 0.8 } else { 2.4 } } }
+        }
+    }
+    s.trail -= DT
+    if s.trail <= 0.0 && sp > 3.0 && s.ground {
+        s.trail = 0.16
+        if s.slide && has(s, R_FIREWOOD) { pool(mut s, s.px, s.pz, 1.0, 3.5, POOL_FIRE, 34.0 * power(s), false) }
+        if has(s, R_SNAKESKIN) { pool(mut s, s.px, s.pz, 1.1, 3.0, POOL_VENOM, 16.0 * power(s), false) }
+    }
+    // On the shield, speed is a weapon.
+    let ram = (if has(s, R_SHIELDBOSS) { 1.0 } else { 0.0 }) + (if is_hero(s, H_WOLF) { 0.7 } else { 0.0 }) + 0.15
+    if s.slide && sp > 9.0 && s.py < 1.5 {
+        let who = around(s, s.px, s.pz, 3.6)
+        let tag = 2147483648u32 + (s.tick / 20u64).to_u32()
+        for i in who {
+            let f = s.foes[i.to_u64()]
+            if f.spawn > 0.0 || f.dead || f.mark == tag || dist2(f.x, f.z, s.px, s.pz) > sq(1.2 + f.r) { continue }
+            s.foes[i.to_u64()].mark = tag
+            hurt_foe(mut s, i.to_u64(), sp * 4.2 * ram * power(s), std.f32.atan2(s.vz, s.vx), SRC_RAM, sp * 0.9)
+        }
+    }
+}
+
+/// Something struck the hero. Everything that can kill goes through here, and says its name.
+pub fn hurt_hero(mut s: Sim, dmg0: f32, by: u8) {
+    if s.safe > 0.0 || s.mode != .Playing || s.god { return }
+    if s.ward_up {
+        s.ward_up = false
+        s.ward_t = if is_hero(s, H_SHIELD) { 9.0 - 1.5 * passive(s, P_WARD) } else { 16.0 - 3.0 * s.st.ward }
+        s.safe = 0.7
+        emit(mut s, Ev { k: EV_WARD, x: s.px, y: s.py, z: s.pz })
+        if is_hero(s, H_SHIELD) { blast(mut s, s.px, s.pz, 6.0, 40.0 * power(s), SRC_THORNS, 20.0, 1u8) }
+        return
+    }
+    let d = fmax(dmg0 * (if has(s, R_ANDVARI) { 1.25 } else { 1.0 }) - s.st.armor, dmg0 * 0.25)
+    let soak = fmin(s.skin, d)
+    s.skin -= soak
+    s.hp -= d - soak
+    s.taken += d
+    s.unhurt = 0.0
+    s.safe = 0.55
+    s.last_by = by
+    s.last_dmg = d
+    emit(mut s, Ev { k: EV_HURT, a: by, x: s.px, y: s.py, z: s.pz, w: d })
+    if s.hp < s.st.maxhp * 0.3 && s.hp > 0.0 && has(s, R_NORN) && s.slow_cd <= 0.0 { s.slow_t = 3.0; s.slow_cd = 40.0; emit(mut s, Ev { k: EV_SAY, a: SAY_NORN }) }
+    if s.hp <= 0.0 {
+        if s.revives > 0u32 {
+            s.revives -= 1u32
+            s.hp = s.st.maxhp * 0.5
+            s.safe = 2.5
+            emit(mut s, Ev { k: EV_REVIVE, x: s.px, y: s.py, z: s.pz })
+            blast(mut s, s.px, s.pz, 12.0, 220.0 * power(s), SRC_RELIC, 24.0, 2u8)
+            return
+        }
+        s.hp = 0.0
+        s.mode = .Dying
+        s.die_t = 2.6
+        emit(mut s, Ev { k: EV_DEATH, a: by, x: s.px, y: s.py, z: s.pz })
+    }
+}
+
+/// Mjolnir's wrath: one strike that empties the hill.
+fn thunder(mut s: Sim) {
+    if s.bomb == 0u32 { return }
+    s.bomb -= 1u32
+    let r = 15.0 * std.f32.sqrt(s.st.area)
+    s.safe = fmax(s.safe, 1.1)
+    emit(mut s, Ev { k: EV_THUNDER, x: s.px, y: s.py, z: s.pz, w: r })
+    let base = 130.0 * power(s)
+    for i in 0..s.foes.len() {
+        let f = s.foes[i]
+        if f.dead || f.spawn > 0.0 || dist2(f.x, f.z, s.px, s.pz) > sq(r + f.r) { continue }
+        hurt_foe(mut s, i, base + (if is_big(f.k) { f.maxhp * 0.06 } else { 0.0 }), angle_to(s.px, s.pz, f.x, f.z), SRC_THUNDER, 18.0)
+    }
+    for d in mut s.darts { d.life = 0.0 }
+}
+
+/// Throws everything back without hurting it.
+pub fn shove(mut s: Sim, r: f32, force: f32) {
+    for f in mut s.foes {
+        let d = hyp(f.x - s.px, f.z - s.pz)
+        if d < r && d > 0.01 && !is_boss(f.k) {
+            let k = force / std.f32.sqrt(FOE[f.k.to_u64()].mass)
+            f.kx += (f.x - s.px) / d * k
+            f.kz += (f.z - s.pz) / d * k
+        }
+    }
+    emit(mut s, Ev { k: EV_BLAST, a: 1u8, x: s.px, y: s.py, z: s.pz, w: r })
+}
+
+// ---- places ------------------------------------------------------------------------------------------
+
+fn update_sites(mut s: Sim) {
+    for i in 0..s.sites.len() {
+        let a = s.sites[i]
+        a.glow = fmax(a.glow - DT, 0.0)
+        let d = hyp(a.x - s.px, a.z - s.pz)
+        if a.k == SITE_CHEST {
+            if a.done { a.t = fmin(a.t + DT * 2.0, 1.0) }
+            else if d < 2.1 && s.py < 2.0 {
+                a.done = true
+                s.chests += 1u32
+                s.due_chests += if has(s, R_DOLL) { 2u32 } else { 1u32 }
+                gain_silver(mut s, 6u32)
+                emit(mut s, Ev { k: EV_CHEST, x: a.x, z: a.z })
+                if has(s, R_HORNCHIP) { shove(mut s, 9.0, 16.0) }
+            }
+        } else if !a.done && a.k != SITE_JARL {
+            let (reach, secs): (f32, f32) = match a.k {
+                0 => (3.4, if has(s, R_PEBBLE) { 1.6 } else { 3.2 })
+                3 => (3.6, if s.boss_down { 1.4 } else { 2.6 })
+                4 => (2.8, 1.2)
+                5 => (3.0, 0.5)
+                6 => (0.9, 0.001)
+                _ => (1.6, 1.8)
+            }
+            let inside = d < reach && s.py < 2.5 && (a.k != SITE_BURIED || s.still > 0.1) && !(a.k == SITE_GATE && s.boss_up)
+            a.t = if inside { a.t + DT / secs } else { fmax(a.t - DT * (if a.k == SITE_TRADER { 0.5 } else { 0.12 }), 0.0) }
+            if inside && a.t >= 1.0 {
+                a.glow = 2.0
+                a.done = a.k != SITE_TRADER && !(a.k == SITE_GATE)
+                a.t = if a.k == SITE_TRADER { -4.0 } else if a.k == SITE_GATE { 0.0 } else { 1.0 }
+                s.sites[i] = a
+                visit(mut s, a)
+                // Entering the gate rebuilds the world, and this list with it.
+                if a.k == SITE_GATE { return }
+                continue
+            }
+            if a.k == SITE_TRADER && !inside && a.t < 0.0 { a.t = fmin(a.t + DT * 2.0, 0.0) }
+        }
+        s.sites[i] = a
+    }
+}
+
+pub fn break_urn(mut s: Sim, i: u64) {
+    let a = s.sites[i]
+    if a.done { return }
+    s.sites[i].done = true
+    s.urns += 1u32
+    emit(mut s, Ev { k: EV_BREAK, x: a.x, z: a.z })
+    let p = s.rng.below(100u64)
+    if p < 12u64 { drop_at(mut s, a.x, a.z, DR_FOOD, 22u32) } else if p < 45u64 { drop_at(mut s, a.x, a.z, DR_SILVER, 2u32) } else if p < 49u64 { drop_at(mut s, a.x, a.z, DR_MAGNET, 1u32) } else { drop_at(mut s, a.x, a.z, DR_XP, 2u32) }
+}
+
+fn visit(mut s: Sim, a: Site) {
+    match a.k {
+        0 => {
+            s.stones += 1u32
+            let n = if has(s, R_PEBBLE) { 2u32 } else { 1u32 }
+            for _ in 0..n {
+                if a.v == 6u8 { s.due_gifts += 1u32 } else if a.v == 7u8 { s.bomb += 2u32 } else { s.bless[a.v.to_u64()] = s.bless[a.v.to_u64()] + 1u32 }
+            }
+            refresh(mut s)
+            heal(mut s, s.st.maxhp * 0.15)
+            emit(mut s, Ev { k: EV_BLESS, a: a.v, x: a.x, z: a.z })
+            if has(s, R_HORNCHIP) { shove(mut s, 9.0, 16.0) }
+        }
+        3 => {
+            if s.boss_down {
+                if s.realm + 1u8 < 4u8 { let r = s.realm + 1u8; enter_realm(mut s, r) } else { s.mode = .Won }
+            } else if !s.boss_up { wake_guardian(mut s) }
+        }
+        4 => deal(mut s, WHY_CURSE)
+        5 => deal(mut s, WHY_TRADE)
+        7 => {
+            s.buried += 1u32
+            s.luck = true
+            s.due_chests += 1u32
+            gain_silver(mut s, 25u32)
+            emit(mut s, Ev { k: EV_SAY, a: SAY_BURIED })
+            emit(mut s, Ev { k: EV_CHEST, x: a.x, z: a.z })
+        }
+        _ => { for i in 0..s.sites.len() { if s.sites[i].k == SITE_URN && s.sites[i].x == a.x && s.sites[i].z == a.z { s.sites[i].done = false; break_urn(mut s, i) } } }
+    }
+}

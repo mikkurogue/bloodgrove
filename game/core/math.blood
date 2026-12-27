@@ -1,0 +1,74 @@
+namespace bloodgame
+
+pub const TAU: f32 = 6.2831853
+pub const PI: f32 = 3.14159265
+
+pub fn fmin(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+pub fn fmax(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+pub fn clamp(x: f32, a: f32, b: f32) -> f32 { if x < a { a } else if x > b { b } else { x } }
+pub fn lerp(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+pub fn hyp(x: f32, z: f32) -> f32 { std.f32.sqrt(x * x + z * z) }
+pub fn dist2(ax: f32, az: f32, bx: f32, bz: f32) -> f32 { (ax - bx) * (ax - bx) + (az - bz) * (az - bz) }
+pub fn sq(x: f32) -> f32 { x * x }
+pub fn sin(x: f32) -> f32 { std.f32.sin(x) }
+pub fn cos(x: f32) -> f32 { std.f32.cos(x) }
+pub fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = clamp((x - a) / (b - a), 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+/// The direction from a to b, as an angle on the ground.
+pub fn angle_to(ax: f32, az: f32, bx: f32, bz: f32) -> f32 { std.f32.atan2(bz - az, bx - ax) }
+/// The shortest signed turn from angle `a` to angle `b`.
+pub fn turn(a: f32, b: f32) -> f32 { std.f32.rem_euclid(b - a + PI, TAU) - PI }
+/// Eases `x` toward `to`; `k` is how quickly, per second.
+pub fn ease(x: f32, to: f32, k: f32, dt: f32) -> f32 { x + (to - x) * fmin(1.0, k * dt) }
+/// A repeatable value in 0..1 from a whole number.
+pub fn hash01(k: u64) -> f32 { (std.rand.splitmix_mix(k) % 10000u64).to_f32() / 10000.0 }
+
+/// A point or direction in world space: x east, y up, z south.
+@derive(Copy)
+pub struct V3 { x: f32, y: f32, z: f32 }
+
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn V3.scale(a: V3, s: f32) -> V3 { V3 { x: a.x * s, y: a.y * s, z: a.z * s } }
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn V3.cross(a: V3, b: V3) -> V3 { V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+pub fn V3.len(a: V3) -> f32 { std.f32.sqrt(a.dot(a)) }
+pub fn V3.norm(a: V3) -> V3 {
+    let l = a.len()
+    if l < 0.00001 { a } else { a.scale(1.0 / l) }
+}
+pub fn V3.mix(a: V3, b: V3, t: f32) -> V3 { a.add(b.sub(a).scale(t)) }
+
+/// A local frame for building characters: forward, up and side unit vectors.
+@derive(Copy)
+pub struct Basis { fw: V3, up: V3, sd: V3 }
+
+pub fn basis(heading: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(heading)
+    Basis { fw: v3(c, 0.0, s), up: v3(0.0, 1.0, 0.0), sd: v3(-s, 0.0, c) }
+}
+/// Tilts a basis forward by `t` radians (positive leans the top forward).
+pub fn Basis.tilt(b: Basis, t: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(t)
+    Basis { fw: b.fw.scale(c).sub(b.up.scale(s)), up: b.up.scale(c).add(b.fw.scale(s)), sd: b.sd }
+}
+/// Rolls a basis sideways by `t` radians.
+pub fn Basis.roll(b: Basis, t: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(t)
+    Basis { fw: b.fw, up: b.up.scale(c).add(b.sd.scale(s)), sd: b.sd.scale(c).sub(b.up.scale(s)) }
+}
+/// Turns a basis around its own up axis.
+pub fn Basis.spin(b: Basis, t: f32) -> Basis {
+    let (s, c) = std.f32.sin_cos(t)
+    Basis { fw: b.fw.scale(c).add(b.sd.scale(s)), up: b.up, sd: b.sd.scale(c).sub(b.fw.scale(s)) }
+}
+/// A point in a basis: `o` + fw * x + up * y + sd * z.
+pub fn Basis.at(b: Basis, o: V3, x: f32, y: f32, z: f32) -> V3 { o.add(b.fw.scale(x)).add(b.up.scale(y)).add(b.sd.scale(z)) }
+
+test "turning takes the short way round" {
+    assert std.f32.abs(turn(3.0, -3.0) - 0.2831853) < 0.001
+    assert std.f32.abs(turn(0.5, 0.25) + 0.25) < 0.001
+}

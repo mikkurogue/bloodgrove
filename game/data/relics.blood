@@ -1,0 +1,100 @@
+namespace bloodgame
+
+// Relics come from champions, chests, merchants and jarls. Each one changes a rule, and they all stack with each other.
+
+pub const RELICS: u64 = 43u64
+
+pub const R_MIMIR: u64 = 0u64
+pub const R_DRAUPNIR: u64 = 1u64
+pub const R_SAIL: u64 = 2u64
+pub const R_BRISING: u64 = 3u64
+pub const R_GLEIPNIR: u64 = 4u64
+pub const R_ACORN: u64 = 5u64
+pub const R_ANTLER: u64 = 6u64
+pub const R_SLEIPNIR: u64 = 7u64
+pub const R_ANDVARI: u64 = 8u64
+pub const R_HELSKOR: u64 = 9u64
+pub const R_FAFNIR: u64 = 10u64
+pub const R_HORNCHIP: u64 = 11u64
+pub const R_GLOVES: u64 = 12u64
+pub const R_BELT: u64 = 13u64
+pub const R_EYELET: u64 = 14u64
+pub const R_BONEMEAL: u64 = 15u64
+pub const R_EMBERJAR: u64 = 16u64
+pub const R_TOE: u64 = 17u64
+pub const R_TOOTH: u64 = 18u64
+pub const R_KNUCKLE: u64 = 19u64
+pub const R_NORN: u64 = 20u64
+pub const R_GOATBELL: u64 = 21u64
+pub const R_MUSHROOM: u64 = 22u64
+pub const R_SHIELDBOSS: u64 = 23u64
+pub const R_GOOSE: u64 = 24u64
+pub const R_YMIRTOOTH: u64 = 25u64
+pub const R_TINYHAT: u64 = 26u64
+pub const R_DRUM: u64 = 27u64
+pub const R_FIREWOOD: u64 = 28u64
+pub const R_BRISTLE: u64 = 29u64
+pub const R_NIDSCALE: u64 = 30u64
+pub const R_COIN: u64 = 31u64
+pub const R_IDUNN: u64 = 32u64
+pub const R_HOOD: u64 = 33u64
+pub const R_SNAKESKIN: u64 = 34u64
+pub const R_FEATHER: u64 = 35u64
+pub const R_HAND: u64 = 36u64
+pub const R_PEBBLE: u64 = 37u64
+pub const R_CANDLE: u64 = 38u64
+pub const R_BOOT: u64 = 39u64
+pub const R_SPADE: u64 = 40u64
+pub const R_MEAD: u64 = 41u64
+pub const R_DOLL: u64 = 42u64
+
+/// `rule` says exactly what it does; `flavour` does not help at all.
+pub struct RelicDef { name: str, rule: str, flavour: str, tier: u8, rune: u64 }
+
+pub const RELIC: [RelicDef; 43] = [
+    RelicDef { name: "Mimir's Head", rule: "One more card at every level", flavour: "Wise. Also a head.", tier: 2u8, rune: 19u64 }
+    RelicDef { name: "Draupnir", rule: "Every ninth kill drops silver", flavour: "It makes eight more of itself. The dwarves skimmed one.", tier: 0u8, rune: 21u64 }
+    RelicDef { name: "Scrap of Skidbladnir", rule: "+1% damage for every 1% you move faster than a jog", flavour: "The ship folds up like cloth. This bit did not unfold.", tier: 1u8, rune: 20u64 }
+    RelicDef { name: "Brisingamen", rule: "Every 12 seconds all your weapons are ready at once", flavour: "Four nights well spent.", tier: 2u8, rune: 0u64 }
+    RelicDef { name: "Shred of Gleipnir", rule: "The first blow binds champions and jarls for 2 seconds", flavour: "Made from the sound of a cat and other things you do not have.", tier: 1u8, rune: 12u64 }
+    RelicDef { name: "Ratatoskr's Acorn", rule: "+1 jump in the air, and each one drops a bomb", flavour: "The squirrel wants it back.", tier: 1u8, rune: 13u64 }
+    RelicDef { name: "Eikthyrnir's Antler", rule: "Landing from height strikes the ground around you. Higher is harder", flavour: "Twelve rivers drip from it. Bring a towel.", tier: 1u8, rune: 14u64 }
+    RelicDef { name: "Sleipnir's Shoe", rule: "Each hop on the run adds speed, with no upper limit", flavour: "One of eight.", tier: 2u8, rune: 18u64 }
+    RelicDef { name: "Andvari's Curse", rule: "+35% experience, and blows against you hurt 25% more", flavour: "The ring is cursed. The ring is also very shiny.", tier: 1u8, rune: 6u64 }
+    RelicDef { name: "Hel-Shoes", rule: "Walk back from death once, then they wear out", flavour: "For a long road. Return trips not advised.", tier: 2u8, rune: 8u64 }
+    RelicDef { name: "Fafnir's Heart", rule: "Healing past full becomes a second skin, up to half your health", flavour: "Roast well. Do not lick your thumb.", tier: 1u8, rune: 17u64 }
+    RelicDef { name: "Chip of Gjallarhorn", rule: "Levels, chests and blessings throw everything back from you", flavour: "Still loud.", tier: 0u8, rune: 11u64 }
+    RelicDef { name: "Jarngreipr", rule: "Foes fly twice as far and crash through the ones behind", flavour: "Iron gloves. One size fits Thor.", tier: 1u8, rune: 2u64 }
+    RelicDef { name: "Megingjord", rule: "The first blow against an unhurt foe deals triple", flavour: "A belt. The belt does the work.", tier: 2u8, rune: 1u64 }
+    RelicDef { name: "Huginn's Eyelet", rule: "Every fifth critical blow calls lightning", flavour: "He says he can still see out of it.", tier: 1u8, rune: 3u64 }
+    RelicDef { name: "Sack of Bone Meal", rule: "One kill in eight bursts into bone splinters", flavour: "Good for the garden.", tier: 0u8, rune: 9u64 }
+    RelicDef { name: "Jar of Embers", rule: "Burning foes explode when they die", flavour: "Lid does not fit.", tier: 1u8, rune: 5u64 }
+    RelicDef { name: "Orvandil's Toe", rule: "Chilled foes shatter when they die and cut the rest", flavour: "Thor threw the other bits into the sky.", tier: 1u8, rune: 10u64 }
+    RelicDef { name: "Vampire's Tooth", rule: "Heal 1 for every 10 kills", flavour: "From the south. They do things differently there.", tier: 0u8, rune: 11u64 }
+    RelicDef { name: "Loaded Knucklebones", rule: "+3 rerolls, and rerolled cards are finer", flavour: "They always land on the side with the hole.", tier: 0u8, rune: 13u64 }
+    RelicDef { name: "Norn's Loose Thread", rule: "A blow that leaves you under 30% slows the world for 3 seconds. Once every 40", flavour: "Do not pull.", tier: 2u8, rune: 12u64 }
+    RelicDef { name: "Bell of Tanngrisnir", rule: "Food heals twice as much, and foes drop more of it", flavour: "The goat gets better every morning.", tier: 0u8, rune: 23u64 }
+    RelicDef { name: "Suspicious Mushrooms", rule: "+30% damage, and the world gets a little strange", flavour: "The red ones.", tier: 1u8, rune: 7u64 }
+    RelicDef { name: "Iron Shield Boss", rule: "Sliding and surfing into foes hits like a ram. Speed is damage", flavour: "The rest of the shield is optional.", tier: 1u8, rune: 14u64 }
+    RelicDef { name: "Perfectly Ordinary Goose", rule: "Follows you. Bites things", flavour: "Nobody gave it to you. It chose this.", tier: 2u8, rune: 3u64 }
+    RelicDef { name: "Ymir's Milk Tooth", rule: "+40% size of everything, -8% speed", flavour: "The hills are the other ones.", tier: 1u8, rune: 1u64 }
+    RelicDef { name: "Very Small Hat", rule: "-25% size of everything, +45% damage", flavour: "It fits. That is the worst part.", tier: 1u8, rune: 10u64 }
+    RelicDef { name: "Skald's Drum", rule: "Every fourth second your blows deal double", flavour: "One. Two. Three. AXE.", tier: 1u8, rune: 11u64 }
+    RelicDef { name: "Wet Firewood", rule: "Sliding leaves burning ground behind you", flavour: "Somehow.", tier: 1u8, rune: 5u64 }
+    RelicDef { name: "Gullinbursti's Bristle", rule: "Every 30 seconds all crystals fly to you", flavour: "Glows. Smells of pork.", tier: 0u8, rune: 0u64 }
+    RelicDef { name: "Scale of Nidhogg", rule: "Wounds you open never close", flavour: "He has been chewing the same root since the start.", tier: 1u8, rune: 12u64 }
+    RelicDef { name: "Loki's Coin", rule: "Each blow deals nothing or 2.6 times the damage", flavour: "Heads he wins.", tier: 2u8, rune: 13u64 }
+    RelicDef { name: "Core of Idunn's Apple", rule: "Unhurt for 5 seconds, you heal 3 a second", flavour: "Somebody already ate the good part.", tier: 1u8, rune: 17u64 }
+    RelicDef { name: "Thief's Hood", rule: "Nisse come twice as often and carry twice as much", flavour: "Set one to catch one.", tier: 0u8, rune: 20u64 }
+    RelicDef { name: "Shed Skin of Jormungandr", rule: "Running trails venom that eats at those behind you", flavour: "Just the end of it. It took a week to drag here.", tier: 1u8, rune: 20u64 }
+    RelicDef { name: "Falcon Cloak", rule: "Hold jump to glide", flavour: "Freyja lends it out. Freyja would like it back.", tier: 0u8, rune: 7u64 }
+    RelicDef { name: "Tyr's Missing Hand", rule: "+1 projectile for every weapon, and you lose 6 armour", flavour: "Fenrir returned it. Mostly.", tier: 2u8, rune: 16u64 }
+    RelicDef { name: "Runestone Pebble", rule: "Runestones wake in half the time and bless you twice", flavour: "Says: mind the step.", tier: 1u8, rune: 21u64 }
+    RelicDef { name: "Fylgja's Candle", rule: "Your first weapon strikes again a moment later for half", flavour: "Somebody is standing behind you. It is you.", tier: 2u8, rune: 22u64 }
+    RelicDef { name: "Vidar's Old Boot", rule: "Dashing kicks foes across the field", flavour: "Made from every scrap a cobbler ever threw away.", tier: 1u8, rune: 4u64 }
+    RelicDef { name: "Grave Robber's Spade", rule: "Champions always leave a chest", flavour: "Finders, keepers, diggers, weepers.", tier: 1u8, rune: 23u64 }
+    RelicDef { name: "Bottomless Mead Horn", rule: "Each new realm: +25 health and +12% damage", flavour: "One end is in the sea. Do not ask about the taste.", tier: 1u8, rune: 20u64 }
+    RelicDef { name: "Straw Doll", rule: "Chests hold one more relic. All foes have 25% more health", flavour: "It has your face. It had it when you found it.", tier: 2u8, rune: 19u64 }
+]
+
+pub const TIER_NAME: [str; 4] = ["COMMON", "RARE", "EPIC", "MYTHIC"]

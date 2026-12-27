@@ -1,0 +1,192 @@
+namespace bloodgame
+
+fn draw_prop(mut f: Frame, o: Prop, y: f32, realm: u8, far: bool) {
+    let base = v3(o.x, y - 0.15, o.z)
+    let v = hash01((o.rot * 1000.0).to_u64())
+    let s = o.s
+    let b = basis(o.rot)
+    match o.k {
+        0 => {
+            let dead = realm == REALM_HEL || realm == REALM_MUSPEL
+            let bark = if dead { rgb(0.3, 0.29, 0.28) } else { rgb(0.9, 0.88, 0.83) }
+            let crown = b.at(base, 0.2 * s, o.h * 0.74, 0.0)
+            f.mat = MAT_LEAF
+            f.tube(base, crown, 0.23 * s, 0.1 * s, bark, 0.0, 0.0, 0.0)
+            f.tube(b.at(base, 0.08 * s, o.h * 0.4, 0.0), b.at(base, -0.75 * s, o.h * 0.66, 0.5 * s), 0.08 * s, 0.035 * s, bark, 0.0, 0.0, 0.0)
+            f.tube(b.at(base, 0.1 * s, o.h * 0.5, 0.0), b.at(base, 0.85 * s, o.h * 0.76, -0.5 * s), 0.075 * s, 0.03 * s, bark, 0.0, 0.0, 0.0)
+            if !far { for k in 0..5 { let t = 0.1 + 0.13 * k.to_f32(); let m = b.at(base, 0.27 * s * t, o.h * t, 0.0); f.tube(m, m.add(v3(0.0, 0.06 * s + 0.05 * (k % 2u64).to_f32(), 0.0)), 0.225 * s * (1.0 - 0.45 * t), 0.22 * s * (1.0 - 0.45 * t), rgb(0.13, 0.11, 0.1), 0.0, 0.0, 0.0) } }
+            if dead { for k in 0..5 { let a = k.to_f32() * 1.3 + v * 6.0; f.spike(b.at(crown, 0.0, -0.2 * s, 0.0), b.at(crown, cos(a) * 1.1 * s, 0.9 * s + 0.2 * k.to_f32() * s, sin(a) * 1.1 * s), 0.075 * s, bark, 0.0, 0.0, 0.0) } }
+            else {
+                // Blood birch: the grove gets its name from the leaves. Mostly.
+                let leaf = if realm == REALM_JOTUN { rgb(0.74, 0.8, 0.86) } else { rgb(0.68, 0.13, 0.1).mix(rgb(0.9, 0.42, 0.12), v * v) }
+                let at = [v3(0.0, 0.76, 0.0), v3(0.62, 0.9, -0.38), v3(-0.72, 0.82, 0.5), v3(-0.25, 1.05, -0.3), v3(0.7, 0.74, 0.6), v3(-0.5, 0.7, -0.66)]
+                let rr: [f32; 6] = [1.2, 0.86, 0.82, 0.76, 0.66, 0.6]
+                for k in 0..6 { if far && k > 2u64 { break }; f.shape(M_LEAF, b.at(base, at[k].x * s, at[k].y * o.h, at[k].z * s), b.spin(k.to_f32()), rr[k] * s, rr[k] * s * 0.8, rr[k] * s, leaf.mul(0.86 + 0.07 * k.to_f32()), MAT_LEAF) }
+            }
+            f.mat = 0.0
+        }
+        1 => {
+            let needle = if realm == REALM_HEL { rgb(0.16, 0.24, 0.24) } else { rgb(0.13, 0.29, 0.25).mix(rgb(0.2, 0.38, 0.26), v) }
+            let snow: f32 = if realm == REALM_JOTUN { 0.62 } else if realm == REALM_GROVE { 0.04 } else { 0.0 }
+            f.tube(base, base.add(v3(0.0, o.h * 0.35, 0.0)), 0.22 * s, 0.15 * s, rgb(0.32, 0.22, 0.16), 0.0, 0.0, 0.0)
+            let n: u64 = if far { 3u64 } else { 5u64 }
+            for k in 0..n {
+                let t = k.to_f32() / n.to_f32()
+                let c = needle.mul(0.92 + 0.16 * t).mix(rgb(0.86, 0.92, 1.0), snow * (0.45 + 0.6 * t))
+                f.shape(M_TIER, base.add(v3(0.0, o.h * (0.27 + 0.66 * t), 0.0)), b.spin(k.to_f32() * 0.37), s * (1.62 - 1.2 * t), o.h * (0.19 - 0.04 * t), s * (1.62 - 1.2 * t), c, MAT_LEAF)
+            }
+        }
+        2 => {
+            let c = if realm == REALM_MUSPEL { rgb(0.24, 0.2, 0.2) } else if realm == REALM_HEL { rgb(0.33, 0.38, 0.38) } else if realm == REALM_JOTUN { rgb(0.6, 0.67, 0.76) } else { rgb(0.5, 0.5, 0.48).mix(rgb(0.4, 0.46, 0.38), v) }
+            f.rock(base.add(v3(0.0, 0.5 * s, 0.0)), b, 1.25 * s, 0.98 * s, 1.08 * s, c, o.rot, 0.0)
+            f.rock(b.at(base, 1.05 * s, 0.22 * s, 0.5 * s), b, 0.55 * s, 0.42 * s, 0.5 * s, c.mul(0.93), o.rot + 1.0, 0.0)
+            if realm == REALM_JOTUN && !far { f.rock(base.add(v3(0.0, 1.06 * s, 0.0)), b, 0.95 * s, 0.46 * s, 0.8 * s, rgb(0.93, 0.96, 1.0), o.rot + 1.0, 0.0) }
+        }
+        3 => {
+            let q = b.tilt((v - 0.5) * 0.22)
+            let c = if realm == REALM_MUSPEL { rgb(0.26, 0.2, 0.2) } else { rgb(0.5, 0.52, 0.55) }
+            f.tube(q.at(base, 0.0, -0.1, 0.0), q.at(base, 0.0, o.h, 0.0), 0.68, 0.42, c, 0.0, 0.0, 0.0)
+            f.rock(q.at(base, 0.0, o.h, 0.0), q, 0.46, 0.32, 0.46, c, v * 5.0, 0.0)
+            if !far { let to = v3(f.cam.eye.x - o.x, 0.0, f.cam.eye.z - o.z).norm(); f.glyph((v * 24.0).to_u64(), q.at(base, 0.0, o.h * 0.6, 0.0).add(to.scale(0.55)), v3(-to.z, 0.0, to.x), v3(0.0, 1.0, 0.0), 0.8, 0.035, rgb(0.5, 0.75, 0.9), 0.5) }
+        }
+        4 => {
+            // A burial mound with a door nobody should open.
+            let c = if realm == REALM_HEL { rgb(0.24, 0.33, 0.31) } else { rgb(0.27, 0.37, 0.2) }
+            f.shape(M_SPHERE, base.add(v3(0.0, -0.3, 0.0)), b, 3.3, 2.5, 3.1, c, MAT_MATTE)
+            let door = b.at(base, 2.7, 0.0, 0.0)
+            f.obox(b.at(door, 0.0, 0.75, 0.75), b, 0.32, 0.95, 0.26, rgb(0.45, 0.46, 0.46), 0.0, 0.0)
+            f.obox(b.at(door, 0.0, 0.75, -0.75), b, 0.32, 0.95, 0.26, rgb(0.42, 0.43, 0.44), 0.0, 0.0)
+            f.obox(b.at(door, 0.0, 1.78, 0.0), b, 0.42, 0.2, 1.2, rgb(0.48, 0.49, 0.5), 0.0, 0.0)
+            f.obox(b.at(door, -0.12, 0.7, 0.0), b, 0.1, 0.85, 0.6, rgb(0.03, 0.05, 0.05), 0.0, 0.0)
+            if realm == REALM_HEL { f.glowball(b.at(door, 0.0, 0.7, 0.0), 0.12, rgb(0.3, 1.0, 0.6), 2.0) }
+            for k in 0..8 { let a = k.to_f32() * TAU / 8.0 + 0.4; f.rock(b.at(base, cos(a) * 3.1, 0.12, sin(a) * 2.9), b, 0.42, 0.34, 0.4, rgb(0.46, 0.47, 0.47), k.to_f32(), 0.0) }
+        }
+        _ => {
+            // Basalt teeth.
+            let c = rgb(0.17, 0.14, 0.15)
+            for k in 0..4 { let a = k.to_f32() * 1.7 + o.rot; let d: f32 = if k == 0u64 { 0.0 } else { 0.55 * s }; let h = o.h * (if k == 0u64 { 1.0 } else { 0.35 + 0.12 * k.to_f32() }); let r0 = base.add(v3(cos(a) * d, 0.0, sin(a) * d)); f.spike(r0, r0.add(v3(cos(a) * d * 0.7 + 0.3 * (v - 0.5) * s, h, sin(a) * d * 0.7)), 0.55 * s * (if k == 0u64 { 1.0 } else { 0.7 }), c.mul(0.9 + 0.2 * hash01(k)), 0.0, 0.0, 0.0) }
+            if !far { f.glowball(base.add(v3(0.0, 0.2, 0.0)), 0.16 * s, rgb(1.0, 0.4, 0.08), 1.6) }
+        }
+    }
+}
+
+fn site_color(a: Site) -> Rgb {
+    match a.k { 0 => rgb(0.35, 0.8, 1.0), 1 => rgb(1.0, 0.8, 0.3), 2 => rgb(1.0, 0.16, 0.12), 3 => rgb(0.8, 0.6, 1.0), 4 => rgb(0.9, 0.08, 0.3), 5 => rgb(1.0, 0.65, 0.25), _ => rgb(0.8, 0.7, 0.5) }
+}
+
+fn draw_site(mut f: Frame, s: Sim, a: Site, i: u64, t: f32) {
+    let y = ground_h(s, a.x, a.z)
+    let c = v3(a.x, y, a.z)
+    if !f.visible(c.add(v3(0.0, 2.0, 0.0)), 7.0) && a.k != SITE_GATE { return }
+    let b = basis(a.rot)
+    let col = site_color(a)
+    let pulse = 0.5 + 0.5 * sin(t * 3.0 + a.x)
+    let stone = if s.realm == REALM_MUSPEL { rgb(0.28, 0.22, 0.22) } else if s.realm == REALM_JOTUN { rgb(0.6, 0.66, 0.74) } else { rgb(0.47, 0.49, 0.52) }
+    match a.k {
+        0 => {
+            f.tube(c.add(v3(0.0, -0.3, 0.0)), c.add(v3(0.0, 3.0, 0.0)), 0.8, 0.56, stone, 0.0, 0.0, 0.0)
+            f.rock(c.add(v3(0.0, 3.05, 0.0)), b, 0.62, 0.55, 0.62, stone.mul(1.05), 1.0, 0.0)
+            for k in 0..5 { let q = k.to_f32() * TAU / 5.0; f.rock(v3(a.x + cos(q) * 1.3, y + 0.1, a.z + sin(q) * 1.3), basis(q), 0.36, 0.3, 0.4, stone.mul(0.9), q, 0.0) }
+            let lit = if a.done { 2.2 } else { 0.5 + 1.6 * a.t + 0.25 * pulse }
+            let rc = if a.done { rgb(1.0, 0.78, 0.35) } else { col }
+            for k in 0..4 { let q = k.to_f32() * PI * 0.5 + a.rot; let n = v3(cos(q), 0.0, sin(q)); if n.dot(f.cam.eye.sub(c)) > 0.0 { f.glyph(BLESS[a.v.to_u64()].rune, c.add(v3(0.0, 1.75, 0.0)).add(n.scale(0.72)), v3(-n.z, 0.0, n.x), v3(0.0, 1.0, 0.0), 1.2, 0.05, rc, lit) } }
+            f.light(c.add(v3(0.0, 2.2, 0.0)), 8.0, rc, if a.done { 0.7 } else { 1.1 + 2.0 * a.t })
+            if !a.done { f.decal(a.x, a.z, 3.4, 0.0, col, 0.8, 6.0, a.t, 0.0, 1.0); f.pillar(c.add(v3(0.0, 3.0, 0.0)), 22.0, 0.35, col, 0.3) }
+        }
+        1 => {
+            let wood = rgb(0.46, 0.27, 0.14)
+            f.obox(b.at(c, 0.0, 0.34, 0.0), b, 0.42, 0.34, 0.62, wood, 0.0, 0.0)
+            for k in 0..3 { f.obox(b.at(c, 0.0, 0.36, (k.to_f32() - 1.0) * 0.5), b, 0.44, 0.37, 0.05, IRON.mul(0.85), 0.0, 1.0) }
+            let lb = b.tilt(-a.t * 1.9)
+            let hinge = b.at(c, -0.42, 0.7, 0.0)
+            f.obox(lb.at(hinge, 0.42, 0.13, 0.0), lb, 0.44, 0.13, 0.64, wood.mul(1.12), 0.0, 0.0)
+            f.obox(lb.at(hinge, 0.42, 0.17, 0.0), lb, 0.46, 0.11, 0.09, GOLD, 0.0, 1.0)
+            if !a.done { f.glyph(0u64, b.at(c, 0.46, 0.45, 0.0), b.sd, v3(0.0, 1.0, 0.0), 0.36, 0.02, GOLD, 2.0); f.pillar(c.add(v3(0.0, 0.7, 0.0)), 14.0, 0.3, col, 0.42 + 0.1 * pulse); f.light(c.add(v3(0.0, 1.2, 0.0)), 5.0, col, 1.3) }
+            else if a.t < 1.0 || a.glow > 0.0 { f.orb(c.add(v3(0.0, 0.9, 0.0)), 1.6 * (1.0 - a.t * 0.5), col, 0.8) }
+        }
+        2 => {
+            for k in 0..6 {
+                let q = k.to_f32() * TAU / 6.0 + 0.3
+                let sx = a.x + cos(q) * 5.0
+                let sz = a.z + sin(q) * 5.0
+                let sb = v3(sx, ground_h(s, sx, sz) - 0.2, sz)
+                let tall = 2.4 + hash01(k + i * 13u64) * 1.5
+                let q2 = basis(q).tilt(0.12)
+                f.tube(sb, q2.at(sb, 0.0, tall, 0.0), 0.55, 0.34, stone, 0.0, 0.0, 0.0)
+                f.rock(q2.at(sb, 0.0, tall, 0.0), q2, 0.4, 0.34, 0.4, stone.mul(1.06), q, 0.0)
+            }
+            f.obox(c.add(v3(0.0, 0.45, 0.0)), b, 1.1, 0.55, 0.75, stone.mul(0.8), 0.0, 0.0)
+            f.obox(c.add(v3(0.0, 1.05, 0.0)), b, 1.3, 0.11, 0.95, stone.mul(0.92), 0.0, 0.0)
+            f.ball(c.add(v3(0.0, 1.3, 0.0)), 0.22, BONE, 0.0, 0.0)
+            f.glyph(8u64, c.add(v3(0.0, 2.6 + 0.12 * pulse, 0.0)), f.cam.rt, v3(0.0, 1.0, 0.0), 1.1, 0.05, col, 1.6)
+            f.light(c.add(v3(0.0, 2.4, 0.0)), 8.0, col, 1.0)
+        }
+        3 => draw_gate(mut f, s, a, c, b, t)
+        4 => {
+            // The bargain: a hand of black stone holding something red.
+            f.rock(c.add(v3(0.0, 0.2, 0.0)), b, 1.2, 0.5, 1.2, rgb(0.14, 0.1, 0.12), 2.0, 0.0)
+            for k in 0..5 { let q = k.to_f32() * TAU / 5.0; let r0 = v3(a.x + cos(q) * 0.75, y + 0.3, a.z + sin(q) * 0.75); let m = v3(a.x + cos(q) * 0.95, y + 1.35, a.z + sin(q) * 0.95); f.tube(r0, m, 0.24, 0.17, rgb(0.16, 0.11, 0.13), 0.0, 0.0, 0.0); f.spike(m, v3(a.x + cos(q) * 0.35, y + 2.1, a.z + sin(q) * 0.35), 0.18, rgb(0.19, 0.12, 0.14), 0.0, 0.0, 0.0) }
+            if !a.done { f.shape(M_GEM, c.add(v3(0.0, 1.45 + 0.08 * pulse, 0.0)), basis(t), 0.32, 0.5, 0.32, col, MAT_ICE); f.glowball(c.add(v3(0.0, 1.45, 0.0)), 0.2, col, 2.6); f.light(c.add(v3(0.0, 1.8, 0.0)), 7.0, col, 2.2); f.decal(a.x, a.z, 2.8, 0.0, col, 0.7, 6.0, a.t, 0.0, 1.0); f.pillar(c.add(v3(0.0, 2.0, 0.0)), 16.0, 0.3, col, 0.28) }
+        }
+        5 => {
+            // A stall that was not there yesterday. The trader is mostly hat.
+            for k in 0..4 { let x: f32 = if k < 2u64 { 0.9 } else { -0.9 }; let z: f32 = if k % 2u64 == 0u64 { 1.3 } else { -1.3 }; f.tube(b.at(c, x, 0.0, z), b.at(c, x, 2.3 - x * 0.25, z), 0.06, 0.05, WOOD, 0.0, 0.0, 0.0) }
+            for k in 0..6 { let z = (k.to_f32() - 2.5) * 0.52; f.obox(b.tilt(0.25).at(b.at(c, 0.0, 2.36, z), 0.0, 0.0, 0.0), b.tilt(0.25), 1.25, 0.035, 0.26, if k % 2u64 == 0u64 { rgb(0.68, 0.14, 0.12) } else { rgb(0.88, 0.82, 0.7) }, 0.0, 0.0) }
+            f.obox(b.at(c, 0.85, 0.5, 0.0), b, 0.35, 0.5, 1.2, rgb(0.42, 0.27, 0.15), 0.0, 0.0)
+            for k in 0..3 { f.shape(M_GEM, b.at(c, 0.85, 1.22, (k.to_f32() - 1.0) * 0.6), basis(t + k.to_f32()), 0.13, 0.2, 0.13, [rgb(1.0, 0.4, 0.3), rgb(0.4, 0.9, 1.0), rgb(0.9, 0.8, 0.3)][k], MAT_ICE) }
+            let m = b.at(c, 0.1, 0.0, 0.0)
+            f.tube(m, m.add(v3(0.0, 1.15, 0.0)), 0.42, 0.22, rgb(0.26, 0.24, 0.34), 0.0, 0.0, 0.0)
+            f.ball(m.add(v3(0.0, 1.35, 0.0)), 0.2, DARK, 0.0, 0.0)
+            f.tube(m.add(v3(0.0, 1.46, 0.0)), m.add(v3(0.0, 1.5, 0.0)), 0.62, 0.58, rgb(0.24, 0.22, 0.3), 0.0, 0.0, 0.0)
+            f.spike(m.add(v3(0.0, 1.5, 0.0)), b.at(m, -0.25, 2.1, 0.0), 0.28, rgb(0.24, 0.22, 0.3), 0.0, 0.0, 0.0)
+            f.eye(b.at(m, 0.18, 1.36, 0.0), 0.05, rgb(1.0, 0.8, 0.3))
+            let lamp = b.at(c, 0.95, 1.95, 1.3)
+            f.glowball(lamp, 0.13, rgb(1.0, 0.65, 0.25), 2.6)
+            f.light(lamp, 8.0, rgb(1.0, 0.6, 0.25), 2.4)
+            f.pillar(c.add(v3(0.0, 2.6, 0.0)), 14.0, 0.25, col, 0.22)
+        }
+        6 => if !a.done {
+            let u = rgb(0.6, 0.36, 0.22).mix(rgb(0.45, 0.42, 0.4), hash01(i))
+            f.ell(c.add(v3(0.0, 0.36, 0.0)), b, 0.3, 0.36, 0.3, u, 0.0, 0.0)
+            f.tube(c.add(v3(0.0, 0.62, 0.0)), c.add(v3(0.0, 0.82, 0.0)), 0.17, 0.21, u.mul(0.9), 0.0, 0.0, 0.0)
+            f.tube(c.add(v3(0.0, 0.42, 0.0)), c.add(v3(0.0, 0.47, 0.0)), 0.31, 0.3, u.mul(1.5), 0.0, 0.0, 0.0)
+        }
+        _ => {
+            // Loose earth and a crooked stick. That is all the help there is.
+            for k in 0..5 { let q = k.to_f32() * 1.3; f.rock(b.at(c, cos(q) * 0.5, 0.02, sin(q) * 0.5), b, 0.4, 0.13, 0.35, rgb(0.27, 0.19, 0.13), q, 0.0) }
+            if !a.done { f.tube(c, b.tilt(0.3).at(c, 0.0, 0.9, 0.0), 0.04, 0.03, WOOD, 0.0, 0.0, 0.0); f.tube(b.tilt(0.3).at(c, 0.0, 0.62, -0.2), b.tilt(0.3).at(c, 0.0, 0.66, 0.2), 0.03, 0.03, WOOD, 0.0, 0.0, 0.0); if a.t > 0.0 { f.decal(a.x, a.z, 1.5, 0.0, rgb(1.0, 0.8, 0.4), 0.7, 6.0, a.t, 0.0, 1.0) } }
+        }
+    }
+}
+
+/// The Bifrost gate: two leaning stones that hold up an arc of light once the way is open.
+fn draw_gate(mut f: Frame, s: Sim, a: Site, c: V3, b: Basis, t: f32) {
+    if !f.visible(c.add(v3(0.0, 4.0, 0.0)), 30.0) { return }
+    let stone = rgb(0.36, 0.37, 0.44)
+    for k in 0..2 {
+        let sg: f32 = if k == 0u64 { 1.0 } else { -1.0 }
+        for j in 0..5 {
+            let q = j.to_f32() * 0.3
+            let p = b.at(c, 0.0, sin(q) * 4.6, cos(q) * 3.2 * sg)
+            f.rock(p, b.roll(q * sg), 0.62, 0.8, 0.58, stone.mul(0.92 + 0.05 * j.to_f32()), j.to_f32() + 0.5, 0.0)
+        }
+        f.glyph(22u64, b.at(c, 0.68, 1.7, 3.0 * sg), b.sd, v3(0.0, 1.0, 0.0), 0.8, 0.045, rgb(0.75, 0.6, 1.0), if s.boss_down { 2.6 } else { 0.8 })
+    }
+    if s.boss_down {
+        // The bridge itself, climbing out of the world.
+        let dir = b.fw.scale(-1.0)
+        let prev = c.add(v3(0.0, 0.2, 0.0))
+        for k in 1..26 {
+            let q = k.to_f32()
+            let p = c.add(dir.scale(q * 4.0)).add(v3(0.0, 0.2 + q * 1.4 + q * q * 0.045, 0.0))
+            f.quad([prev.sub(b.sd.scale(2.3)), prev.add(b.sd.scale(2.3)), p.add(b.sd.scale(2.3)), p.sub(b.sd.scale(2.3))], WHITE, 0.8 * (1.0 - q / 27.0), 3.0, 0.75)
+            prev = p
+        }
+        f.light(c.add(v3(0.0, 2.5, 0.0)), 14.0, rgb(0.8, 0.7, 1.0), 3.2)
+        f.decal(a.x, a.z, 3.6, 0.0, rgb(0.8, 0.7, 1.0), 0.9, 6.0, a.t, 0.0, 1.0)
+    } else if !s.boss_up {
+        f.decal(a.x, a.z, 3.6, 0.0, rgb(1.0, 0.25, 0.2), 0.7, 6.0, a.t, 0.0, 1.0)
+        f.light(c.add(v3(0.0, 2.5, 0.0)), 9.0, rgb(0.6, 0.45, 1.0), 1.0 + a.t * 2.0)
+        f.pillar(c.add(v3(0.0, 4.6, 0.0)), 30.0, 0.5, rgb(0.7, 0.5, 1.0), 0.3)
+    }
+}

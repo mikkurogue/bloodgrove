@@ -1,0 +1,10 @@
+Package {
+    name: "engine"
+    version: "0.1.0"
+    ffi: .Some { value: Ffi {
+        symbols: ["eng_*"]
+        common: Link { c_sources: ["engine.c"], include_dirs: ["vendor/include"], c_flags: ["-std=c23", "-O2"] }
+        windows: Link { libs: ["SDL3", "wgpu_native"], ld_flags: ["-Lvendor/lib"] }
+        linux: Link { libs: ["SDL3", "wgpu_native", "m", "dl", "pthread"], ld_flags: ["-Lvendor/lib"] }
+    } }
+}

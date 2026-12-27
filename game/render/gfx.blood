@@ -1,0 +1,248 @@
+namespace bloodgame
+
+// Turns shapes into instances of a few shared unit meshes. Models speak in ellipsoids, tubes and spikes;
+// the engine only ever sees sorted rows of transforms.
+
+@derive(Copy)
+pub struct Rgb { r: f32, g: f32, b: f32 }
+pub fn rgb(r: f32, g: f32, b: f32) -> Rgb { Rgb { r, g, b } }
+pub fn Rgb.mul(c: Rgb, k: f32) -> Rgb { Rgb { r: c.r * k, g: c.g * k, b: c.b * k } }
+pub fn Rgb.mix(a: Rgb, b: Rgb, t: f32) -> Rgb { Rgb { r: lerp(a.r, b.r, t), g: lerp(a.g, b.g, t), b: lerp(a.b, b.b, t) } }
+pub const WHITE: Rgb = Rgb { r: 1.0, g: 1.0, b: 1.0 }
+
+pub const M_CHUNK: u64 = 0u64
+pub const M_SPHERE: u64 = 1u64
+pub const M_SPHERE_LO: u64 = 2u64
+pub const M_TUBE: u64 = 3u64
+pub const M_TUBE_LO: u64 = 4u64
+pub const M_BOX: u64 = 5u64
+pub const M_CONE: u64 = 6u64
+pub const M_ROCK: u64 = 7u64
+pub const M_ROCK2: u64 = 8u64
+pub const M_TIER: u64 = 9u64
+pub const M_LEAF: u64 = 10u64
+pub const M_GEM: u64 = 11u64
+pub const M_TERRAIN: u64 = 12u64
+pub const MESHES: u64 = 12u64
+/// near: camera and the two close shadow maps; mid: camera and the two far ones; far: camera and the last; unseen: only casts.
+const CLASSES: u64 = 5u64
+const BITS: [u32; 5] = [7u32, 13u32, 9u32, 6u32, 1u32]
+
+pub const MAT_MATTE: f32 = 0.0
+pub const MAT_METAL: f32 = 1.0
+pub const MAT_LEAF: f32 = 2.0
+pub const MAT_ICE: f32 = 3.0
+pub const MAT_SPIRIT: f32 = 4.0
+pub const MAT_SKIN: f32 = 5.0
+
+@derive(Copy)
+pub struct Cam { eye: V3, fw: V3, rt: V3, up: V3, tan: f32, aspect: f32, near: f32 }
+
+pub struct Frame {
+    bins: Vec<Vec<engine.Inst>> = []
+    insts: Vec<engine.Inst> = []
+    draws: Vec<u32> = []
+    solid: Vec<f32> = []
+    blend: Vec<f32> = []
+    decals: Vec<f32> = []
+    lights: Vec<f32> = []
+    grid: Vec<u32> = []
+    cam: Cam = Cam { eye: V3 { x: 0.0, y: 2.0, z: 0.0 }, fw: V3 { x: 1.0, y: 0.0, z: 0.0 }, rt: V3 { x: 0.0, y: 0.0, z: 1.0 }, up: V3 { x: 0.0, y: 1.0, z: 0.0 }, tan: 0.6, aspect: 1.7, near: 0.1 }
+    /// Where the shapes that follow go, how solid they are and what they are made of.
+    cls: u64 = 0u64
+    fade: f32 = 1.0
+    mat: f32 = 0.0
+    glow: f32 = 0.0
+    lo: bool = false
+    time: f32 = 0.0
+    vw: Vec<V3> = []
+}
+
+pub fn Frame.begin(mut f: Frame, cam: Cam, time: f32) {
+    while f.bins.len() < MESHES * CLASSES { let v: Vec<engine.Inst> = []; f.bins.push(v) }
+    for b in mut f.bins { b.clear() }
+    f.solid.clear()
+    f.blend.clear()
+    f.decals.clear()
+    f.lights.clear()
+    f.cam = cam
+    f.time = time
+    f.fade = 1.0
+    f.mat = 0.0
+    f.glow = 0.0
+    f.lo = false
+}
+
+/// Decides which passes a model at `p` belongs to. False means nobody can see it or its shadow.
+pub fn Frame.visible(mut f: Frame, p: V3, r: f32) -> bool {
+    let d = p.sub(f.cam.eye)
+    let z = d.dot(f.cam.fw)
+    let x = std.f32.abs(d.dot(f.cam.rt))
+    let y = std.f32.abs(d.dot(f.cam.up))
+    let ty = f.cam.tan
+    let tx = ty * f.cam.aspect
+    let seen = z > -r && x < z * tx + r * std.f32.sqrt(1.0 + tx * tx) && y < z * ty + r * std.f32.sqrt(1.0 + ty * ty)
+    f.lo = z > 26.0 + r * 4.0
+    f.cls = if !seen { 3u64 } else if z < 13.0 { 0u64 } else if z < 40.0 { 1u64 } else { 2u64 }
+    if seen { return true }
+    d.dot(d) < 420.0
+}
+/// Rough size on screen: 1 fills the height.
+pub fn Frame.scale(f: Frame, p: V3, r: f32) -> f32 { r / (fmax(p.sub(f.cam.eye).len(), 0.5) * f.cam.tan) }
+
+fn Frame.put(mut f: Frame, m: u64, c: V3, a: V3, b: V3, w: V3, col: Rgb, flash: f32, taper: f32, mat: f32, emit: f32) {
+    f.bins[m * CLASSES + f.cls].push(engine.Inst { ax: a.x, ay: a.y, az: a.z, x: c.x, bx: b.x, by: b.y, bz: b.z, y: c.y, cx: w.x, cy: w.y, cz: w.z, z: c.z, r: col.r * col.r, g: col.g * col.g, b: col.b * col.b, a: f.fade, emit: fmax(emit, f.glow), flash, taper, mat: if f.mat > 0.0 { f.mat } else { mat } })
+}
+fn metal(spec: f32) -> f32 { if spec > 0.55 { MAT_METAL } else { MAT_MATTE } }
+
+/// An ellipsoid with half-axes a, b, c.
+pub fn Frame.blob(mut f: Frame, p: V3, a: V3, b: V3, c: V3, col: Rgb, flash: f32, spec: f32, emit: f32) {
+    f.put(if f.lo { M_SPHERE_LO } else { M_SPHERE }, p, a, b, c, col, flash, 0.0, metal(spec), emit)
+}
+pub fn Frame.ell(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, flash: f32, spec: f32) { f.blob(p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, flash, spec, 0.0) }
+pub fn Frame.ball(mut f: Frame, p: V3, r: f32, col: Rgb, flash: f32, spec: f32) {
+    f.put(M_SPHERE_LO, p, v3(r, 0.0, 0.0), v3(0.0, r, 0.0), v3(0.0, 0.0, r), col, flash, 0.0, metal(spec), 0.0)
+}
+/// A ball of light. Bloom does the rest.
+pub fn Frame.glowball(mut f: Frame, p: V3, r: f32, col: Rgb, emit: f32) {
+    f.put(M_SPHERE_LO, p, v3(r, 0.0, 0.0), v3(0.0, r, 0.0), v3(0.0, 0.0, r), col, 0.0, 0.0, 0.0, emit)
+}
+pub fn Frame.eye(mut f: Frame, p: V3, r: f32, col: Rgb) { f.glowball(p, r, col, 2.6) }
+
+fn perp(d: V3) -> V3 { (if std.f32.abs(d.y) < 0.9 { v3(0.0, 1.0, 0.0) } else { v3(1.0, 0.0, 0.0) }).cross(d).norm() }
+/// A tapered cylinder from a to b.
+pub fn Frame.tube(mut f: Frame, a: V3, b: V3, ra: f32, rb: f32, col: Rgb, flash: f32, spec: f32, emit: f32) {
+    let ax = b.sub(a)
+    let l = ax.len()
+    if l < 0.0001 { return }
+    let d = ax.scale(1.0 / l)
+    let u = perp(d)
+    f.put(if f.lo { M_TUBE_LO } else { M_TUBE }, a.add(b).scale(0.5), u.scale(ra), ax.scale(0.5), d.cross(u).scale(ra), col, flash, fmax(rb / ra, 0.001), metal(spec), emit)
+}
+/// A muscled limb between two joints.
+pub fn Frame.limb(mut f: Frame, a: V3, b: V3, ra: f32, rb: f32, col: Rgb, flash: f32) {
+    let ax = b.sub(a)
+    let l = ax.len()
+    if l < 0.0001 { return }
+    let d = ax.scale(1.0 / l)
+    let r = (ra + rb) * 0.5
+    let u = perp(d)
+    f.blob(a.add(b).scale(0.5).add(d.scale((rb - ra) * 0.3)), u.scale(r * 1.08), d.scale(l * 0.5 + r * 0.7), d.cross(u).scale(r), col, flash, 0.0, 0.0)
+}
+pub fn Frame.spike(mut f: Frame, a: V3, b: V3, r: f32, col: Rgb, flash: f32, spec: f32, emit: f32) {
+    let ax = b.sub(a)
+    let l = ax.len()
+    if l < 0.0001 { return }
+    let d = ax.scale(1.0 / l)
+    let u = perp(d)
+    f.put(M_CONE, a.add(b).scale(0.5), u.scale(r), ax.scale(0.5), d.cross(u).scale(r), col, flash, 0.0, metal(spec), emit)
+}
+pub fn Frame.obox(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, flash: f32, spec: f32) {
+    f.put(M_BOX, p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, flash, 0.0, metal(spec), 0.0)
+}
+pub fn Frame.rock(mut f: Frame, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, seed: f32, flash: f32) {
+    let q = b.spin(seed * 1.7)
+    f.put(if seed - (seed / 2.0).to_u64().to_f32() * 2.0 > 1.0 { M_ROCK } else { M_ROCK2 }, p, q.fw.scale(x), q.up.scale(y), q.sd.scale(z), col, flash, 0.0, 0.0, 0.0)
+}
+pub fn Frame.shape(mut f: Frame, m: u64, p: V3, b: Basis, x: f32, y: f32, z: f32, col: Rgb, mat: f32) { f.put(m, p, b.fw.scale(x), b.up.scale(y), b.sd.scale(z), col, 0.0, 0.0, mat, 0.0) }
+
+pub fn Frame.tri(mut f: Frame, p: V3, n: V3, col: Rgb, a: f32, emit: f32, flash: f32) {
+    let v = [p.x, p.y, p.z, n.x, n.y, n.z, col.r * col.r, col.g * col.g, col.b * col.b, a, emit, flash]
+    for q in v { f.solid.push(q) }
+}
+/// Two-sided cloth over the grid of points in `f.vw`.
+pub fn Frame.cloth(mut f: Frame, cols: u64, rows: u64, outer: Rgb, trim: Rgb, trim_from: u64, flash: f32) {
+    if f.cls > 1u64 { return }
+    for r in 0..rows - 1u64 {
+        for c in 0..cols - 1u64 {
+            for q in [0u64, 1u64, 2u64, 0u64, 2u64, 3u64] {
+                let rr = if q >= 2u64 { r + 1u64 } else { r }
+                let cc = if q == 1u64 || q == 2u64 { c + 1u64 } else { c }
+                let p = f.vw[rr * cols + cc]
+                let l = f.vw[rr * cols + (if cc > 0u64 { cc - 1u64 } else { cc })]
+                let g = f.vw[rr * cols + (if cc + 1u64 < cols { cc + 1u64 } else { cc })]
+                let u = f.vw[(if rr > 0u64 { rr - 1u64 } else { rr }) * cols + cc]
+                let d = f.vw[(if rr + 1u64 < rows { rr + 1u64 } else { rr }) * cols + cc]
+                f.tri(p, g.sub(l).cross(d.sub(u)).norm(), if r + 1u64 >= trim_from { trim } else { outer }, f.fade, 0.0, flash)
+            }
+        }
+    }
+}
+
+/// A see-through triangle corner: `kind` is the look (1 lightning, 2 blade, 3 bifrost, 4 pillar, 5 orb).
+fn Frame.bv(mut f: Frame, p: V3, u: f32, v: f32, col: Rgb, a: f32, kind: f32, add: f32) {
+    let q = [p.x, p.y, p.z, u, v, 0.0, col.r, col.g, col.b, a, kind, add]
+    for e in q { f.blend.push(e) }
+}
+pub fn Frame.quad(mut f: Frame, p: [V3; 4], col: Rgb, a: f32, kind: f32, add: f32) {
+    f.bv(p[0], 0.0, 0.0, col, a, kind, add)
+    f.bv(p[1], 1.0, 0.0, col, a, kind, add)
+    f.bv(p[2], 1.0, 1.0, col, a, kind, add)
+    f.bv(p[0], 0.0, 0.0, col, a, kind, add)
+    f.bv(p[2], 1.0, 1.0, col, a, kind, add)
+    f.bv(p[3], 0.0, 1.0, col, a, kind, add)
+}
+/// A soft light in the air, always facing the camera.
+pub fn Frame.orb(mut f: Frame, p: V3, r: f32, col: Rgb, a: f32) {
+    let x = f.cam.rt.scale(r)
+    let y = f.cam.up.scale(r)
+    f.quad([p.sub(x).sub(y), p.add(x).sub(y), p.add(x).add(y), p.sub(x).add(y)], col, a, 5.0, 1.0)
+}
+/// A ribbon of light from a to b that turns to face the camera.
+pub fn Frame.ribbon(mut f: Frame, a: V3, b: V3, w: f32, col: Rgb, alpha: f32, kind: f32) {
+    let side = b.sub(a).cross(f.cam.eye.sub(a)).norm().scale(w)
+    f.quad([a.sub(side), a.add(side), b.add(side), b.sub(side)], col, alpha, kind, 1.0)
+}
+/// A tall shaft of light that marks a place.
+pub fn Frame.pillar(mut f: Frame, p: V3, h: f32, w: f32, col: Rgb, a: f32) { f.ribbon(p, p.add(v3(0.0, h, 0.0)), w, col, a, 4.0) }
+
+pub fn Frame.decal(mut f: Frame, x: f32, z: f32, r: f32, rot: f32, col: Rgb, a: f32, kind: f32, t: f32, p: f32, add: f32) {
+    if f.decals.len() > 6000u64 { return }
+    let q = [x, z, r, rot, col.r, col.g, col.b, a, kind, t, p, add]
+    for e in q { f.decals.push(e) }
+}
+pub fn Frame.light(mut f: Frame, p: V3, r: f32, col: Rgb, k: f32) {
+    if f.lights.len() >= 1600u64 { return }
+    let q = [p.x, p.y, p.z, r, col.r * k, col.g * k, col.b * k, 0.0]
+    for e in q { f.lights.push(e) }
+}
+/// Draws a rune with bars of light or stone.
+pub fn Frame.glyph(mut f: Frame, r: u64, p: V3, rt: V3, up: V3, size: f32, w: f32, col: Rgb, emit: f32) {
+    for i in 0..rune_strokes(r) {
+        let (x0, y0, x1, y1) = rune_stroke(r, i)
+        let a = p.add(rt.scale((x0 - 0.5) * size)).add(up.scale((0.5 - y0) * size))
+        let b = p.add(rt.scale((x1 - 0.5) * size)).add(up.scale((0.5 - y1) * size))
+        f.tube(a, b, w, w, col, 0.0, 0.0, emit)
+    }
+}
+
+const LG: u64 = 32u64
+pub const LG_CELL: f32 = 4.0
+/// Sorts the lights into a grid around the camera's focus, and the instances into one list with its draw calls.
+pub fn Frame.finish(mut f: Frame, ox: f32, oz: f32) {
+    if f.grid.len() == 0u64 { for _ in 0..LG * LG * 8u64 { f.grid.push(4294967295u32) } }
+    for g in mut f.grid { g = 4294967295u32 }
+    let n = f.lights.len() / 8u64
+    for i in 0..n {
+        let x = (f.lights[i * 8u64] - ox) / LG_CELL
+        let z = (f.lights[i * 8u64 + 2u64] - oz) / LG_CELL
+        let r = f.lights[i * 8u64 + 3u64] / LG_CELL
+        if x + r < 0.0 || z + r < 0.0 || x - r >= 32.0 || z - r >= 32.0 { continue }
+        for cz in fmax(z - r, 0.0).to_u64()..=fmin(z + r, 31.0).to_u64() {
+            for cx in fmax(x - r, 0.0).to_u64()..=fmin(x + r, 31.0).to_u64() {
+                for k in 0..8 { let at = (cz * LG + cx) * 8u64 + k; if f.grid[at] == 4294967295u32 { f.grid[at] = i.to_u32(); break } }
+            }
+        }
+    }
+    f.insts.clear()
+    f.draws.clear()
+    for m in 0..MESHES {
+        for c in 0..CLASSES {
+            let count = f.bins[m * CLASSES + c].len()
+            if count == 0u64 { continue }
+            for q in [m.to_u32(), f.insts.len().to_u32(), count.to_u32(), BITS[c]] { f.draws.push(q) }
+            f.insts.append_copy(f.bins[m * CLASSES + c])
+        }
+    }
+    for q in [M_TERRAIN.to_u32(), 0u32, 1u32, 31u32] { f.draws.push(q) }
+}

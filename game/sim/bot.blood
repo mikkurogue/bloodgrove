@@ -1,0 +1,100 @@
+namespace bloodgame
+
+// A stand-in for a player: keeps moving, walks out of marked ground, picks up crystals and follows a build.
+// The balance runs and the smoke test both use it, so it only sees what a player sees.
+
+pub struct Bot { ang: f32 = 0.0, side: f32 = 1.0, t: f32 = 0.0 }
+
+pub fn bot_think(s: Sim, mut b: Bot) -> Input {
+    if s.mode == .Cards { return Input { pick: bot_pick(s) } }
+    if s.mode != .Playing { return Input {} }
+    let best: f32 = -1.0e9
+    let ba: f32 = b.ang
+    // Look sixteen ways, half a second ahead, and like the one that hurts least.
+    let who = around(s, s.px, s.pz, 9.0)
+    let goal = bot_goal(s)
+    for k in 0..16 {
+        let a = k.to_f32() * TAU / 16.0
+        let score: f32 = -0.25 * std.f32.abs(turn(b.ang, a))
+        for step in 1..4 {
+            let r = step.to_f32() * 1.7
+            let x = s.px + cos(a) * r
+            let z = s.pz + sin(a) * r
+            if hyp(x, z) > WORLD_R - 2.0 { score -= 6.0 }
+            let w = wet_at(s, x, z)
+            if w == 2u8 { score -= 14.0 }
+            if w == 3u8 { score -= 3.0 }
+            for i in who {
+                let f = s.foes[i.to_u64()]
+                let d = hyp(f.x + f.vx * 0.2 - x, f.z + f.vz * 0.2 - z) - f.r
+                if d < 1.7 && f.spawn < 0.3 { score -= (1.7 - d) * (if is_big(f.k) { 5.0 } else { 2.2 }) }
+            }
+            for q in s.zones {
+                if q.shape == Z_WAVE { continue }
+                let d = hyp(q.x - x, q.z - z)
+                let inside = if q.shape == Z_CIRCLE { d < q.r + 0.6 } else if q.shape == Z_WEDGE { d < q.r + 0.6 && std.f32.abs(turn(q.rot, angle_to(q.x, q.z, x, z))) < q.p + 0.2 } else {
+                    let al = (x - q.x) * cos(q.rot) + (z - q.z) * sin(q.rot)
+                    al > 0.0 && al < q.r && std.f32.abs((z - q.z) * cos(q.rot) - (x - q.x) * sin(q.rot)) < q.p + 0.8
+                }
+                if inside { score -= 5.0 }
+            }
+            for d in s.darts { if d.r > 0.0 && dist2(d.x + d.vx * 0.12 * step.to_f32(), d.z + d.vz * 0.12 * step.to_f32(), x, z) < 1.4 { score -= 5.0 } }
+            for p in s.pools { if p.foe && p.k == POOL_FIRE && dist2(p.x, p.z, x, z) < sq(p.r + 0.3) { score -= 2.5 } }
+        }
+        score += 1.9 * cos(turn(a, angle_to(s.px, s.pz, goal.x, goal.z)))
+        if score > best { best = score; ba = a }
+    }
+    b.ang = ba
+    let near = hyp(goal.x - s.px, goal.z - s.pz)
+    let rest = goal.y > 0.0 && near < 1.0 && best > -1.0
+    let wave = s.zones.any { q => q.shape == Z_WAVE && q.t > 0.0 && std.f32.abs(hyp(s.px - q.x, s.pz - q.z) - q.r * q.t / q.dur) < 2.6 }
+    let packed = who.count { i => dist2(s.foes[i.to_u64()].x, s.foes[i.to_u64()].z, s.px, s.pz) < 30.0 }
+    let boss = s.foes.any { f => is_boss(f.k) && f.rank > 1u8 && f.spawn <= 0.0 }
+    Input {
+        mx: if rest { 0.0 } else { cos(ba) }
+        mz: if rest { 0.0 } else { sin(ba) }
+        jump: s.ground && (wave || best < -9.0)
+        hold: true
+        slide: !rest && s.ground && hyp(s.vx, s.vz) > 9.0 && best > 0.0 && near > 12.0
+        dash: best < -4.0
+        power: packed > 24u64 || (s.hp < s.st.maxhp * 0.35 && packed > 6u64) || (boss && s.bomb > 2u32)
+    }
+}
+
+/// Where to go: a site that is safe to reach, or the nearest crystals. y > 0 means stand still there.
+fn bot_goal(s: Sim) -> V3 {
+    let bx: f32 = -s.px * 0.3 + cos(s.time * 0.2) * 20.0
+    let bz: f32 = -s.pz * 0.3 + sin(s.time * 0.2) * 20.0
+    let bd: f32 = 1.0e9
+    let stand: f32 = 0.0
+    for d in s.drops { let e = dist2(d.x, d.z, s.px, s.pz) * (if d.k == DR_FOOD && s.hp < s.st.maxhp * 0.6 { 0.05 } else { 1.0 }); if e < bd && e < 500.0 { bd = e; bx = d.x; bz = d.z } }
+    let boss = s.foes.any { f => is_boss(f.k) }
+    for a in s.sites {
+        if a.done || boss { continue }
+        let want: f32 = match a.k { SITE_CHEST => 0.35, SITE_STONE => 0.7, SITE_URN => 1.4, SITE_GATE => if s.boss_down && s.rt > 420.0 { 0.01 } else { 0.0 }, SITE_TRADER => if s.silver > 60u32 && a.t >= 0.0 { 0.8 } else { 0.0 }, _ => 0.0 }
+        if want <= 0.0 { continue }
+        let e = dist2(a.x, a.z, s.px, s.pz) * want
+        if e < bd { bd = e; bx = a.x; bz = a.z; stand = if a.k == SITE_STONE || a.k == SITE_GATE || a.k == SITE_TRADER { 1.0 } else { 0.0 } }
+    }
+    v3(bx, stand, bz)
+}
+
+fn bot_pick(s: Sim) -> u8 {
+    let best: f32 = -1.0
+    let at: u64 = 0u64
+    for i in 0..s.cards.len() {
+        let c = s.cards[i]
+        let v: f32 = match c.k {
+            CARD_EVOLVE => 100.0
+            CARD_WEAPON => if s.weapons[c.id] > 0u32 { 8.0 + s.weapons[c.id].to_f32() } else if s.order.len() < 4u64 { 9.5 } else { 1.0 }
+            CARD_PASSIVE => {
+                let key = s.order.any { w => WEAPON[w].key == c.id }
+                (if key && s.passives[c.id] == 0u32 { 14.0 } else { 6.0 }) + PASSIVE[c.id].tier.to_f32() * 2.0 + (if c.id == P_FURY || c.id == P_TROLL { 1.5 } else { 0.0 })
+            }
+            CARD_RELIC => if s.why == WHY_TRADE && s.silver < relic_price(c.id) { -5.0 } else { 5.0 + RELIC[c.id].tier.to_f32() + hash01(c.id + s.tick) }
+            _ => 3.0 + hash01(c.id + s.setup.seed)
+        }
+        if v > best { best = v; at = i }
+    }
+    if best < 0.0 { PICK_SKIP } else { at.to_u8() }
+}

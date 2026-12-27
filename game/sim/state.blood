@@ -1,0 +1,437 @@
+namespace bloodgame
+
+// Everything a run is made of. The simulation reads and writes only this, in fixed steps,
+// so a seed and a list of inputs always replay to the same run. Rendering and sound only look.
+
+pub const DT: f32 = 0.016666668
+pub const TICKS: u64 = 60u64
+pub const WORLD_R: f32 = 88.0
+pub const MAX_FOES: u64 = 520u64
+pub const MAX_DROPS: u64 = 900u64
+
+// Where damage came from: 0..12 are the weapons.
+pub const SRC_THUNDER: u8 = 13u8
+pub const SRC_BURN: u8 = 14u8
+pub const SRC_BLEED: u8 = 15u8
+pub const SRC_THORNS: u8 = 16u8
+pub const SRC_HEL: u8 = 17u8
+pub const SRC_RAM: u8 = 18u8
+pub const SRC_RELIC: u8 = 19u8
+pub const SRC_GOOSE: u8 = 20u8
+pub const SRC_COUNT: u64 = 21u64
+
+@derive(Copy, Eq) pub enum Mode { Playing, Cards, Dying, Dead, Won }
+
+/// One tick of player intent, in world space, so replays do not depend on a camera.
+@derive(Copy)
+pub struct Input {
+    mx: f32 = 0.0
+    mz: f32 = 0.0
+    jump: bool = false
+    hold: bool = false
+    slide: bool = false
+    dash: bool = false
+    power: bool = false
+    /// A card to take, or one of the `PICK_` codes.
+    pick: u8 = 255u8
+}
+pub const PICK_REROLL: u8 = 10u8
+pub const PICK_SKIP: u8 = 11u8
+pub const PICK_NONE: u8 = 255u8
+
+@derive(Copy)
+pub struct Foe {
+    id: u32
+    k: u8
+    x: f32
+    z: f32
+    /// Height above the ground.
+    y: f32 = 0.0
+    vx: f32 = 0.0
+    vz: f32 = 0.0
+    /// Being thrown.
+    kx: f32 = 0.0
+    kz: f32 = 0.0
+    hp: f32
+    maxhp: f32
+    r: f32
+    age: f32 = 0.0
+    st: u8 = 0u8
+    t: f32 = 0.0
+    t2: f32 = 0.0
+    face: f32 = 0.0
+    aim: f32 = 0.0
+    seed: f32 = 0.0
+    spawn: f32 = 0.7
+    flash: f32 = 0.0
+    squash: f32 = 0.0
+    bleed: f32 = 0.0
+    bleed_t: f32 = 0.0
+    burn: f32 = 0.0
+    burn_t: f32 = 0.0
+    chill_t: f32 = 0.0
+    freeze_t: f32 = 0.0
+    hx: f32 = 0.0
+    hz: f32 = 0.0
+    tx: f32 = 0.0
+    tz: f32 = 0.0
+    /// Damage over time, waiting to be shown as one number.
+    acc: f32 = 0.0
+    acc_t: f32 = 0.4
+    /// The last sweep that struck this foe.
+    mark: u32 = 0u32
+    carry: u32 = 0u32
+    phase: u8 = 0u8
+    pat: u8 = 0u8
+    champion: bool = false
+    /// A jarl or the realm's guardian: 1 jarl, 2 guardian, 3 Ragnarok.
+    rank: u8 = 0u8
+    bound: bool = false
+    dead: bool = false
+}
+
+@derive(Copy)
+pub struct Shot { x: f32, y: f32, z: f32, vx: f32, vz: f32, dmg: f32, pierce: u32, life: f32, max: f32, src: u8, k: u8, last: u32 = 0u32, back: bool = false, evo: bool = false }
+pub const S_RUNE: u8 = 0u8
+pub const S_SHARD: u8 = 1u8
+pub const S_SPEAR: u8 = 2u8
+pub const S_BONE: u8 = 3u8
+
+/// Something thrown at the hero.
+@derive(Copy)
+pub struct Dart { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, r: f32, dmg: f32, life: f32, k: u8, by: u8 }
+pub const D_ARROW: u8 = 0u8
+pub const D_COAL: u8 = 1u8
+pub const D_ROCK: u8 = 2u8
+pub const D_CURSE: u8 = 3u8
+pub const D_ICE: u8 = 4u8
+pub const D_FIRE: u8 = 5u8
+
+/// A blow that is about to land. Every attack in the game is one of these or a `Dart`, so nothing hits without a tell.
+@derive(Copy)
+pub struct Zone { x: f32, z: f32, r: f32, rot: f32 = 0.0, shape: u8 = 0u8, p: f32 = 0.0, t: f32, dur: f32, dmg: f32, by: u8, after: u8 = 0u8, owner: u32 = 0u32, hit: bool = false }
+pub const Z_CIRCLE: u8 = 0u8
+pub const Z_WEDGE: u8 = 1u8
+pub const Z_LANE: u8 = 2u8
+/// A ring that races outward along the ground: jump it.
+pub const Z_WAVE: u8 = 3u8
+
+/// Ground that keeps doing something for a while.
+@derive(Copy)
+pub struct Pool { x: f32, z: f32, r: f32, life: f32, max: f32, k: u8, dmg: f32, foe: bool }
+pub const POOL_FIRE: u8 = 1u8
+pub const POOL_ICE: u8 = 2u8
+pub const POOL_VENOM: u8 = 3u8
+
+@derive(Copy)
+pub struct Drop { x: f32, z: f32, y: f32 = 0.0, vy: f32 = 0.0, val: u32, k: u8, age: f32 = 0.0, pull: bool = false, dead: bool = false }
+pub const DR_XP: u8 = 0u8
+pub const DR_SILVER: u8 = 1u8
+pub const DR_FOOD: u8 = 2u8
+pub const DR_MAGNET: u8 = 3u8
+
+@derive(Copy)
+pub struct Hammer { a: f32, t: f32, dur: f32, range: f32, dmg: f32, leg: u32, x: f32, z: f32, y: f32, size: f32, evo: bool }
+@derive(Copy)
+pub struct Rock { x: f32, z: f32, t: f32, dur: f32, r: f32, dmg: f32, evo: bool }
+@derive(Copy)
+pub struct Beast { x: f32, z: f32, face: f32 = 0.0, cd: f32 = 0.0, age: f32 = 0.0, run: bool = false }
+@derive(Copy)
+pub struct Snare { x: f32, z: f32, life: f32, arm: f32 = 0.35, fuse: f32 = -1.0 }
+/// A blast that is about to go off. Deaths queue these, so chains ripple outward and never recurse.
+@derive(Copy)
+pub struct Boom { x: f32, z: f32, r: f32, dmg: f32, src: u8, force: f32, look: u8, t: f32 }
+@derive(Copy)
+pub struct Corpse { x: f32, z: f32, k: u8, t: f32 }
+
+/// Scenery that blocks movement.
+@derive(Copy)
+pub struct Prop { x: f32, z: f32, r: f32, h: f32, k: u8, s: f32, rot: f32, solid: bool = true }
+pub const O_TREE: u8 = 0u8
+pub const O_PINE: u8 = 1u8
+pub const O_ROCK: u8 = 2u8
+pub const O_STONE: u8 = 3u8
+pub const O_BARROW: u8 = 4u8
+pub const O_SPIKE: u8 = 5u8
+
+/// Places worth walking to. `t` is how far their circle has filled.
+@derive(Copy)
+pub struct Site { x: f32, z: f32, k: u8, v: u8 = 0u8, t: f32 = 0.0, done: bool = false, glow: f32 = 0.0, rot: f32 = 0.0, cost: u32 = 0u32 }
+pub const SITE_STONE: u8 = 0u8
+pub const SITE_CHEST: u8 = 1u8
+pub const SITE_JARL: u8 = 2u8
+pub const SITE_GATE: u8 = 3u8
+pub const SITE_CURSE: u8 = 4u8
+pub const SITE_TRADER: u8 = 5u8
+pub const SITE_URN: u8 = 6u8
+/// A patch of disturbed earth. Nothing marks it on the map.
+pub const SITE_BURIED: u8 = 7u8
+
+@derive(Copy)
+pub struct Mesa { x: f32, z: f32, r: f32, w: f32, h: f32 }
+
+@derive(Copy, Eq)
+pub struct Card { k: u8, id: u64 }
+pub const CARD_WEAPON: u8 = 0u8
+pub const CARD_PASSIVE: u8 = 1u8
+pub const CARD_EVOLVE: u8 = 2u8
+pub const CARD_RELIC: u8 = 3u8
+pub const CARD_GOD: u8 = 4u8
+pub const CARD_BOON: u8 = 5u8
+
+// Why the cards are up.
+pub const WHY_GOD: u8 = 0u8
+pub const WHY_LEVEL: u8 = 1u8
+pub const WHY_CHEST: u8 = 2u8
+pub const WHY_CURSE: u8 = 3u8
+pub const WHY_TRADE: u8 = 4u8
+pub const WHY_GIFT: u8 = 5u8
+
+/// Something the renderer and the mixer may want to know about. The simulation never reads these back.
+@derive(Copy)
+pub struct Ev { k: u8, a: u8 = 0u8, x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, u: f32 = 0.0, v: f32 = 0.0, w: f32 = 0.0 }
+pub const EV_HIT: u8 = 0u8       // a source, u direction, v damage share, w damage (negative: critical)
+pub const EV_KILL: u8 = 1u8      // a kind, u direction, v force, w radius
+pub const EV_DOT: u8 = 2u8       // w damage
+pub const EV_HURT: u8 = 3u8      // a cause, w damage
+pub const EV_CAST: u8 = 4u8      // a weapon, u direction, v size, w spread
+pub const EV_ZAP: u8 = 5u8       // from x y z to u v w
+pub const EV_BLAST: u8 = 6u8     // a look, w radius
+pub const EV_TELL: u8 = 7u8      // a kind
+pub const EV_JUMP: u8 = 8u8      // a 0 ground 1 air 2 hop
+pub const EV_LAND: u8 = 9u8      // v force
+pub const EV_DASH: u8 = 10u8
+pub const EV_STEP: u8 = 11u8
+pub const EV_XP: u8 = 12u8       // w value
+pub const EV_SILVER: u8 = 13u8
+pub const EV_HEAL: u8 = 14u8     // w amount
+pub const EV_LEVEL: u8 = 15u8
+pub const EV_CHEST: u8 = 16u8
+pub const EV_BLESS: u8 = 17u8    // a blessing
+pub const EV_WARD: u8 = 18u8     // a 0 broke 1 grew back
+pub const EV_BOSS: u8 = 19u8     // a kind, v 0 wakes 1 new phase 2 falls 3 flees
+pub const EV_EVOLVE: u8 = 20u8   // a weapon
+pub const EV_RELIC: u8 = 21u8    // a relic
+pub const EV_REALM: u8 = 22u8    // a realm
+pub const EV_WAVE: u8 = 23u8     // a Ragnarok wave
+pub const EV_DEATH: u8 = 24u8    // a cause
+pub const EV_SHOOT: u8 = 25u8    // a dart kind
+pub const EV_BREAK: u8 = 26u8
+pub const EV_SPAWN: u8 = 27u8    // a kind, w radius
+pub const EV_CROW: u8 = 28u8
+pub const EV_THUNDER: u8 = 29u8  // w radius
+pub const EV_REVIVE: u8 = 30u8
+pub const EV_BLOCK: u8 = 31u8
+pub const EV_PICK: u8 = 32u8
+pub const EV_SLIDE: u8 = 33u8
+pub const EV_GATE: u8 = 34u8
+pub const EV_FREEZE: u8 = 35u8
+pub const EV_SAY: u8 = 36u8      // a line for the banner, see `say_text`
+
+/// What the player brings to a run: chosen hero, seed, and what has been unlocked.
+@derive(Copy)
+pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = 8191u64, passives: u64 = 16777215u64, relics: u64 = 8796093022207u64, daily: bool = false }
+
+/// The hero's strength after every passive, blessing, relic and god has had its say.
+@derive(Copy)
+pub struct Stats {
+    dmg: f32 = 1.0
+    cd: f32 = 1.0
+    area: f32 = 1.0
+    more: u64 = 0u64
+    crit: f32 = 0.05
+    critx: f32 = 2.0
+    pierce: u32 = 0u32
+    far: f32 = 1.0
+    speed: f32 = 1.0
+    maxhp: f32 = 100.0
+    regen: f32 = 0.0
+    armor: f32 = 0.0
+    magnet: f32 = 3.6
+    xp: f32 = 1.0
+    jump: f32 = 1.0
+    air: u32 = 0u32
+    burn: f32 = 0.0
+    chill: f32 = 0.0
+    bleed: f32 = 0.0
+    hel: f32 = 0.0
+    jotun: f32 = 1.0
+    drink: f32 = 0.0
+    hunger: f32 = 0.0
+    rage: f32 = 0.0
+    ward: f32 = 0.0
+    thorns: f32 = 0.0
+    knock: f32 = 1.0
+    cards: u64 = 3u64
+}
+
+pub struct Sim {
+    setup: Setup = Setup {}
+    mode: Mode = .Playing
+    rng: std.rand.Rng = std.rand.seeded(1u64)
+    tick: u64 = 0u64
+    /// Seconds in the whole run, and in this realm.
+    time: f32 = 0.0
+    rt: f32 = 0.0
+    realm: u8 = 0u8
+    /// Debug: nothing hurts, or the horde never thins.
+    god: bool = false
+    stress: u64 = 0u64
+
+    // the hero
+    px: f32 = 0.0
+    pz: f32 = 0.0
+    /// Height above the ground under the hero.
+    py: f32 = 0.0
+    vx: f32 = 0.0
+    vz: f32 = 0.0
+    vy: f32 = 0.0
+    /// How fast the ground itself is lifting the hero, to launch off crests.
+    vg: f32 = 0.0
+    face: f32 = -1.5707963
+    ground: bool = true
+    slide: bool = false
+    slide_t: f32 = 0.0
+    slide_cd: f32 = 0.0
+    coyote: f32 = 0.0
+    buffer: f32 = 0.0
+    hops: u32 = 0u32
+    air_left: u32 = 0u32
+    fall_from: f32 = 0.0
+    dash_t: f32 = 0.0
+    dash_cd: f32 = 0.0
+    dash_x: f32 = 0.0
+    dash_z: f32 = 0.0
+    stride: f32 = 0.0
+    still: f32 = 0.0
+    chill: f32 = 0.0
+    hp: f32 = 100.0
+    skin: f32 = 0.0
+    safe: f32 = 0.0
+    unhurt: f32 = 0.0
+    ward_up: bool = false
+    ward_t: f32 = 0.0
+    slow_t: f32 = 0.0
+    slow_cd: f32 = 0.0
+    revives: u32 = 0u32
+    last_by: u8 = 255u8
+    last_dmg: f32 = 0.0
+    die_t: f32 = 0.0
+
+    // the build
+    god_of: u8 = 255u8
+    weapons: Vec<u32> = []
+    evolved: Vec<bool> = []
+    over: Vec<u32> = []
+    order: Vec<u64> = []
+    passives: Vec<u32> = []
+    relics: Vec<u32> = []
+    relic_order: Vec<u64> = []
+    bless: Vec<u32> = []
+    st: Stats = Stats {}
+    cd: Vec<f32> = []
+    echo_t: f32 = 0.0
+    spin: f32 = 0.0
+    beam: f32 = 0.0
+    bomb: u32 = 1u32
+    charge: f32 = 0.0
+    chalice: f32 = 0.0
+    hunger: f32 = 0.0
+    leech: u32 = 0u32
+    temper: u32 = 0u32
+    crits: u32 = 0u32
+    brising: f32 = 12.0
+    bristle: f32 = 30.0
+    crow: f32 = 20.0
+    trail: f32 = 0.0
+    mark: u32 = 1u32
+
+    // progress
+    xp: f32 = 0.0
+    xp_next: f32 = 6.0
+    level: u32 = 1u32
+    silver: u32 = 0u32
+    kills: u32 = 0u32
+    combo: u32 = 0u32
+    combo_t: f32 = 0.0
+    best_combo: u32 = 0u32
+    cards: Vec<Card> = []
+    why: u8 = 0u8
+    due_levels: u32 = 0u32
+    due_chests: u32 = 0u32
+    due_gifts: u32 = 0u32
+    rerolls: u32 = 2u32
+    luck: bool = false
+    site: u64 = 0u64
+
+    // the hunt
+    next_jarl: u64 = 0u64
+    jarls: u32 = 0u32
+    bosses: u32 = 0u32
+    boss_up: bool = false
+    boss_down: bool = false
+    ragnarok: bool = false
+    wave: u32 = 0u32
+    wave_t: f32 = 0.0
+    budget: f32 = 0.0
+    pack_t: f32 = 18.0
+    curse: f32 = 1.0
+    nisse_t: f32 = 40.0
+
+    // tallies for the summary and for quests
+    dealt: Vec<f32> = []
+    dealt_all: f32 = 0.0
+    best_hit: f32 = 0.0
+    slain: Vec<u32> = []
+    taken: f32 = 0.0
+    healed: f32 = 0.0
+    chests: u32 = 0u32
+    stones: u32 = 0u32
+    jumps: u32 = 0u32
+    surfed: f32 = 0.0
+    top_speed: f32 = 0.0
+    air_time: f32 = 0.0
+    urns: u32 = 0u32
+    buried: u32 = 0u32
+    curses: u32 = 0u32
+    trades: u32 = 0u32
+    evolutions: u32 = 0u32
+    unhurt_best: f32 = 0.0
+    silver_all: u32 = 0u32
+
+    // the world
+    hgrid: Vec<f32> = []
+    mesas: Vec<Mesa> = []
+    props: Vec<Prop> = []
+    sites: Vec<Site> = []
+    foes: Vec<Foe> = []
+    shots: Vec<Shot> = []
+    darts: Vec<Dart> = []
+    zones: Vec<Zone> = []
+    pools: Vec<Pool> = []
+    drops: Vec<Drop> = []
+    hammers: Vec<Hammer> = []
+    rocks: Vec<Rock> = []
+    beasts: Vec<Beast> = []
+    snares: Vec<Snare> = []
+    corpses: Vec<Corpse> = []
+    booms: Vec<Boom> = []
+    puff_t: f32 = 0.0
+    puff_a: f32 = 0.0
+    puff_m: f32 = 1.0
+    goose: Beast = Beast { x: 0.0, z: 0.0 }
+    next_id: u32 = 1u32
+    fgrid: Grid = Grid {}
+    pgrid: Grid = Grid {}
+    near: Vec<u32> = []
+    near2: Vec<u32> = []
+
+    events: Vec<Ev> = []
+}
+
+pub fn emit(mut s: Sim, e: Ev) { if s.events.len() < 4000u64 { s.events.push(e) } }
+pub fn has(s: Sim, r: u64) -> bool { r < s.relics.len() && s.relics[r] > 0u32 }
+pub fn relic_n(s: Sim, r: u64) -> f32 { if r < s.relics.len() { s.relics[r].to_f32() } else { 0.0 } }
+pub fn is_hero(s: Sim, h: u8) -> bool { s.setup.hero == h }
+pub fn rnd(mut s: Sim, a: f32, b: f32) -> f32 { s.rng.range_f32(a, b) }
+pub fn chance(mut s: Sim, p: f32) -> bool { s.rng.unit_f32() < p }

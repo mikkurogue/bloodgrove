@@ -1,0 +1,60 @@
+namespace bloodgame
+
+// Passives bend every weapon at once. Each one is also the key to a weapon's evolution or a build of its own.
+
+pub const PASSIVES: u64 = 24u64
+
+pub const P_FURY: u64 = 0u64
+pub const P_HASTE: u64 = 1u64
+pub const P_REACH: u64 = 2u64
+pub const P_QUIVER: u64 = 3u64
+pub const P_CRIT: u64 = 4u64
+pub const P_EYE: u64 = 5u64
+pub const P_PIERCE: u64 = 6u64
+pub const P_FAR: u64 = 7u64
+pub const P_PACE: u64 = 8u64
+pub const P_TROLL: u64 = 9u64
+pub const P_MAGNET: u64 = 10u64
+pub const P_GREED: u64 = 11u64
+pub const P_THORNS: u64 = 12u64
+pub const P_WARD: u64 = 13u64
+pub const P_WINGS: u64 = 14u64
+pub const P_KENAZ: u64 = 15u64
+pub const P_ISA: u64 = 16u64
+pub const P_BLEED: u64 = 17u64
+pub const P_HEL: u64 = 18u64
+pub const P_JOTUN: u64 = 19u64
+pub const P_DRINK: u64 = 20u64
+pub const P_HUNGER: u64 = 21u64
+pub const P_RAGE: u64 = 22u64
+pub const P_MAIL: u64 = 23u64
+
+/// `tier` is 0 common, 1 rare, 2 epic: how often it is offered and how it is framed.
+pub struct PassiveDef { name: str, desc: str, max: u32, tier: u8, rune: u64 }
+
+pub const PASSIVE: [PassiveDef; 24] = [
+    PassiveDef { name: "Berserker's Fury", desc: "+12% damage", max: 8u32, tier: 0u8, rune: 1u64 }
+    PassiveDef { name: "Raidho's Haste", desc: "Weapons are 8% quicker", max: 6u32, tier: 0u8, rune: 4u64 }
+    PassiveDef { name: "Ymir's Reach", desc: "+12% size of everything you swing or summon", max: 6u32, tier: 1u8, rune: 21u64 }
+    PassiveDef { name: "Ullr's Quiver", desc: "+1 projectile, strike or beast for every weapon", max: 3u32, tier: 2u8, rune: 12u64 }
+    PassiveDef { name: "Tyr's Precision", desc: "+8% chance of a critical blow", max: 6u32, tier: 1u8, rune: 16u64 }
+    PassiveDef { name: "Odin's Eye", desc: "+35% critical damage", max: 6u32, tier: 1u8, rune: 3u64 }
+    PassiveDef { name: "Splitting Runes", desc: "Projectiles pierce 1 more foe", max: 4u32, tier: 0u8, rune: 9u64 }
+    PassiveDef { name: "Far Wind", desc: "+18% projectile speed and duration", max: 5u32, tier: 0u8, rune: 7u64 }
+    PassiveDef { name: "Wolf's Pace", desc: "+7% speed on foot, on the slide and on the shield", max: 6u32, tier: 0u8, rune: 18u64 }
+    PassiveDef { name: "Troll Blood", desc: "+18 health and slow healing", max: 6u32, tier: 0u8, rune: 17u64 }
+    PassiveDef { name: "Fehu's Pull", desc: "+40% pickup range", max: 4u32, tier: 0u8, rune: 0u64 }
+    PassiveDef { name: "Fehu's Tithe", desc: "+12% experience", max: 5u32, tier: 0u8, rune: 0u64 }
+    PassiveDef { name: "Thorned Mail", desc: "Whatever touches you bleeds for it", max: 5u32, tier: 1u8, rune: 2u64 }
+    PassiveDef { name: "Algiz Ward", desc: "A ward swallows one blow, then grows back", max: 3u32, tier: 2u8, rune: 14u64 }
+    PassiveDef { name: "Valkyrie Wings", desc: "+1 jump in the air and +8% jump height", max: 2u32, tier: 1u8, rune: 13u64 }
+    PassiveDef { name: "Kenaz Brand", desc: "Blows set foes alight, and the fire spreads when they die", max: 5u32, tier: 1u8, rune: 5u64 }
+    PassiveDef { name: "Isa's Rime", desc: "Blows chill: slower foes that take 8% more damage", max: 5u32, tier: 1u8, rune: 10u64 }
+    PassiveDef { name: "Blood Eagle", desc: "Blows open wounds for 30% more over three seconds", max: 5u32, tier: 1u8, rune: 11u64 }
+    PassiveDef { name: "Hel's Claim", desc: "Foes under 6% health simply stop. +4% per level", max: 3u32, tier: 2u8, rune: 8u64 }
+    PassiveDef { name: "Jotunbane", desc: "+30% damage to giants, champions and jarls", max: 5u32, tier: 1u8, rune: 6u64 }
+    PassiveDef { name: "Blood Drinker", desc: "Damage fills a chalice, and the chalice heals you", max: 4u32, tier: 1u8, rune: 20u64 }
+    PassiveDef { name: "Draugr's Hunger", desc: "Every kill makes you a hair stronger for the whole run", max: 3u32, tier: 2u8, rune: 19u64 }
+    PassiveDef { name: "Berserkergang", desc: "+5% damage for every tenth of your health that is missing", max: 4u32, tier: 2u8, rune: 23u64 }
+    PassiveDef { name: "Dwarf-Forged Mail", desc: "+4 armour, taken off every blow", max: 5u32, tier: 0u8, rune: 14u64 }
+]

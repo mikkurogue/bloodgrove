@@ -1,0 +1,484 @@
+namespace bloodgame
+
+/// Begins a run: an empty build, the first realm, and a choice of patron.
+pub fn start_run(mut s: Sim, setup: Setup) {
+    let god = s.god
+    let stress = s.stress
+    s = Sim { setup, god, stress, rng: std.rand.seeded(setup.seed) }
+    for _ in 0..WEAPONS { s.weapons.push(0u32); s.evolved.push(false); s.over.push(0u32); s.cd.push(0.6) }
+    for _ in 0..PASSIVES { s.passives.push(0u32) }
+    for _ in 0..RELICS { s.relics.push(0u32) }
+    for _ in 0..BLESSINGS { s.bless.push(0u32) }
+    for _ in 0..SRC_COUNT { s.dealt.push(0.0) }
+    for _ in 0..FOES { s.slain.push(0u32) }
+    s.xp_next = xp_for(1u32)
+    let w = HERO[setup.hero.to_u64()].weapon
+    s.weapons[w] = 1u32
+    s.order.push(w)
+    refresh(mut s)
+    s.hp = s.st.maxhp
+    s.revives = if setup.hero == H_GRAVE { 1u32 } else { 0u32 }
+    enter_realm(mut s, 0u8)
+    let gods: Vec<Card> = []
+    while gods.len() < 3u64 {
+        let c = Card { k: CARD_GOD, id: s.rng.below(GODS) }
+        if !gods.contains(c) { gods.push(c) }
+    }
+    s.cards = gods
+    s.why = WHY_GOD
+    s.mode = .Cards
+}
+
+/// Raises a new realm around the hero and clears away everything from the last one.
+pub fn enter_realm(mut s: Sim, r: u8) {
+    s.realm = r
+    s.rt = 0.0
+    s.px = 0.0
+    s.pz = 0.0
+    s.py = 0.0
+    s.vx = 0.0
+    s.vz = 0.0
+    s.vy = 0.0
+    s.ground = true
+    s.next_jarl = 0u64
+    s.boss_up = false
+    s.boss_down = false
+    s.ragnarok = false
+    s.wave = 0u32
+    s.budget = 6.0
+    s.pack_t = 16.0
+    s.nisse_t = 45.0
+    s.curse = 1.0
+    s.safe = 2.0
+    s.foes.clear()
+    s.shots.clear()
+    s.darts.clear()
+    s.zones.clear()
+    s.pools.clear()
+    s.drops.clear()
+    s.hammers.clear()
+    s.rocks.clear()
+    s.beasts.clear()
+    s.snares.clear()
+    s.corpses.clear()
+    build_terrain(mut s)
+    build_world(mut s)
+    index_foes(mut s)
+    if s.setup.hero == H_GRAVE && r > 0u8 { s.revives = 1u32 }
+    refresh(mut s)
+    if r > 0u8 { s.hp = s.st.maxhp }
+    emit(mut s, Ev { k: EV_REALM, a: r })
+}
+
+fn open_spot(s: Sim, x: f32, z: f32, r: f32) -> bool {
+    if x * x + z * z < 81.0 || wet_at(s, x, z) != 0u8 { return false }
+    for o in s.props { if o.solid && dist2(x, z, o.x, o.z) < sq(o.r + r + 1.4) { return false } }
+    for a in s.sites { if dist2(x, z, a.x, a.z) < sq(r + 5.0) { return false } }
+    true
+}
+fn spot(mut s: Sim, lo: f32, hi: f32, r: f32) -> (f32, f32) {
+    for _ in 0..80 {
+        let a = rnd(mut s, 0.0, TAU)
+        let d = std.f32.sqrt(rnd(mut s, lo * lo, hi * hi))
+        let x = cos(a) * d
+        let z = sin(a) * d
+        if open_spot(s, x, z, r) { return (x, z) }
+    }
+    (lo, hi * 0.4)
+}
+fn flat_spot(mut s: Sim, lo: f32, hi: f32, r: f32) -> (f32, f32) {
+    for _ in 0..40 {
+        let (x, z) = spot(mut s, lo, hi, r)
+        let (gx, gz) = slope(s, x, z)
+        let alone = s.sites.all { o => dist2(o.x, o.z, x, z) > 170.0 }
+        if hyp(gx, gz) < 0.3 && alone { return (x, z) }
+    }
+    spot(mut s, lo, hi, r)
+}
+
+fn build_world(mut s: Sim) {
+    s.props.clear()
+    s.sites.clear()
+    // The jarls' stones and the gate crown the four great hills.
+    for k in 0..3 { s.sites.push(Site { x: s.mesas[k].x, z: s.mesas[k].z, k: SITE_JARL, v: REALM[s.realm.to_u64()].jarls[k] }) }
+    s.sites.push(Site { x: s.mesas[3].x, z: s.mesas[3].z, k: SITE_GATE, rot: angle_to(s.mesas[3].x, s.mesas[3].z, 0.0, 0.0) })
+    let pool: Vec<u8> = [0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8]
+    for _ in 0..5 {
+        let i = s.rng.below(pool.len())
+        let b = pool[i]
+        pool[i] = pool[pool.len() - 1u64]
+        pool.truncate(pool.len() - 1u64)
+        let (x, z) = flat_spot(mut s, 16.0, WORLD_R - 10.0, 2.0)
+        s.sites.push(Site { x, z, k: SITE_STONE, v: b, rot: rnd(mut s, 0.0, TAU) })
+    }
+    for _ in 0..4 { add_chest(mut s) }
+    let (cx, cz) = flat_spot(mut s, 26.0, WORLD_R - 12.0, 2.5)
+    s.sites.push(Site { x: cx, z: cz, k: SITE_CURSE, rot: rnd(mut s, 0.0, TAU) })
+    let (tx, tz) = flat_spot(mut s, 24.0, WORLD_R - 14.0, 2.5)
+    s.sites.push(Site { x: tx, z: tz, k: SITE_TRADER, rot: angle_to(tx, tz, 0.0, 0.0) })
+    for _ in 0..2 {
+        let (bx, bz) = flat_spot(mut s, 30.0, WORLD_R - 6.0, 1.0)
+        s.sites.push(Site { x: bx, z: bz, k: SITE_BURIED, rot: rnd(mut s, 0.0, TAU) })
+    }
+    // Urns stand in little groups.
+    for _ in 0..9 {
+        let (x, z) = spot(mut s, 12.0, WORLD_R - 6.0, 1.6)
+        let n = 2u64 + s.rng.below(3u64)
+        for k in 0..n {
+            let a = k.to_f32() * TAU / n.to_f32()
+            s.sites.push(Site { x: x + cos(a) * 0.9, z: z + sin(a) * 0.9, k: SITE_URN, rot: rnd(mut s, 0.0, TAU) })
+        }
+    }
+    // The wood on the mountain ring is only for looking at.
+    for _ in 0..170 {
+        let a = rnd(mut s, 0.0, TAU)
+        let d = rnd(mut s, WORLD_R + 2.0, WORLD_R + 42.0)
+        let c = rnd(mut s, 1.2, 2.4)
+        s.props.push(Prop { x: cos(a) * d, z: sin(a) * d, r: 0.8 * c, h: 6.0 * c, k: if s.realm == REALM_MUSPEL { O_SPIKE } else { O_PINE }, s: c, rot: rnd(mut s, 0.0, TAU), solid: false })
+    }
+    // Groves and boulder fields: clusters read better than an even scatter, and leave open ground to slide on.
+    for _ in 0..13 {
+        let (x0, z0) = spot(mut s, 14.0, WORLD_R - 8.0, 2.0)
+        let n = 4u64 + s.rng.below(5u64)
+        let kind = if s.realm == REALM_MUSPEL { O_SPIKE } else if chance(mut s, 0.5) { O_PINE } else { O_TREE }
+        for _ in 0..n {
+            let x = x0 + rnd(mut s, -8.0, 8.0)
+            let z = z0 + rnd(mut s, -8.0, 8.0)
+            let c = rnd(mut s, 0.85, 1.55)
+            if open_spot(s, x, z, 0.8) { s.props.push(Prop { x, z, r: 0.5 * c, h: 5.4 * c, k: kind, s: c, rot: rnd(mut s, 0.0, TAU) }) }
+        }
+    }
+    for _ in 0..30 {
+        let c = rnd(mut s, 0.7, 2.1)
+        let (x, z) = spot(mut s, 10.0, WORLD_R - 4.0, c)
+        s.props.push(Prop { x, z, r: 1.0 * c, h: 1.4 * c, k: O_ROCK, s: c, rot: rnd(mut s, 0.0, TAU) })
+    }
+    for _ in 0..12 {
+        let (x, z) = spot(mut s, 12.0, WORLD_R - 5.0, 1.0)
+        s.props.push(Prop { x, z, r: 0.7, h: rnd(mut s, 1.8, 3.6), k: O_STONE, s: 1.0, rot: rnd(mut s, 0.0, TAU) })
+    }
+    if s.realm == REALM_GROVE || s.realm == REALM_HEL {
+        for _ in 0..5 {
+            let (x, z) = spot(mut s, 20.0, WORLD_R - 10.0, 3.4)
+            s.props.push(Prop { x, z, r: 2.9, h: 2.6, k: O_BARROW, s: 1.0, rot: rnd(mut s, 0.0, TAU) })
+        }
+    }
+    s.pgrid.reset(s.props.len())
+    for i in 0..s.props.len() { if s.props[i].solid { s.pgrid.put(i, s.props[i].x, s.props[i].z) } }
+}
+
+pub fn add_chest(mut s: Sim) {
+    let (x, z) = spot(mut s, 14.0, WORLD_R - 6.0, 1.4)
+    s.sites.push(Site { x, z, k: SITE_CHEST, rot: rnd(mut s, 0.0, TAU) })
+}
+
+/// Pushes a circle out of scenery and back inside the realm.
+pub fn collide(mut s: Sim, x: f32, z: f32, r: f32) -> (f32, f32, bool) {
+    let nx = x
+    let nz = z
+    let hit = false
+    s.pgrid.near(x, z, r + 3.2, mut s.near2)
+    for i in s.near2 {
+        let o = s.props[i.to_u64()]
+        let rr = o.r + r
+        let d2 = dist2(nx, nz, o.x, o.z)
+        if d2 < rr * rr && d2 > 0.000001 {
+            let d = std.f32.sqrt(d2)
+            nx = o.x + (nx - o.x) / d * rr
+            nz = o.z + (nz - o.z) / d * rr
+            hit = true
+        }
+    }
+    let d = hyp(nx, nz)
+    if d > WORLD_R - r {
+        nx = nx / d * (WORLD_R - r)
+        nz = nz / d * (WORLD_R - r)
+        hit = true
+    }
+    (nx, nz, hit)
+}
+
+// ---- cards --------------------------------------------------------------------------------------
+
+pub fn weapon_cap(s: Sim, w: u64) -> u32 { WEAPON_MAX + s.over[w] }
+pub fn can_evolve(s: Sim, w: u64) -> bool { s.weapons[w] >= WEAPON_MAX && !s.evolved[w] && s.passives[WEAPON[w].key] > 0u32 }
+fn unlocked(mask: u64, id: u64) -> bool { (mask >> id) & 1u64 == 1u64 }
+
+fn card_weight(s: Sim, c: Card, fine: bool) -> u64 {
+    if c.k == CARD_WEAPON {
+        let lvl = s.weapons[c.id]
+        if lvl >= WEAPON_MAX { return 0u64 }
+        if lvl > 0u32 { return 15u64 }
+        if s.order.len() >= WEAPON_SLOTS || !unlocked(s.setup.weapons, c.id) { return 0u64 }
+        return if s.order.len() < 2u64 { 14u64 } else { 8u64 }
+    }
+    let lvl = s.passives[c.id]
+    if lvl >= PASSIVE[c.id].max { return 0u64 }
+    let owned = s.passives.count { p => p > 0u32 }
+    if lvl == 0u32 && (owned >= PASSIVE_SLOTS || !unlocked(s.setup.passives, c.id)) { return 0u64 }
+    let tier = PASSIVE[c.id].tier.to_u64()
+    let w = if fine { 5u64 + 4u64 * tier } else { 10u64 - 3u64 * tier }
+    // The key to a weapon already carried is worth showing more often.
+    let key = s.order.any { o => WEAPON[o].key == c.id && !s.evolved[o] }
+    if lvl > 0u32 { w * 2u64 } else if key { w * 2u64 } else { w }
+}
+
+pub fn roll_cards(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
+    let out: Vec<Card> = []
+    for w in 0..WEAPONS { if can_evolve(s, w) && out.len() < n { out.push(Card { k: CARD_EVOLVE, id: w }) } }
+    while out.len() < n {
+        let pool: Vec<Card> = []
+        let weigh: Vec<u64> = []
+        let total: u64 = 0u64
+        for i in 0..WEAPONS + PASSIVES {
+            let c = if i < WEAPONS { Card { k: CARD_WEAPON, id: i } } else { Card { k: CARD_PASSIVE, id: i - WEAPONS } }
+            let w = card_weight(s, c, fine)
+            if w == 0u64 || out.contains(c) { continue }
+            pool.push(c)
+            weigh.push(w)
+            total += w
+        }
+        if total == 0u64 {
+            let b = Card { k: CARD_BOON, id: out.count { c => c.k == CARD_BOON } }
+            if b.id > 2u64 { break }
+            out.push(b)
+            continue
+        }
+        let p = s.rng.below(total)
+        for i in 0..pool.len() {
+            if p < weigh[i] { out.push(pool[i]); break }
+            p -= weigh[i]
+        }
+    }
+    out
+}
+
+pub fn roll_relics(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
+    let out: Vec<Card> = []
+    while out.len() < n {
+        let total: u64 = 0u64
+        let weigh: Vec<u64> = []
+        for r in 0..RELICS {
+            let free = s.relics[r] == 0u32 && unlocked(s.setup.relics, r) && !out.contains(Card { k: CARD_RELIC, id: r })
+            let t = RELIC[r].tier.to_u64()
+            let w = if !free { 0u64 } else if fine { 4u64 + 4u64 * t } else { 10u64 - 3u64 * t }
+            weigh.push(w)
+            total += w
+        }
+        if total == 0u64 { break }
+        let p = s.rng.below(total)
+        for r in 0..RELICS {
+            if p < weigh[r] { out.push(Card { k: CARD_RELIC, id: r }); break }
+            p -= weigh[r]
+        }
+    }
+    if out.len() == 0u64 { for b in 0..3 { out.push(Card { k: CARD_BOON, id: b }) } }
+    out
+}
+
+fn deal(mut s: Sim, why: u8) {
+    s.why = why
+    let fine = s.luck
+    s.cards = match why {
+        1 => roll_cards(mut s, s.st.cards, fine)
+        5 => roll_cards(mut s, 3u64, true)
+        3 => roll_relics(mut s, 1u64, true)
+        4 => roll_relics(mut s, 3u64, false)
+        _ => roll_relics(mut s, 3u64, fine)
+    }
+    s.luck = false
+    s.mode = .Cards
+}
+
+pub fn relic_price(r: u64) -> u32 { 35u32 + 25u32 * RELIC[r].tier.to_u32() }
+
+/// Opens whatever choice is waiting, one at a time.
+fn next_choice(mut s: Sim) {
+    if s.due_levels > 0u32 { s.due_levels -= 1u32; deal(mut s, WHY_LEVEL) }
+    else if s.due_chests > 0u32 { s.due_chests -= 1u32; deal(mut s, WHY_CHEST) }
+    else if s.due_gifts > 0u32 { s.due_gifts -= 1u32; deal(mut s, WHY_GIFT) }
+    else { s.mode = .Playing }
+}
+
+pub fn take_relic(mut s: Sim, r: u64) {
+    if s.relics[r] == 0u32 { s.relic_order.push(r) }
+    s.relics[r] = s.relics[r] + 1u32
+    if r == R_KNUCKLE { s.rerolls += 3u32 }
+    if r == R_HELSKOR { s.revives += 1u32 }
+    emit(mut s, Ev { k: EV_RELIC, a: r.to_u8(), x: s.px, z: s.pz })
+}
+
+fn take_card(mut s: Sim, c: Card) {
+    match c.k {
+        0 => {
+            if s.weapons[c.id] == 0u32 { s.order.push(c.id) }
+            s.weapons[c.id] = s.weapons[c.id] + 1u32
+        }
+        1 => s.passives[c.id] = s.passives[c.id] + 1u32
+        2 => {
+            s.evolved[c.id] = true
+            s.evolutions += 1u32
+            emit(mut s, Ev { k: EV_EVOLVE, a: c.id.to_u8(), x: s.px, y: s.py, z: s.pz })
+        }
+        3 => take_relic(mut s, c.id)
+        4 => {
+            s.god_of = c.id.to_u8()
+            if s.god_of == GOD_THOR { s.bomb += 2u32 }
+            if s.god_of == GOD_LOKI { s.rerolls += 3u32 }
+        }
+        _ => match c.id {
+            0 => { s.silver += 40u32; s.silver_all += 40u32 }
+            1 => heal(mut s, s.st.maxhp * 0.4)
+            _ => s.bomb += 1u32
+        }
+    }
+    refresh(mut s)
+    if c.k == CARD_GOD { s.hp = s.st.maxhp }
+}
+
+/// The hero answers the cards.
+fn answer(mut s: Sim, pick: u8) {
+    if pick == PICK_NONE { return }
+    if pick == PICK_REROLL {
+        if s.rerolls == 0u32 || s.why == WHY_GOD || s.why == WHY_CURSE { return }
+        s.rerolls -= 1u32
+        s.luck = has(s, R_KNUCKLE)
+        let why = s.why
+        deal(mut s, why)
+        emit(mut s, Ev { k: EV_PICK, a: 1u8 })
+        return
+    }
+    let i = pick.to_u64()
+    if pick == PICK_SKIP {
+        if s.why == WHY_GOD { return }
+        if s.why == WHY_LEVEL || s.why == WHY_CHEST || s.why == WHY_GIFT { s.silver += 8u32; s.silver_all += 8u32 }
+    } else {
+        if i >= s.cards.len() { return }
+        let c = s.cards[i]
+        if s.why == WHY_TRADE && c.k == CARD_RELIC {
+            let price = relic_price(c.id)
+            if s.silver < price { return }
+            s.silver -= price
+            s.trades += 1u32
+        }
+        if s.why == WHY_CURSE {
+            s.curse *= 1.3
+            s.curses += 1u32
+        }
+        take_card(mut s, c)
+        emit(mut s, Ev { k: EV_PICK })
+        // A trader keeps the rest of the stall open.
+        if s.why == WHY_TRADE {
+            s.cards.retain { o => o != c }
+            if s.cards.len() > 0u64 { return }
+        }
+    }
+    s.safe = fmax(s.safe, 0.6)
+    s.cards.clear()
+    next_choice(mut s)
+}
+
+// ---- experience, health, silver ---------------------------------------------------------------------
+
+pub fn gain_xp(mut s: Sim, v: f32) {
+    s.xp += v * s.st.xp
+    while s.xp >= s.xp_next {
+        s.xp -= s.xp_next
+        s.level += 1u32
+        s.xp_next = xp_for(s.level)
+        s.due_levels += 1u32
+        emit(mut s, Ev { k: EV_LEVEL, x: s.px, y: s.py, z: s.pz })
+        if has(s, R_HORNCHIP) { shove(mut s, 9.0, 16.0) }
+    }
+}
+pub fn heal(mut s: Sim, n: f32) {
+    let room = s.st.maxhp - s.hp
+    let real = fmin(n, room)
+    s.hp += real
+    s.healed += real
+    if has(s, R_FAFNIR) { s.skin = fmin(s.skin + n - real, s.st.maxhp * 0.5) }
+    if n >= 1.0 && (real > 0.0 || has(s, R_FAFNIR)) { emit(mut s, Ev { k: EV_HEAL, x: s.px, y: s.py, z: s.pz, w: n }) }
+}
+pub fn gain_silver(mut s: Sim, n: u32) { s.silver += n; s.silver_all += n }
+
+pub fn drop_at(mut s: Sim, x: f32, z: f32, k: u8, val: u32) {
+    if s.drops.len() >= MAX_DROPS {
+        // Too many crystals lying about: fold this one into an old one.
+        let j = s.rng.below(s.drops.len())
+        if s.drops[j].k == k { s.drops[j].val = s.drops[j].val + val; return }
+    }
+    s.drops.push(Drop { x, z, val, k, vy: rnd(mut s, 3.0, 6.0) })
+}
+
+fn update_drops(mut s: Sim) {
+    let pull = s.st.magnet
+    for i in 0..s.drops.len() {
+        let d = s.drops[i]
+        d.age += DT
+        if d.y > 0.0 || d.vy > 0.0 { d.vy -= 22.0 * DT; d.y = fmax(d.y + d.vy * DT, 0.0); if d.y <= 0.0 { d.vy = 0.0 } }
+        let r = hyp(d.x - s.px, d.z - s.pz)
+        if !d.pull && d.age > 0.3 && r < pull && s.py < 5.0 + pull { d.pull = true; d.age = 1.0 }
+        if d.pull {
+            let v = 9.0 + (d.age - 1.0) * 46.0
+            let k = fmin(v * DT / fmax(r, 0.01), 1.0)
+            d.x += (s.px - d.x) * k
+            d.z += (s.pz - d.z) * k
+            d.y = ease(d.y, s.py + 0.8, 8.0, DT)
+            if r < 0.9 {
+                d.dead = true
+                match d.k {
+                    0 => { gain_xp(mut s, d.val.to_f32()); emit(mut s, Ev { k: EV_XP, x: d.x, z: d.z, w: d.val.to_f32() }) }
+                    1 => { gain_silver(mut s, d.val); emit(mut s, Ev { k: EV_SILVER, x: d.x, z: d.z, w: d.val.to_f32() }) }
+                    2 => heal(mut s, d.val.to_f32() * (if has(s, R_GOATBELL) { 2.0 } else { 1.0 }))
+                    _ => { for j in 0..s.drops.len() { if s.drops[j].k == DR_XP { s.drops[j].pull = true; s.drops[j].age = 1.0 } } }
+                }
+            }
+        }
+        s.drops[i] = Drop { pull: d.pull || s.drops[i].pull, ..d }
+    }
+    s.drops.retain { d => !d.dead }
+}
+
+/// Advances the run by one sixtieth of a second.
+pub fn tick(mut s: Sim, inp: Input) {
+    s.events.clear()
+    match s.mode {
+        .Cards => { answer(mut s, inp.pick); return }
+        .Dying => {
+            s.die_t -= DT
+            if s.die_t <= 0.0 { s.mode = .Dead }
+            return
+        }
+        .Dead | .Won => return
+        .Playing => {}
+    }
+    s.tick += 1u64
+    s.time += DT
+    s.rt += DT
+    update_hero(mut s, inp)
+    update_weapons(mut s)
+    update_shots(mut s)
+    update_foes(mut s)
+    update_threats(mut s)
+    // The grid holds places in the list, so it is rebuilt the moment the list changes.
+    s.foes.retain { f => !f.dead }
+    index_foes(mut s)
+    update_drops(mut s)
+    update_sites(mut s)
+    direct(mut s)
+    if s.mode == .Playing && (s.due_levels > 0u32 || s.due_chests > 0u32 || s.due_gifts > 0u32) { next_choice(mut s) }
+}
+
+fn index_foes(mut s: Sim) {
+    s.fgrid.reset(s.foes.len())
+    for i in 0..s.foes.len() { s.fgrid.put(i, s.foes[i].x, s.foes[i].z) }
+}
+
+/// A fingerprint of the run, for proving that replays match.
+pub fn digest(s: Sim) -> u64 {
+    let h: u64 = 1469598103934665603u64
+    let mix = [s.px, s.pz, s.py, s.vx, s.vz, s.hp, s.xp, s.time, s.dealt_all, s.charge]
+    for v in mix { h = std.rand.splitmix_mix(h ^ v.to_bits().to_u64()) }
+    for f in s.foes { h = std.rand.splitmix_mix(h ^ f.x.to_bits().to_u64() ^ (f.hp.to_bits().to_u64() << 32u64)) }
+    std.rand.splitmix_mix(h ^ s.kills.to_u64() ^ (s.level.to_u64() << 32u64) ^ (s.drops.len() << 48u64))
+}

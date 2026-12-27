@@ -1,0 +1,18 @@
+namespace bloodgame
+
+fn play(setup: Setup, ticks: u64) -> Sim {
+    let s = Sim {}
+    let b = Bot {}
+    start_run(mut s, setup)
+    for _ in 0..ticks { let i = bot_think(s, mut b); tick(mut s, i); if s.mode == .Dead || s.mode == .Won { break } }
+    s
+}
+
+test "the same seed and inputs give the same run" {
+    let a = play(Setup { seed: 11u64 }, 5400u64)
+    let b = play(Setup { seed: 11u64 }, 5400u64)
+    assert digest(a) == digest(b)
+    assert a.kills > 0u32
+    let c = play(Setup { seed: 12u64 }, 5400u64)
+    assert digest(a) != digest(c)
+}

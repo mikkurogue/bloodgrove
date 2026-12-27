@@ -1,0 +1,61 @@
+namespace bloodgame
+
+/// Buckets things by where they stand, so "who is near here" never means asking everyone.
+pub struct Grid { head: Vec<u32> = [], next: Vec<u32> = [] }
+
+const G_CELL: f32 = 2.5
+const G_N: u64 = 80u64
+const G_HALF: f32 = 100.0
+const G_END: u32 = 4294967295u32
+
+fn g_at(v: f32) -> u64 { clamp((v + G_HALF) / G_CELL, 0.0, 79.0).to_u64() }
+
+pub fn Grid.reset(mut g: Grid, count: u64) {
+    if g.head.len() != G_N * G_N {
+        g.head.clear()
+        for _ in 0..G_N * G_N { g.head.push(G_END) }
+    } else { for h in mut g.head { h = G_END } }
+    while g.next.len() < count { g.next.push(G_END) }
+}
+pub fn Grid.put(mut g: Grid, i: u64, x: f32, z: f32) {
+    let c = g_at(z) * G_N + g_at(x)
+    g.next[i] = g.head[c]
+    g.head[c] = i.to_u32()
+}
+/// Fills `out` with everything whose bucket touches the circle. Callers still check the exact distance.
+pub fn Grid.near(g: Grid, x: f32, z: f32, r: f32, mut out: Vec<u32>) {
+    out.clear()
+    if g.head.len() == 0u64 { return }
+    let x0 = g_at(x - r)
+    let x1 = g_at(x + r)
+    let z0 = g_at(z - r)
+    let z1 = g_at(z + r)
+    for cz in z0..=z1 {
+        for cx in x0..=x1 {
+            let i = g.head[cz * G_N + cx]
+            while i != G_END {
+                out.push(i)
+                i = g.next[i.to_u64()]
+            }
+        }
+    }
+}
+
+test "the grid finds everyone in range and nobody twice" {
+    let g = Grid {}
+    let rng = std.rand.seeded(3u64)
+    let xs: Vec<f32> = []
+    let zs: Vec<f32> = []
+    for _ in 0..400 { xs.push(rng.range_f32(-90.0, 90.0)); zs.push(rng.range_f32(-90.0, 90.0)) }
+    g.reset(400u64)
+    for i in 0..400 { g.put(i, xs[i], zs[i]) }
+    let out: Vec<u32> = []
+    for q in 0..40 {
+        g.near(xs[q], zs[q], 9.0, mut out)
+        for i in 0..400 {
+            let seen = out.count { k => k.to_u64() == i }
+            assert seen <= 1u64
+            if dist2(xs[i], zs[i], xs[q], zs[q]) < 81.0 { assert seen == 1u64 }
+        }
+    }
+}

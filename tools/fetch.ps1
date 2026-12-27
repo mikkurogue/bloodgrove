@@ -16,6 +16,8 @@ function Fetch($url, $sha, $name) {
 }
 $w = Fetch 'https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-windows-x86_64-msvc-release.zip' '7e67d7445c42aeb85e30f88930fd8d7d83ee769e3390aeb1ada75ebf3cf78132' 'wgpu.zip'
 $s = Fetch 'https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-VC.zip' '8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b' 'sdl.zip'
+$t = Fetch 'https://raw.githubusercontent.com/nothings/stb/f0569113c93ad095470c54bf34a17b36646bbbb5/stb_truetype.h' 'ecd30b05e0dd4fea3a13c26810dd9e1992dc379049482c393d5a19e6b5090aab' 'stb_truetype.h'
+Copy-Item $t "$v/include/"
 Expand-Archive -Force $w "$dl/wgpu"
 Expand-Archive -Force $s "$dl/sdl"
 Copy-Item "$dl/wgpu/include/webgpu/*" "$v/include/webgpu/"

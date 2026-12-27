@@ -1,0 +1,572 @@
+namespace bloodgame
+
+// Everything that exists only to be looked at: camera, particles, trails, scorched ground, flying bodies.
+// It listens to the simulation's events and never answers back.
+
+@derive(Copy) pub struct Shock { x: f32, y: f32, z: f32, r: f32, max: f32, k: f32, t: f32, dur: f32 }
+@derive(Copy) pub struct Zap { a: V3, b: V3, t: f32, col: Rgb, w: f32, seed: u64 }
+@derive(Copy) pub struct Sweep { x: f32, z: f32, y: f32, r: f32, a: f32, t: f32, dur: f32, col: Rgb, dir: f32 }
+@derive(Copy) pub struct Ring { x: f32, z: f32, r: f32, t: f32, dur: f32, col: Rgb, kind: f32, a: f32, rot: f32 }
+@derive(Copy) pub struct Glow { p: V3, r: f32, col: Rgb, k: f32, t: f32, dur: f32 }
+@derive(Copy) pub struct Num { p: V3, vx: f32, val: f32, k: u8, t: f32 }
+@derive(Copy) pub struct Body { f: Foe, p: V3, v: V3, tip: f32, spin: f32, a: f32, t: f32 }
+@derive(Copy) pub struct Puff { x: f32, z: f32, a: f32, t: f32 }
+pub struct Banner { text: str, sub: str, t: f32, dur: f32, col: Rgb, big: bool }
+
+pub const MASK_N: u64 = 512u64
+pub const MASK_HALF: f32 = 96.0
+
+pub struct View {
+    t: f32 = 0.0
+    yaw: f32 = -1.5707963
+    pitch: f32 = 0.42
+    dist: f32 = 8.4
+    fov: f32 = 1.12
+    look: V3 = V3 { x: 0.0, y: 1.4, z: 0.0 }
+    eye: V3 = V3 { x: 0.0, y: 5.0, z: 8.0 }
+    lift: f32 = 0.0
+    kick: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    shake: f32 = 0.0
+    shake_k: f32 = 1.0
+    flash_k: f32 = 1.0
+    stop: f32 = 0.0
+    slow: f32 = 0.0
+    hurt: f32 = 0.0
+    white: f32 = 0.0
+    grey: f32 = 0.0
+    boom: f32 = 0.0
+    doom: f32 = 0.0
+    intro: f32 = 0.0
+    // the hero's body
+    hero_y: f32 = 0.0
+    hero_y0: f32 = 0.0
+    drag: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
+    bank: f32 = 0.0
+    surf: f32 = 0.0
+    air: f32 = 0.0
+    cast: f32 = 0.0
+    pflash: f32 = 0.0
+    pitch_s: f32 = 0.0
+    speed: f32 = 0.0
+    face: f32 = -1.5707963
+    squash: f32 = 0.0
+    // lists
+    parts: Vec<f32> = []
+    chunks: Vec<f32> = []
+    shocks: Vec<Shock> = []
+    zaps: Vec<Zap> = []
+    sweeps: Vec<Sweep> = []
+    rings: Vec<Ring> = []
+    glows: Vec<Glow> = []
+    nums: Vec<Num> = []
+    bodies: Vec<Body> = []
+    ghosts: Vec<Puff> = []
+    trail: Vec<V3> = []
+    banners: Vec<Banner> = []
+    mask: Vec<u8> = []
+    y0: u64 = 512u64
+    y1: u64 = 0u64
+    rng: std.rand.Rng = std.rand.seeded(99u64)
+    load: f32 = 0.0
+    numbers: bool = true
+    rumble_lo: f32 = 0.0
+    rumble_hi: f32 = 0.0
+}
+
+fn View.rn(mut v: View, a: f32, b: f32) -> f32 { v.rng.range_f32(a, b) }
+/// kinds: 0 spark 1 smoke 2 blood 3 mote 4 flash 5 flame
+fn View.part(mut v: View, p: V3, vel: V3, life: f32, col: Rgb, size: f32, g: f32, drag: f32, kind: f32) {
+    if v.parts.len() > 60000u64 { return }
+    let seed = v.rng.unit_f32()
+    for q in [p.x, p.y, p.z, v.t, vel.x, vel.y, vel.z, life, col.r, col.g, col.b, size, g, drag, kind, seed] { v.parts.push(q) }
+}
+fn View.chunk(mut v: View, p: V3, vel: V3, life: f32, col: Rgb, size: f32, emit: f32) {
+    if v.chunks.len() > 12000u64 { return }
+    let seed = v.rng.unit_f32()
+    for q in [p.x, p.y, p.z, v.t, vel.x, vel.y, vel.z, life, col.r * col.r, col.g * col.g, col.b * col.b, size, 22.0, 0.4, 10.0 + emit, seed] { v.chunks.push(q) }
+}
+/// Sparks or motes in every direction.
+fn View.burst(mut v: View, p: V3, n: u64, speed: f32, up: f32, life: f32, col: Rgb, size: f32, g: f32, drag: f32, kind: f32) {
+    let count = (n.to_f32() * v.thin()).to_u64()
+    for _ in 0..count {
+        let a = v.rn(0.0, TAU)
+        let k = speed * v.rn(0.25, 1.0)
+        let u = v.rn(0.0, 1.0)
+        v.part(p, v3(cos(a) * k, up * u + v.rn(-0.2, 0.4) * speed * 0.4, sin(a) * k), life * v.rn(0.5, 1.1), col.mul(v.rn(0.75, 1.15)), size * v.rn(0.6, 1.3), g, drag, kind)
+    }
+}
+/// When hundreds die at once, each death gets a smaller show.
+fn View.thin(v: View) -> f32 { clamp(1.3 - v.load * 0.035, 0.18, 1.0) }
+fn View.ring(mut v: View, x: f32, z: f32, r: f32, dur: f32, col: Rgb, kind: f32, a: f32) { if v.rings.len() < 70u64 { v.rings.push(Ring { x, z, r, t: 0.0, dur, col, kind, a, rot: v.rng.unit_f32() * TAU }) } }
+fn View.glow(mut v: View, p: V3, r: f32, col: Rgb, k: f32, dur: f32) { if v.glows.len() < 48u64 { v.glows.push(Glow { p, r, col, k, t: 0.0, dur }) } }
+fn View.shock(mut v: View, p: V3, max: f32, k: f32, dur: f32) { if v.shocks.len() < 8u64 { v.shocks.push(Shock { x: p.x, y: p.y, z: p.z, r: 0.0, max, k, t: 0.0, dur }) } }
+fn View.rock(mut v: View, k: f32) { v.shake = fmin(v.shake + k * v.shake_k, 1.2) }
+fn View.rumble(mut v: View, lo: f32, hi: f32) { v.rumble_lo = fmax(v.rumble_lo, lo); v.rumble_hi = fmax(v.rumble_hi, hi) }
+pub fn View.say(mut v: View, text: str, sub: str, dur: f32, col: Rgb, big: bool) {
+    if v.banners.len() > 4u64 { return }
+    if !big { v.banners.retain { b => b.big } }
+    v.banners.push(Banner { text: text.clone(), sub: sub.clone(), t: 0.0, dur, col, big })
+}
+
+pub fn View.wipe(mut v: View) {
+    v.mask.clear()
+    for _ in 0..MASK_N * MASK_N * 4u64 { v.mask.push(0u8) }
+    v.y0 = 0u64
+    v.y1 = MASK_N
+    v.shocks.clear()
+    v.zaps.clear()
+    v.sweeps.clear()
+    v.rings.clear()
+    v.glows.clear()
+    v.nums.clear()
+    v.bodies.clear()
+    v.ghosts.clear()
+    v.trail.clear()
+}
+/// Stains the ground. Channel 0 blood, 1 burnt, 2 cut grass, 3 frost.
+fn View.stain(mut v: View, ch: u64, x: f32, z: f32, r: f32, k: f32) {
+    if v.mask.len() < MASK_N * MASK_N * 4u64 { return }
+    let cx = (x + MASK_HALF) / (2.0 * MASK_HALF) * 512.0
+    let cz = (z + MASK_HALF) / (2.0 * MASK_HALF) * 512.0
+    let rr = r / (2.0 * MASK_HALF) * 512.0
+    if cx < rr + 1.0 || cz < rr + 1.0 || cx + rr > 510.0 || cz + rr > 510.0 { return }
+    let z0 = (cz - rr).to_u64()
+    let z1 = (cz + rr).to_u64() + 1u64
+    v.y0 = if z0 < v.y0 { z0 } else { v.y0 }
+    v.y1 = if z1 + 1u64 > v.y1 { z1 + 1u64 } else { v.y1 }
+    for iz in z0..=z1 {
+        for ix in (cx - rr).to_u64()..=(cx + rr).to_u64() + 1u64 {
+            let d = hyp(ix.to_f32() + 0.5 - cx, iz.to_f32() + 0.5 - cz) / fmax(rr, 0.6)
+            if d >= 1.0 { continue }
+            let at = (iz * MASK_N + ix) * 4u64 + ch
+            v.mask[at] = fmin(v.mask[at].to_f32() + k * (1.0 - d * d) * 255.0, 255.0).to_u8()
+        }
+    }
+}
+
+fn weapon_tone(src: u8) -> Rgb {
+    match src {
+        0 => rgb(1.6, 0.42, 0.14)
+        1 => rgb(0.75, 0.55, 1.5)
+        2 => rgb(0.6, 1.2, 1.9)
+        3 => rgb(1.9, 0.2, 0.16)
+        4 => rgb(0.75, 1.15, 2.1)
+        5 => rgb(2.0, 0.65, 0.14)
+        6 => rgb(1.6, 0.9, 0.3)
+        7 => rgb(1.7, 1.45, 0.75)
+        8 => rgb(0.9, 1.25, 2.0)
+        9 => rgb(0.7, 1.3, 1.8)
+        10 => rgb(0.55, 1.5, 1.4)
+        11 => rgb(0.65, 1.7, 0.5)
+        12 => rgb(1.4, 1.0, 1.7)
+        13 => rgb(0.9, 1.2, 2.2)
+        14 => rgb(1.9, 0.6, 0.12)
+        15 => rgb(1.4, 0.08, 0.08)
+        _ => rgb(1.6, 1.3, 0.7)
+    }
+}
+/// What comes out of a foe when it is opened: blood, bone dust, ice, sparks or light.
+fn View.gore(mut v: View, k: u8, p: V3, a: f32, n: u64, force: f32) {
+    let count = (n.to_f32() * v.thin()).to_u64()
+    for _ in 0..count {
+        let b = a + v.rn(-0.75, 0.75)
+        let sp = force * v.rn(0.25, 1.0)
+        let vel = v3(cos(b) * sp, v.rn(1.0, 5.5), sin(b) * sp)
+        match k {
+            10 | 11 | 20 => v.part(p, vel, v.rn(0.4, 0.9), rgb(0.6, 1.0, 1.5), v.rn(0.03, 0.08), 14.0, 1.0, 0.0)
+            12 | 13 | 14 | 21 => v.part(p, vel, v.rn(0.4, 1.0), rgb(2.0, 0.7, 0.15), v.rn(0.03, 0.08), 9.0, 1.2, 0.0)
+            15 | 16 => v.part(p, vel.scale(0.5), v.rn(0.6, 1.3), rgb(0.35, 1.5, 0.9), v.rn(0.04, 0.09), -1.5, 1.8, 3.0)
+            4 => v.part(p, vel.scale(0.6), v.rn(0.4, 0.9), rgb(0.35, 0.33, 0.3), v.rn(0.2, 0.45), 2.0, 2.0, 1.0)
+            _ => v.part(p, vel, v.rn(1.2, 3.2), rgb(0.42, 0.01, 0.018), v.rn(0.045, 0.12), 19.0, 0.3, 2.0)
+        }
+    }
+}
+pub fn bleeds(k: u8) -> bool { k != K_JOTUN && k != K_RIMLING && k != K_WRAITH && k != K_SKULL && k != K_HRIM && k != K_SURTR && k != K_MAGMA && k != K_ARCHER }
+
+/// Turns one tick's events into things to see. Sound listens to the same list.
+pub fn View.hear(mut v: View, s: Sim) {
+    let kills: f32 = 0.0
+    for e in s.events { if e.k == EV_KILL { kills += 1.0 } }
+    v.load = fmax(v.load * 0.94, v.load * 0.94 + kills)
+    for e in s.events {
+        let gy = ground_h(s, e.x, e.z)
+        let p = v3(e.x, gy + e.y, e.z)
+        match e.k {
+            EV_HIT => {
+                let c = weapon_tone(e.a)
+                let crit = e.w < 0.0
+                let foe = p
+                v.burst(foe, if crit { 8u64 } else { 3u64 }, 7.0, 4.0, 0.22, c, 0.035, 8.0, 3.0, 0.0)
+                v.gore(0u8, foe, e.u, if crit { 5u64 } else { 2u64 }, 5.0 + 6.0 * e.v)
+                if v.thin() > 0.4 { v.part(foe, v3(0.0, 0.0, 0.0), 0.12, c.mul(0.8), if crit { 0.75 } else { 0.42 }, 0.0, 1.0, 4.0) }
+                if crit { v.rock(0.025) }
+                v.number(foe, std.f32.abs(e.w), if crit { 1u8 } else { 0u8 })
+            }
+            EV_DOT => v.number(p, e.w, 2u8)
+            EV_KILL => v.kill(s, e, p)
+            EV_HURT => {
+                v.hurt = 1.0
+                v.pflash = 1.0
+                v.rock(0.42)
+                v.stop = fmax(v.stop, 0.045)
+                v.rumble(0.7, 0.5)
+                v.gore(0u8, v3(e.x, gy + e.y + 1.0, e.z), v.rn(0.0, TAU), 14u64, 5.0)
+            }
+            EV_CAST => v.cast_fx(s, e, p)
+            EV_ZAP => {
+                let to = v3(e.u, e.v + ground_h(s, e.u, e.w), e.w)
+                let tall = e.a == 1u8
+                let seed = v.rng.next()
+                v.zaps.push(Zap { a: v3(e.x, gy + e.y, e.z), b: to, t: 0.0, col: rgb(0.75, 1.15, 2.2), w: if tall { 0.2 } else { 0.1 }, seed })
+                v.burst(to, 5u64, 7.0, 3.0, 0.25, rgb(0.8, 1.2, 2.2), 0.035, 6.0, 2.0, 0.0)
+                v.glow(to, 5.0, rgb(0.5, 0.75, 1.4), 3.2, 0.14)
+                if tall { v.stain(1u64, e.u, e.w, 0.8, 0.5) }
+            }
+            EV_BLAST => v.blast_fx(e, p)
+            EV_JUMP => {
+                v.squash = -0.5
+                if e.a == 1u8 { v.ring(e.x, e.z, 1.1, 0.3, rgb(0.7, 0.9, 1.2), 1.0, 0.5); v.burst(p, 10u64, 3.0, -1.0, 0.4, rgb(0.8, 0.95, 1.2), 0.06, 2.0, 2.0, 3.0) }
+                else { v.burst(p, 7u64, 3.0, 1.0, 0.5, rgb(0.5, 0.46, 0.4), 0.22, -0.3, 2.5, 1.0) }
+            }
+            EV_LAND => if e.v > 6.0 {
+                v.squash = clamp(e.v / 22.0, 0.2, 1.0)
+                v.burst(p, (e.v * 1.1).to_u64(), 4.0 + e.v * 0.12, 0.8, 0.6, rgb(0.5, 0.46, 0.4), 0.28, -0.3, 3.0, 1.0)
+                if e.v > 15.0 { v.rock(fmin((e.v - 13.0) * 0.02, 0.25)); v.rumble(0.35, 0.1) }
+            }
+            EV_DASH => {
+                v.burst(v3(e.x, gy + 0.3, e.z), 12u64, 5.0, 1.0, 0.45, rgb(0.55, 0.5, 0.45), 0.26, -0.2, 3.0, 1.0)
+                v.kick = v3(cos(e.u) * 0.5, 0.0, sin(e.u) * 0.5)
+                v.rumble(0.2, 0.4)
+            }
+            EV_STEP => { v.burst(p, 2u64, 1.2, 0.8, 0.45, rgb(0.45, 0.42, 0.36), 0.13, -0.2, 3.0, 1.0); v.stain(2u64, e.x, e.z, 0.45, 0.1) }
+            EV_XP => { let c = xp_tone(e.w.to_u32()); v.burst(v3(e.x, s.py + gy + 1.0, e.z), 2u64, 1.5, 2.0, 0.35, c, 0.05, 0.0, 2.0, 3.0) }
+            EV_SILVER => v.burst(v3(e.x, s.py + gy + 1.0, e.z), 5u64, 2.0, 2.5, 0.4, rgb(1.5, 1.35, 0.8), 0.03, 6.0, 1.0, 0.0)
+            EV_HEAL => { v.burst(v3(s.px, v.hero_y + 0.6, s.pz), 8u64, 0.9, 1.6, 0.9, rgb(0.4, 1.5, 0.45), 0.07, -1.5, 1.5, 3.0); if e.w >= 3.0 { v.number(v3(s.px, v.hero_y + 2.2, s.pz), e.w, 3u8) } }
+            EV_LEVEL => {
+                v.ring(s.px, s.pz, 7.0, 0.7, rgb(1.6, 1.2, 0.5), 1.0, 0.9)
+                v.ring(s.px, s.pz, 3.2, 1.1, rgb(1.6, 1.15, 0.45), 2.0, 0.9)
+                v.shock(v3(s.px, v.hero_y + 1.0, s.pz), 9.0, 0.5, 0.5)
+                v.glow(v3(s.px, v.hero_y + 1.8, s.pz), 11.0, rgb(1.4, 1.0, 0.45), 5.0, 0.7)
+                for k in 0..46 { let a = k.to_f32() * TAU / 23.0; let up = v.rn(2.0, 7.0); v.part(v3(s.px + cos(a) * 1.4, v.hero_y + 0.1, s.pz + sin(a) * 1.4), v3(-sin(a) * 2.6, up, cos(a) * 2.6), 1.1, rgb(1.7, 1.25, 0.5), 0.07, -1.0, 0.9, 3.0) }
+                v.stop = fmax(v.stop, 0.05)
+                v.rumble(0.2, 0.5)
+            }
+            EV_CHEST => {
+                let c = v3(e.x, gy + 0.9, e.z)
+                for _ in 0..60 { let a = v.rn(0.0, TAU); let r = v.rn(0.5, 4.0); let up = v.rn(5.0, 11.0); v.part(c, v3(cos(a) * r, up, sin(a) * r), 1.5, rgb(1.8, 1.35, 0.5), 0.045, 13.0, 0.3, 0.0) }
+                v.glow(c, 10.0, rgb(1.5, 1.1, 0.4), 6.0, 1.0)
+                v.shock(c, 7.0, 0.5, 0.45)
+                v.ring(e.x, e.z, 5.0, 0.6, rgb(1.6, 1.25, 0.5), 1.0, 0.8)
+                v.rock(0.2)
+            }
+            EV_BLESS => {
+                let c = v3(e.x, gy + 2.0, e.z)
+                v.glow(c, 14.0, rgb(0.6, 1.1, 1.5), 7.0, 1.2)
+                v.burst(c, 60u64, 6.0, 7.0, 1.4, rgb(0.6, 1.25, 1.7), 0.07, 1.0, 1.0, 3.0)
+                v.shock(c, 12.0, 0.7, 0.7)
+                v.rock(0.25)
+                v.say(BLESS[e.a.to_u64()].desc, "The runestone answers", 2.6, rgb(0.6, 0.9, 1.0), false)
+            }
+            EV_WARD => {
+                let c = v3(s.px, v.hero_y + 1.0, s.pz)
+                if e.a == 0u8 { for _ in 0..26 { let a = v.rn(0.0, TAU); let up = v.rn(-1.0, 5.0); v.part(c.add(v3(cos(a) * 1.1, 0.0, sin(a) * 1.1)), v3(cos(a) * 7.0, up, sin(a) * 7.0), 0.6, rgb(0.6, 1.0, 1.7), 0.07, 9.0, 1.0, 0.0) }; v.shock(c, 6.0, 0.6, 0.35); v.rock(0.3); v.stop = fmax(v.stop, 0.05) }
+                else { v.ring(s.px, s.pz, 1.8, 0.5, rgb(0.6, 1.0, 1.6), 1.0, 0.7) }
+            }
+            EV_BOSS => v.boss_fx(s, e, p)
+            EV_EVOLVE => {
+                v.say(WEAPON[e.a.to_u64()].evo, WEAPON[e.a.to_u64()].evo_desc, 4.2, rgb(1.0, 0.75, 0.3), true)
+                let c = v3(s.px, v.hero_y + 1.2, s.pz)
+                v.shock(c, 22.0, 1.3, 0.9)
+                v.glow(c, 18.0, weapon_tone(e.a), 10.0, 1.6)
+                for _ in 0..140 { let a = v.rn(0.0, TAU); let r = v.rn(2.0, 12.0); let up = v.rn(1.0, 11.0); v.part(c, v3(cos(a) * r, up, sin(a) * r), 1.6, weapon_tone(e.a), 0.07, 4.0, 1.2, 0.0) }
+                v.white = 0.55 * v.flash_k
+                v.slow = 0.7
+                v.rock(0.6)
+            }
+            EV_RELIC => { v.glow(v3(s.px, v.hero_y + 1.4, s.pz), 9.0, rgb(1.0, 0.7, 1.5), 4.0, 0.8); v.burst(v3(s.px, v.hero_y + 1.0, s.pz), 30u64, 3.0, 5.0, 1.0, rgb(1.3, 0.8, 1.7), 0.06, 0.0, 1.5, 3.0) }
+            EV_REALM => {
+                v.wipe()
+                v.intro = 1.0
+                v.doom = 0.0
+                v.say(REALM[e.a.to_u64()].title, REALM[e.a.to_u64()].line, 5.0, rgb(0.92, 0.9, 0.84), true)
+            }
+            EV_WAVE => {
+                if e.w < 1.5 { v.say("RAGNAROK", "It was always going to end like this", 5.0, rgb(1.0, 0.16, 0.12), true); v.rock(0.9); v.white = 0.35 * v.flash_k; v.shock(v3(s.px, v.hero_y, s.pz), 40.0, 1.2, 1.4) }
+                else { v.say("RAGNAROK ${roman(e.w.to_u64())}", "", 2.2, rgb(1.0, 0.25, 0.18), false); v.rock(0.3) }
+            }
+            EV_DEATH => {
+                v.slow = 1.6
+                v.rock(0.9)
+                v.white = 0.4 * v.flash_k
+                v.grey = 1.0
+                v.gore(0u8, v3(s.px, v.hero_y + 1.0, s.pz), 0.0, 60u64, 7.0)
+                v.shock(v3(s.px, v.hero_y + 1.0, s.pz), 16.0, 1.0, 0.8)
+                v.rumble(1.0, 1.0)
+            }
+            EV_BREAK => { for _ in 0..12 { let a = v.rn(0.0, TAU); let k = v.rn(1.0, 5.0); let up = v.rn(2.0, 6.0); v.chunk(v3(e.x, gy + 0.4, e.z), v3(cos(a) * k, up, sin(a) * k), 1.6, rgb(0.58, 0.36, 0.23), v.rng.range_f32(0.06, 0.15), 0.0) }; v.burst(p, 6u64, 2.0, 1.5, 0.5, rgb(0.5, 0.4, 0.3), 0.25, -0.2, 3.0, 1.0) }
+            EV_SPAWN => { v.burst(p, 24u64, 4.0, 5.0, 0.9, rgb(0.32, 0.26, 0.2), 0.4, 3.0, 2.0, 1.0); v.ring(e.x, e.z, e.w * 2.6, 0.8, rgb(1.5, 0.2, 0.15), 1.0, 0.8) }
+            EV_CROW => { v.shock(v3(s.px, v.hero_y + 1.4, s.pz), 20.0, 1.0, 0.7); v.ring(s.px, s.pz, 20.0, 0.7, rgb(1.6, 1.2, 0.4), 1.0, 0.8); v.say("COCK-A-DOODLE-DOOM", "", 1.6, rgb(1.0, 0.8, 0.3), false); v.rock(0.35) }
+            EV_THUNDER => {
+                v.white = 0.7 * v.flash_k
+                v.rock(1.0)
+                v.stop = fmax(v.stop, 0.09)
+                v.rumble(1.0, 1.0)
+                let c = v3(e.x, v.hero_y, e.z)
+                for _ in 0..13 {
+                    let a = v.rn(0.0, TAU)
+                    let d = e.w * std.f32.sqrt(v.rn(0.02, 1.0))
+                    let q = v3(e.x + cos(a) * d, ground_h(s, e.x + cos(a) * d, e.z + sin(a) * d), e.z + sin(a) * d)
+                    let seed = v.rng.next()
+                    v.zaps.push(Zap { a: q.add(v3(v.rn(-4.0, 4.0), 26.0, v.rn(-4.0, 4.0))), b: q, t: -v.rn(0.0, 0.22), col: rgb(0.8, 1.2, 2.4), w: 0.34, seed })
+                    v.burst(q, 10u64, 9.0, 6.0, 0.6, rgb(0.8, 1.2, 2.2), 0.05, 10.0, 1.0, 0.0)
+                    v.stain(1u64, q.x, q.z, 1.6, 0.8)
+                }
+                v.ring(e.x, e.z, e.w, 0.55, rgb(0.8, 1.2, 2.2), 1.0, 1.0)
+                v.shock(c, e.w * 1.5, 1.6, 0.8)
+                v.glow(c.add(v3(0.0, 3.0, 0.0)), 34.0, rgb(0.6, 0.85, 1.5), 9.0, 0.55)
+            }
+            EV_REVIVE => { v.say("NOT TODAY", "", 2.4, rgb(0.5, 1.0, 0.75), true); v.white = 0.6 * v.flash_k; v.rock(0.8); v.shock(p, 20.0, 1.3, 0.8); v.burst(p, 90u64, 10.0, 8.0, 1.2, rgb(0.4, 1.6, 1.0), 0.08, 0.0, 1.5, 3.0); v.slow = 0.8 }
+            EV_BLOCK => v.burst(p, 5u64, 6.0, 3.0, 0.2, rgb(1.8, 1.4, 0.7), 0.03, 9.0, 1.0, 0.0)
+            EV_GATE => { v.shock(p, 40.0, 1.5, 1.4); v.glow(p.add(v3(0.0, 4.0, 0.0)), 40.0, rgb(1.0, 0.85, 1.4), 9.0, 2.0) }
+            EV_FREEZE => v.burst(p, 24u64, 5.0, 4.0, 0.8, rgb(0.7, 1.2, 1.7), 0.06, 4.0, 1.5, 0.0)
+            EV_SAY => v.say(SAY[e.a.to_u64()], "", 2.0, if e.a == SAY_GATE || e.a == SAY_CHARGED { rgb(0.7, 0.9, 1.0) } else { rgb(1.0, 0.82, 0.6) }, false)
+            EV_SHOOT => v.burst(p, 4u64, 2.0, 1.0, 0.25, rgb(1.5, 0.5, 0.25), 0.05, 0.0, 2.0, 0.0)
+            _ => {}
+        }
+    }
+}
+
+fn View.number(mut v: View, p: V3, val: f32, k: u8) {
+    if !v.numbers || val < 0.5 { return }
+    // Blows on the same body in the same breath add up into one number.
+    for n in mut v.nums { if n.k == k && n.t < 0.16 && dist2(n.p.x, n.p.z, p.x, p.z) < 0.4 { n.val += val; n.t = 0.0; return } }
+    if v.nums.len() > 46u64 { if k == 0u8 || k == 2u8 { return } }
+    let vx = v.rn(-0.7, 0.7)
+    v.nums.push(Num { p: p.add(v3(v.rn(-0.2, 0.2), 0.5, v.rn(-0.2, 0.2))), vx, val, k, t: 0.0 })
+}
+
+fn View.kill(mut v: View, s: Sim, e: Ev, p: V3) {
+    let big = is_big(e.a)
+    let thin = v.thin()
+    let c = v3(p.x, p.y + FOE[e.a.to_u64()].tall * 0.45, p.z)
+    let force = clamp(e.v, 3.0, 20.0)
+    v.gore(e.a, c, e.u, if big { 60u64 } else { 13u64 }, 3.0 + force * 0.6)
+    if bleeds(e.a) { v.stain(0u64, p.x + cos(e.u) * 0.6, p.z + sin(e.u) * 0.6, e.w * 1.5 + 0.3, 0.42) }
+    // Bodies fly; when there are too many they simply come apart.
+    if !is_boss(e.a) && v.bodies.len() < 26u64 && e.a != K_WRAITH && e.a != K_RIMLING && thin > 0.3 {
+        let f = Foe { id: 0u32, k: e.a, x: 0.0, z: 0.0, hp: 1.0, maxhp: 1.0, r: e.w, face: e.u + PI, spawn: 0.0, age: v.rn(0.0, 5.0) }
+        let m = 1.0 / std.f32.sqrt(FOE[e.a.to_u64()].mass)
+        v.bodies.push(Body { f, p, v: v3(cos(e.u) * force * 0.9 * m, v.rng.range_f32(3.5, 7.0) * (0.5 + 0.5 * m), sin(e.u) * force * 0.9 * m), tip: 0.0, spin: v.rng.range_f32(3.0, 9.0) * m, a: e.u, t: 0.0 })
+    } else {
+        let n = ((if big { 40.0 } else { 7.0 }) * thin).to_u64()
+        let tone = foe_tone(e.a)
+        for _ in 0..n { let b = e.u + v.rn(-1.0, 1.0); let k = force * v.rn(0.2, 0.8); let up = v.rn(2.0, 7.0); let mix = v.rn(0.0, 0.6); v.chunk(c, v3(cos(b) * k, up, sin(b) * k), v.rng.range_f32(1.2, 2.6), if bleeds(e.a) { tone.mix(rgb(0.5, 0.04, 0.05), mix) } else { tone }, v.rng.range_f32(0.08, 0.2) * (if big { 2.4 } else { 1.0 }), if e.a == K_MAGMA || e.a == K_EMBER { 1.0 } else { 0.0 }) }
+    }
+    if big || e.v > 15.0 { v.rock(if big { 0.4 } else { 0.05 }) }
+    if big { v.stop = fmax(v.stop, 0.07); v.rumble(0.8, 0.4); v.shock(c, 8.0, 0.8, 0.5) }
+    let _ = s
+}
+
+fn View.cast_fx(mut v: View, s: Sim, e: Ev, p: V3) {
+    let c = weapon_tone(e.a)
+    if e.a == s.order[0].to_u8() || v.cast < 0.3 { v.cast = 1.0 }
+    match e.a.to_u64() {
+        W_AXE => v.burst(p.add(v3(cos(e.u) * 0.5, 0.0, sin(e.u) * 0.5)), 4u64, 3.0, 1.0, 0.2, c, 0.05, 0.0, 2.0, 0.0)
+        W_NOVA => { v.ring(e.x, e.z, e.v * 0.8, 0.4, rgb(0.5, 1.0, 1.6), 1.0, 0.55); v.stain(3u64, e.x, e.z, 3.2, 0.3) }
+        W_WHIRL => {
+            let evo = s.evolved[W_WHIRL]
+            v.sweeps.push(Sweep { x: e.x, z: e.z, y: e.y, r: e.v, a: e.u, t: 0.0, dur: 0.3, col: if evo { rgb(2.2, 0.12, 0.1) } else { rgb(1.5, 0.35, 0.22) }, dir: if s.tick % 2u64 == 0u64 { 1.0 } else { -1.0 } })
+            v.stain(2u64, e.x, e.z, e.v * 0.92, 0.5)
+            for k in 0..10 { let a = k.to_f32() * TAU / 10.0; v.part(v3(e.x + cos(a) * e.v * 0.8, p.y - 0.7, e.z + sin(a) * e.v * 0.8), v3(-sin(a) * 4.0, v.rng.range_f32(1.0, 3.0), cos(a) * 4.0), 0.7, rgb(0.16, 0.26, 0.08), 0.06, 6.0, 1.5, 2.0) }
+        }
+        W_BOLT => v.glow(p.add(v3(0.0, 1.0, 0.0)), 6.0, rgb(0.6, 0.9, 1.6), 3.0, 0.15)
+        W_CIRCLE => { v.ring(e.x, e.z, e.v, 0.4, rgb(1.6, 0.9, 0.35), 1.0, 0.7); v.burst(p, 20u64, e.v * 1.6, 2.0, 0.5, rgb(1.7, 0.9, 0.3), 0.05, 0.0, 2.0, 3.0) }
+        W_SPEAR => v.burst(p, 7u64, 3.0, 1.0, 0.25, c, 0.04, 0.0, 2.0, 0.0)
+        W_BREATH => {
+            for side in 0..(if s.evolved[W_BREATH] { 2u64 } else { 1u64 }) {
+                let a0 = e.u + side.to_f32() * PI
+                for _ in 0..46 { let a = a0 + v.rn(-0.55, 0.55); let k = e.v * v.rn(1.2, 2.6); let col = rgb(0.75, 1.0, 1.25); let wait = v.rn(0.0, 0.3); let q = p.add(v3(cos(a) * wait * 3.0, -0.1, sin(a) * wait * 3.0)); v.part(q, v3(cos(a) * k, v.rng.range_f32(-0.4, 0.9), sin(a) * k), v.rng.range_f32(0.4, 0.8), col, v.rng.range_f32(0.2, 0.5), -0.4, 2.4, 1.0); if wait < 0.12 { v.part(q, v3(cos(a) * k * 1.2, 0.3, sin(a) * k * 1.2), 0.6, rgb(0.6, 1.1, 1.7), 0.05, 0.0, 2.0, 0.0) } }
+                v.stain(3u64, e.x + cos(a0) * e.v * 0.55, e.z + sin(a0) * e.v * 0.55, e.v * 0.42, 0.7)
+                v.ghosts.push(Puff { x: e.x, z: e.z, a: a0, t: 0.0 })
+            }
+        }
+        _ => {}
+    }
+}
+fn View.blast_fx(mut v: View, e: Ev, p: V3) {
+    let c = p.add(v3(0.0, 0.5, 0.0))
+    let r = e.w
+    let k = clamp(r / 3.0, 0.4, 2.5)
+    let n = (16.0 * k).to_u64()
+    match e.a {
+        0 => {
+            v.part(c, v3(0.0, 0.0, 0.0), 0.2, rgb(2.2, 1.0, 0.3), r * 1.1, 0.0, 1.0, 4.0)
+            v.burst(c, n, r * 2.4, 5.0, 0.7, rgb(2.0, 0.7, 0.16), 0.06, 10.0, 1.0, 0.0)
+            v.burst(c, n / 2u64, r * 1.2, 2.5, 0.55, rgb(1.7, 0.55, 0.12), 0.42 * k, -3.0, 2.5, 5.0)
+            v.burst(c, n / 3u64, r, 2.0, 1.3, rgb(0.1, 0.085, 0.08), 0.6 * k, -1.2, 2.0, 1.0)
+            v.ring(e.x, e.z, r, 0.32, rgb(1.8, 0.75, 0.2), 1.0, 0.7)
+            v.glow(c, r * 3.4, rgb(1.5, 0.65, 0.2), 4.0, 0.3)
+            v.stain(1u64, e.x, e.z, r * 0.85, 0.75)
+            if r > 2.2 { v.rock(0.09 * k * v.thin()); v.shock(c, r * 1.6, 0.35, 0.3) }
+        }
+        1 => {
+            v.burst(p, n, r * 1.9, 2.4, 0.8, rgb(0.46, 0.4, 0.33), 0.42 * k, -0.2, 2.4, 1.0)
+            v.ring(e.x, e.z, r, 0.35, rgb(1.0, 0.85, 0.6), 1.0, 0.6)
+            for _ in 0..(5.0 * k).to_u64() { let a = v.rn(0.0, TAU); let q = r * v.rn(0.5, 1.6); let up = v.rn(2.0, 6.0); v.chunk(c, v3(cos(a) * q, up, sin(a) * q), 1.4, rgb(0.3, 0.24, 0.18), v.rng.range_f32(0.06, 0.16), 0.0) }
+            v.stain(2u64, e.x, e.z, r * 0.8, 0.6)
+            if r > 3.0 { v.rock(0.16); v.shock(c, r * 1.5, 0.45, 0.35) }
+        }
+        2 => {
+            v.burst(c, n, r * 2.0, 4.0, 0.8, rgb(0.75, 1.1, 2.0), 0.06, 1.0, 1.5, 0.0)
+            v.ring(e.x, e.z, r, 0.35, rgb(0.7, 1.05, 1.9), 1.0, 0.7)
+            v.glow(c, r * 3.0, rgb(0.6, 0.85, 1.6), 4.0, 0.25)
+        }
+        3 => {
+            v.burst(c, n, r * 2.2, 4.0, 0.6, rgb(0.7, 1.2, 1.8), 0.055, 10.0, 0.8, 0.0)
+            for _ in 0..(6.0 * k * v.thin()).to_u64() { let a = v.rn(0.0, TAU); let q = r * v.rn(0.8, 2.2); let up = v.rn(2.0, 6.0); v.chunk(c, v3(cos(a) * q, up, sin(a) * q), 1.2, rgb(0.7, 0.9, 1.0), v.rng.range_f32(0.06, 0.15), 0.25) }
+            v.ring(e.x, e.z, r, 0.3, rgb(0.65, 1.1, 1.7), 1.0, 0.6)
+            v.stain(3u64, e.x, e.z, r * 0.9, 0.7)
+        }
+        4 => { v.gore(0u8, c, 0.0, 10u64, r * 2.0); v.gore(0u8, c, PI, 10u64, r * 2.0); v.stain(0u64, e.x, e.z, r * 0.8, 0.5) }
+        _ => {
+            v.burst(c, n, r * 2.0, 4.0, 0.6, rgb(0.7, 1.8, 0.5), 0.055, 9.0, 0.9, 0.0)
+            v.ring(e.x, e.z, r, 0.35, rgb(0.7, 1.7, 0.5), 1.0, 0.7)
+            v.ghosts.push(Puff { x: e.x, z: e.z, a: 100.0 + r, t: 0.0 })
+            v.glow(c, r * 2.4, rgb(0.5, 1.3, 0.4), 2.4, 0.25)
+        }
+    }
+}
+fn View.boss_fx(mut v: View, s: Sim, e: Ev, p: V3) {
+    let name = FOE[e.a.to_u64()].name
+    let c = p.add(v3(0.0, 2.0, 0.0))
+    if e.v == 0.0 {
+        v.say(name, FOE[e.a.to_u64()].note, 4.4, rgb(1.0, 0.24, 0.16), true)
+        v.rock(0.8)
+        v.shock(c, 30.0, 1.2, 1.1)
+        v.burst(c, 80u64, 9.0, 8.0, 1.6, rgb(0.3, 0.24, 0.19), 0.7, 2.0, 2.0, 1.0)
+        v.rumble(0.9, 0.3)
+    } else if e.v == 1.0 {
+        v.rock(0.6)
+        v.shock(c, 20.0, 1.0, 0.7)
+        v.burst(c, 70u64, 12.0, 8.0, 0.9, rgb(2.0, 0.3, 0.18), 0.08, 5.0, 1.0, 0.0)
+        v.stop = fmax(v.stop, 0.12)
+    } else {
+        v.stop = 0.16
+        v.slow = 1.5
+        v.white = 0.6 * v.flash_k
+        v.rock(1.1)
+        v.shock(c, 36.0, 1.8, 1.3)
+        v.glow(c, 30.0, rgb(1.6, 0.9, 0.4), 11.0, 1.4)
+        v.burst(c, 200u64, 16.0, 13.0, 1.8, rgb(2.0, 1.0, 0.3), 0.09, 6.0, 0.8, 0.0)
+        v.say("${name} has fallen", "", 3.4, rgb(1.0, 0.8, 0.35), true)
+        v.rumble(1.0, 1.0)
+    }
+    let _ = s
+}
+pub fn roman(n0: u64) -> str {
+    let n = n0
+    let o = ""
+    let vals = [50u64, 40u64, 10u64, 9u64, 5u64, 4u64, 1u64]
+    let sy = ["L", "XL", "X", "IX", "V", "IV", "I"]
+    for k in 0..7 { while n >= vals[k] { o.push(sy[k]); n -= vals[k] } }
+    o
+}
+pub fn xp_tone(v: u32) -> Rgb { if v >= 30u32 { rgb(1.7, 0.5, 0.3) } else if v >= 8u32 { rgb(1.1, 0.5, 1.7) } else if v >= 3u32 { rgb(0.4, 1.4, 0.7) } else { rgb(0.4, 1.0, 1.7) } }
+
+/// Moves the purely visual world along by `dt` real seconds. `a` is how far we are between two ticks.
+pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
+    let dt = fmin(dt0, 0.05)
+    v.hurt = fmax(v.hurt - dt * 2.6, 0.0)
+    v.white = fmax(v.white - dt * 3.2, 0.0)
+    v.shake = fmax(v.shake - dt * 1.9, 0.0)
+    v.kick = v.kick.scale(fmax(1.0 - 9.0 * dt, 0.0))
+    v.intro = fmax(v.intro - dt * 0.55, 0.0)
+    v.grey = if s.mode == .Dying || s.mode == .Dead { fmin(v.grey + dt, 1.0) } else { fmax(v.grey - dt * 2.0, 0.0) }
+    v.doom = if s.ragnarok { fmin(v.doom + dt * 0.35, 1.0) } else { 0.0 }
+    v.pflash = fmax(v.pflash - dt * 6.0, 0.0)
+    v.cast = fmax(v.cast - dt * 5.5, 0.0)
+    v.squash = ease(v.squash, 0.0, 9.0, dt)
+    let back = (1.0 - a) * DT
+    let x = s.px - s.vx * back
+    let z = s.pz - s.vz * back
+    let gy = ground_h(s, x, z)
+    let hy = if s.ground { gy } else { fmax(ground_h(s, s.px, s.pz) + s.py - (s.vy + 0.0) * back, gy) }
+    v.hero_y = hy
+    v.surf = ease(v.surf, if s.slide { 1.0 } else { 0.0 }, 16.0, dt)
+    v.air = ease(v.air, if s.ground { 0.0 } else { 1.0 }, 12.0, dt)
+    let sp = hyp(s.vx, s.vz)
+    v.speed = ease(v.speed, sp, 12.0, dt)
+    let turnv = turn(v.face, s.face)
+    v.face += turnv * fmin(18.0 * dt, 1.0)
+    v.bank = ease(v.bank, clamp(turnv * 2.4, -0.7, 0.7), 8.0, dt)
+    let (gx, gz) = slope(s, x, z)
+    v.pitch_s = ease(v.pitch_s, clamp(-std.f32.atan(gx * cos(v.face) + gz * sin(v.face)), -0.8, 0.8) * (if s.ground { 1.0 } else { 0.3 }), 14.0, dt)
+    let want = v3(-s.vx * 0.085, clamp(-s.vy * 0.07, -0.6, 1.0), -s.vz * 0.085)
+    v.drag = v.drag.mix(want, fmin(7.0 * dt, 1.0))
+    // Camera: a loose leash that trails the hero, looks a little ahead, and sits lower the faster you go.
+    let ahead = v3(x + s.vx * 0.09, hy + 1.35, z + s.vz * 0.09)
+    let k = fmin(13.0 * dt, 1.0)
+    v.look = v3(v.look.x + (ahead.x - v.look.x) * k, v.look.y + (ahead.y - v.look.y) * fmin(8.0 * dt, 1.0), v.look.z + (ahead.z - v.look.z) * k)
+    if dist2(v.look.x, v.look.z, x, z) > 100.0 { v.look = ahead }
+
+    for q in mut v.shocks { q.t += dt; q.r = q.max * smooth(0.0, 1.0, std.f32.sqrt(fmin(q.t / q.dur, 1.0))) }
+    v.shocks.retain { q => q.t < q.dur }
+    for q in mut v.zaps { q.t += dt }
+    v.zaps.retain { q => q.t < 0.2 }
+    for q in mut v.sweeps { q.t += dt; q.x = x; q.z = z }
+    v.sweeps.retain { q => q.t < q.dur }
+    for q in mut v.rings { q.t += dt }
+    v.rings.retain { q => q.t < q.dur }
+    for q in mut v.glows { q.t += dt }
+    v.glows.retain { q => q.t < q.dur }
+    for q in mut v.nums { q.t += dt; q.p.x += q.vx * dt; q.p.y += dt * (2.4 - 2.6 * q.t) }
+    v.nums.retain { q => q.t < 0.8 }
+    for q in mut v.ghosts { q.t += dt }
+    v.ghosts.retain { q => q.t < 0.6 }
+    if v.banners.len() > 0u64 { v.banners[0].t += dt; if v.banners[0].t > v.banners[0].dur { let _ = v.banners.try_remove(0u64) } }
+    let landed: Vec<Body> = []
+    for b in mut v.bodies {
+        b.t += dt
+        b.v.y -= 21.0 * dt
+        b.p = b.p.add(b.v.scale(dt))
+        b.tip += b.spin * dt
+        let g = ground_h(s, b.p.x, b.p.z)
+        if b.p.y < g && b.v.y < 0.0 { b.p.y = g; landed.push(b); b.t = 99.0 }
+    }
+    for b in landed {
+        // It hits the ground and comes apart.
+        let c = b.p.add(v3(0.0, 0.3, 0.0))
+        v.gore(b.f.k, c, b.a, 9u64, 4.0)
+        if bleeds(b.f.k) { v.stain(0u64, b.p.x, b.p.z, b.f.r * 1.4 + 0.3, 0.5) }
+        let tone = foe_tone(b.f.k)
+        for _ in 0..(6.0 * v.thin()).to_u64() + 2u64 { let q = b.a + v.rn(-1.2, 1.2); let k = v.rn(1.0, 5.0); let up = v.rn(1.0, 5.0); let m = v.rn(0.0, 0.7); v.chunk(c, v3(cos(q) * k, up, sin(q) * k), v.rng.range_f32(1.2, 2.8), if bleeds(b.f.k) { tone.mix(rgb(0.5, 0.04, 0.05), m) } else { tone }, v.rng.range_f32(0.08, 0.19) * fmax(b.f.r, 0.6) * 1.2, 0.0) }
+    }
+    v.bodies.retain { b => b.t < 3.0 }
+    // Places in the world that smoke and glitter by themselves.
+    if v.rng.unit_f32() < dt * 26.0 { let ang = v.rn(0.0, TAU); let d = v.rn(3.0, 18.0); let px = x + cos(ang) * d; let pz = z + sin(ang) * d; v.part(v3(px, ground_h(s, px, pz) + v.rng.range_f32(0.2, 2.2), pz), v3(0.2, 0.15, 0.1), 3.0, match s.realm { 0 => rgb(0.7, 0.95, 0.35), 1 => rgb(0.7, 0.9, 1.2), 2 => rgb(1.6, 0.55, 0.12), _ => rgb(0.3, 1.1, 0.7) }, 0.045, -0.06, 0.4, 3.0) }
+    for p in s.pools {
+        if v.rng.unit_f32() > dt * 22.0 * p.r { continue }
+        let q = v.rn(0.0, TAU)
+        let d = p.r * std.f32.sqrt(v.rn(0.0, 1.0))
+        let at = v3(p.x + cos(q) * d, ground_h(s, p.x + cos(q) * d, p.z + sin(q) * d) + 0.1, p.z + sin(q) * d)
+        if p.k == POOL_FIRE { v.part(at, v3(0.0, v.rng.range_f32(0.8, 2.0), 0.0), 0.6, rgb(1.7, 0.55, 0.12), v.rng.range_f32(0.16, 0.36), -1.5, 1.0, 5.0) }
+        else { v.part(at, v3(0.0, 0.5, 0.0), 0.9, if p.k == POOL_ICE { rgb(0.6, 1.0, 1.4) } else { rgb(0.5, 1.2, 0.2) }, 0.06, -0.3, 1.0, 3.0) }
+    }
+    for f in s.foes {
+        if f.burn_t > 0.0 && v.rng.unit_f32() < dt * 9.0 * v.thin() { let h = v.rn(0.4, FOE[f.k.to_u64()].tall); v.part(v3(f.x + v.rn(-0.3, 0.3), ground_h(s, f.x, f.z) + f.y + h, f.z + v.rn(-0.3, 0.3)), v3(0.0, 1.6, 0.0), 0.45, rgb(1.7, 0.55, 0.12), 0.24, -1.5, 1.0, 5.0) }
+        if f.spawn > 0.0 && v.rng.unit_f32() < dt * 14.0 { let q = v.rn(0.0, TAU); v.part(v3(f.x + cos(q) * f.r, ground_h(s, f.x, f.z) + 0.1, f.z + sin(q) * f.r), v3(cos(q), 2.0, sin(q)), 0.7, rgb(0.24, 0.18, 0.13), 0.26, 2.0, 2.0, 1.0) }
+        if f.k == K_LINDWORM && f.st == 0u8 && v.rng.unit_f32() < dt * 30.0 { v.part(v3(f.x + v.rn(-0.4, 0.4), ground_h(s, f.x, f.z) + 0.1, f.z + v.rn(-0.4, 0.4)), v3(0.0, 2.2, 0.0), 0.6, rgb(0.3, 0.22, 0.15), 0.3, 4.0, 1.5, 1.0) }
+    }
+    if s.slide && sp > 6.0 {
+        let n = (sp * dt * 5.0 + v.rng.unit_f32()).to_u64()
+        for _ in 0..n { let q = v.rn(-0.5, 0.5); v.part(v3(x - cos(v.face) * 0.4 + v.rn(-0.3, 0.3), hy + 0.06, z - sin(v.face) * 0.4 + v.rn(-0.3, 0.3)), v3(-s.vx * 0.25 - sin(v.face) * q * 6.0, v.rng.range_f32(0.8, 3.0), -s.vz * 0.25 + cos(v.face) * q * 6.0), 0.6, if s.realm == REALM_JOTUN { rgb(0.9, 0.95, 1.0) } else { rgb(0.42, 0.38, 0.3) }, 0.26, 1.0, 2.0, 1.0) }
+        v.stain(2u64, x, z, 0.5, 0.35)
+        if sp > 15.0 { v.part(v3(x + v.rn(-0.4, 0.4), hy + 0.1, z + v.rn(-0.4, 0.4)), v3(-s.vx * 0.3, 2.0, -s.vz * 0.3), 0.35, rgb(1.8, 1.0, 0.35), 0.035, 8.0, 1.0, 0.0) }
+    }
+    for r in s.rocks { if v.rng.unit_f32() < dt * 60.0 { let p = rock_at(s, r); v.part(p, v3(v.rn(-1.0, 1.0), 2.0, v.rn(-1.0, 1.0)), 0.5, rgb(1.8, 0.6, 0.14), 0.35, -1.0, 1.5, 5.0) } }
+}
+/// Where a falling star is right now.
+pub fn rock_at(s: Sim, r: Rock) -> V3 {
+    let k = 1.0 - clamp(r.t / r.dur, 0.0, 1.0)
+    v3(r.x + k * 7.0, ground_h(s, r.x, r.z) + k * 24.0, r.z + k * 5.0)
+}

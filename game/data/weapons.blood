@@ -1,0 +1,65 @@
+namespace bloodgame
+
+// The arsenal: thirteen weapons with eight levels each. A maxed weapon and its key passive evolve.
+
+pub const WEAPONS: u64 = 13u64
+pub const WEAPON_MAX: u32 = 8u32
+pub const WEAPON_SLOTS: u64 = 4u64
+pub const PASSIVE_SLOTS: u64 = 5u64
+
+pub const W_AXE: u64 = 0u64
+pub const W_RAVENS: u64 = 1u64
+pub const W_NOVA: u64 = 2u64
+pub const W_WHIRL: u64 = 3u64
+pub const W_BOLT: u64 = 4u64
+pub const W_METEOR: u64 = 5u64
+pub const W_CIRCLE: u64 = 6u64
+pub const W_SPEAR: u64 = 7u64
+pub const W_HAMMER: u64 = 8u64
+pub const W_BREATH: u64 = 9u64
+pub const W_WOLVES: u64 = 10u64
+pub const W_SNARE: u64 = 11u64
+pub const W_BEAM: u64 = 12u64
+
+/// `key` is the passive an evolution needs. `dmg` is one blow, or damage a second for things that never stop.
+pub struct WeaponDef { name: str, desc: str, evo: str, evo_desc: str, key: u64, rune: u64, dmg: f32, cd: f32 }
+
+pub const WEAPON: [WeaponDef; 13] = [
+    WeaponDef { name: "Rune-Axe", desc: "Flings burning runes at the nearest foe", evo: "Skullsplitter", evo_desc: "Runes burst where they land and never stop splitting skulls", key: P_FURY, rune: 4u64, dmg: 7.0, cd: 0.42 }
+    WeaponDef { name: "Huginn and Muninn", desc: "Odin's ravens circle you and tear at whatever comes close", evo: "Parliament of Valravns", evo_desc: "A whole flock, and it leaves you to hunt", key: P_MAGNET, rune: 3u64, dmg: 30.0, cd: 0.0 }
+    WeaponDef { name: "Niflheim Nova", desc: "A ring of ice shards bursts out of you", evo: "Fimbulwinter", evo_desc: "Every shard freezes solid what it does not kill", key: P_ISA, rune: 8u64, dmg: 11.0, cd: 3.6 }
+    WeaponDef { name: "Bloodaxe Whirl", desc: "A great axe reaps the circle around you", evo: "Red Harvest", evo_desc: "The axe never rests, and it feeds you", key: P_BLEED, rune: 11u64, dmg: 24.0, cd: 1.9 }
+    WeaponDef { name: "Thor's Fury", desc: "Lightning leaps from foe to foe", evo: "Allthunder", evo_desc: "It leaps until there is nobody left to leap to", key: P_QUIVER, rune: 15u64, dmg: 20.0, cd: 1.5 }
+    WeaponDef { name: "Muspel Fire", desc: "Burning rocks fall on the crowd", evo: "Surtr's Rain", evo_desc: "The rocks are bigger and the ground stays lit", key: P_KENAZ, rune: 5u64, dmg: 46.0, cd: 2.7 }
+    WeaponDef { name: "Rune Circle", desc: "The ground around you burns and drags at their feet", evo: "Yggdrasil's Ring", evo_desc: "The circle beats like a heart and pulls them in", key: P_REACH, rune: 21u64, dmg: 15.0, cd: 0.0 }
+    WeaponDef { name: "Spear of Gungnir", desc: "Hurls piercing spears the way you run", evo: "Gungnir Unerring", evo_desc: "The spear turns around. It always turns around", key: P_PIERCE, rune: 16u64, dmg: 30.0, cd: 1.25 }
+    WeaponDef { name: "Mjolnir's Flight", desc: "A hammer flies out and comes back through them", evo: "Mjolnir Unbound", evo_desc: "Every blow of the hammer calls the lightning", key: P_JOTUN, rune: 2u64, dmg: 34.0, cd: 2.3 }
+    WeaponDef { name: "Fimbul Breath", desc: "Breathes a cone of frost over the nearest foes", evo: "Lungs of Niflheim", evo_desc: "Breathes both ways at once and freezes to the bone", key: P_HASTE, rune: 9u64, dmg: 19.0, cd: 1.8 }
+    WeaponDef { name: "Geri and Freki", desc: "Two spirit wolves with excellent appetites", evo: "Skoll and Hati", evo_desc: "The wolves that eat the sun. They will start smaller", key: P_PACE, rune: 18u64, dmg: 17.0, cd: 0.7 }
+    WeaponDef { name: "Thurisaz Snares", desc: "Leaves thorn runes behind that burst underfoot", evo: "Thornwall", evo_desc: "One snare sets off the next, and the next", key: P_THORNS, rune: 2u64, dmg: 44.0, cd: 1.3 }
+    WeaponDef { name: "Bifrost", desc: "A rainbow beam sweeps around you", evo: "The Burning Bridge", evo_desc: "The whole bridge, edge to edge, at full heat", key: P_EYE, rune: 22u64, dmg: 38.0, cd: 0.0 }
+]
+
+/// Damage of a weapon at `lvl`, before the hero's own strength.
+pub fn weapon_dmg(w: u64, lvl: u32, evo: bool) -> f32 { WEAPON[w].dmg * (1.0 + 0.28 * (lvl.to_f32() - 1.0)) * (if evo { 1.7 } else { 1.0 }) }
+
+/// What the next level brings, in words.
+pub fn weapon_next(w: u64, lvl: u32) -> str {
+    if lvl == 0u32 { return WEAPON[w].desc.clone() }
+    let more = match w {
+        0 => if lvl % 2u32 == 0u32 { ", +1 rune" } else { "" },
+        1 => if lvl % 2u32 == 1u32 { ", +1 raven" } else { ", wider circle" },
+        2 => ", +4 shards",
+        3 => ", wider and quicker",
+        4 => ", +1 leap",
+        5 => if lvl % 2u32 == 1u32 { ", +1 rock" } else { ", wider blast" },
+        6 => ", wider circle",
+        7 => if lvl % 3u32 == 0u32 { ", +1 spear" } else { ", quicker" },
+        8 => if lvl % 3u32 == 0u32 { ", +1 hammer" } else { ", flies farther" },
+        9 => ", longer breath",
+        10 => if lvl % 3u32 == 0u32 { ", +1 wolf" } else { ", quicker bites" },
+        11 => ", more snares, wider burst",
+        _ => if lvl % 3u32 == 0u32 { ", +1 beam" } else { ", longer beam" },
+    }
+    "+28% damage$more"
+}
