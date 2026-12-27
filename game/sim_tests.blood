@@ -58,3 +58,23 @@ test "a jarl that falls takes its marked ground with it" {
     for _ in 0..4 { tick(mut s, Input {}) }
     assert !s.zones.any { z => z.by == K_HAUGBUI && z.t >= 0.0 && z.dur < 0.02 }
 }
+
+test "Asta gets her own return back in every realm and keeps her Hel-Shoes" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64, hero: H_GRAVE })
+    take_relic(mut s, R_HELSKOR)
+    s.mode = .Playing
+    s.safe = 0.0
+    hurt_hero(mut s, 9999.0, K_JOTUN)
+    assert s.revives == 1u32
+    enter_realm(mut s, 1u8)
+    assert s.revives == 2u32
+}
+
+test "a curse follows you over the bridge" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    s.curse = 1.3
+    enter_realm(mut s, 1u8)
+    assert s.curse > 1.2
+}

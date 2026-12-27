@@ -7,7 +7,7 @@ pub fn seat(h: u64) -> (f32, f32, f32) {
     let r: f32 = 3.5
     (cos(a) * r, sin(a) * r, a + PI)
 }
-pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64) {
+pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64, all: bool) {
     for o in s.props { if hyp(o.x, o.z) < 15.0 { continue }; let y = ground_h(s, o.x, o.z); if f.visible(v3(o.x, y + o.h * 0.5, o.z), fmax(o.h * 0.6, o.s * 2.2)) { draw_prop(mut f, o, y, s.realm, f.lo) } }
     let t = v.t
     f.cls = 0u64
@@ -28,11 +28,10 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64) {
         let pick = h == chosen
         let pose = Pose { t: t + h.to_f32() * 1.7, cast: if pick { 0.35 + 0.25 * sin(t * 1.6) } else { 0.0 }, drag: v3(0.25 * sin(t * 0.8 + h.to_f32()), 0.0, 0.2), dye: if pick { p.dye.to_u8() } else { 0u8 } }
         let foot = v3(x, ground_h(s, x, z) + 0.02, z)
-        // The ones who have not come yet are only shapes in the mist.
-        if !have { f.fade = 0.3; f.mat = MAT_SPIRIT }
+        // The ones who have not come yet are only shapes, and only when somebody is choosing.
+        if !have { if !all { continue }; f.tint = 0.05 }
         draw_hero(mut f, h.to_u8(), foot, if pick { angle_to(x, z, v.eye.x, v.eye.z) } else { face }, pose)
-        f.fade = 1.0
-        f.mat = 0.0
+        f.tint = 1.0
         if pick { f.decal(x, z, 1.15, t * 0.2, if have { rgb(1.1, 0.7, 0.3) } else { rgb(0.4, 0.6, 0.8) }, 0.7, 2.0, 0.0, 0.0, 1.0); f.light(foot.add(v3(cos(face + 2.6) * -2.0, 2.4, sin(face + 2.6) * -2.0)), 6.0, rgb(1.0, 0.8, 0.6), 1.2) }
     }
 }

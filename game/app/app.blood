@@ -29,6 +29,8 @@ pub struct App {
     b: Bot = Bot {}
     snd: Snd = Snd {}
     name: str = ""
+    /// The row a list last scrolled to.
+    seen: u64 = 0u64
     cam: Cam = Cam { eye: V3 { x: 0.0, y: 0.0, z: 0.0 }, fw: V3 { x: 1.0, y: 0.0, z: 0.0 }, rt: V3 { x: 0.0, y: 0.0, z: 1.0 }, up: V3 { x: 0.0, y: 1.0, z: 0.0 }, tan: 0.5, aspect: 1.7, near: 0.12 }
     screen: u64 = SC_TITLE
     /// Where settings go back to.
@@ -254,7 +256,7 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     let cam = if a.ashore() { a.v.camera(a.s, aspect) } else { a.hub_cam(aspect) }
     a.cam = cam
     a.f.begin(cam, a.v.t)
-    if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero) }
+    if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero, a.screen == SC_HEROES) }
     let e = env_for(a.s.realm, a.s.rt, a.v.doom)
     let (sx, sy, sk) = fill_frame(mut a.o, a.v, a.s, a.f, e, w, h, q.shadow.to_f32(), true)
     a.f.finish(a.o[168], a.o[169])

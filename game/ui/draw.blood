@@ -53,7 +53,8 @@ pub fn Ui.begin(mut u: Ui, w: f32, h: f32, scale: f32) {
     u.q.clear()
     u.items.clear()
     u.beep = 0u8
-    u.k = fmin(h / 1080.0, w / 1700.0) * scale
+    // Large text may not push a button off the screen, and the tallest page needs 950.
+    u.k = fmin(fmin(h / 1080.0, w / 1700.0) * scale, fmin(h / 950.0, w / 1500.0))
     u.w = w / u.k
     u.h = h / u.k
     u.clip = [0.0; 4]

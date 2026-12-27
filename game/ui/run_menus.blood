@@ -71,7 +71,7 @@ fn cards_ui(mut a: App) {
         }
         if price > 0u32 { a.u.mid(F_HEAD, 34.0, x + cw * 0.5, y + ch - 34.0, "${price} silver", if poor { RED_C.mix(BONE_C, 0.3).dim(deal) } else { ink(0.85, 0.87, 0.92, deal) }) }
         else if foot != "" { let tc = if c.k == CARD_RELIC { DIM_C } else { GOLD_C }; let _ = a.u.wrap(F_TEXT, 21.0, x + 24.0, y + ch - 66.0, cw - 48.0, foot, tc.dim(deal), true) }
-        if ready && ((hit && !(a.pad.struck(44u64) && a.card_t < 0.8)) || a.pad.struck(30u64 + i)) { a.pick = i.to_u8() }
+        if ready && ((hit && !((a.pad.struck(44u64) || a.pad.struck(PADB)) && a.card_t < 0.8)) || a.pad.struck(30u64 + i)) { a.pick = i.to_u8() }
     }
     let can_roll = a.s.rerolls > 0u32 && a.s.why != WHY_GOD && a.s.why != WHY_CURSE
     let skip = a.s.why != WHY_GOD
@@ -156,7 +156,7 @@ fn end_ui(mut a: App) {
     a.u.plate(96.0, top, w1, ph, PLATE, EDGE)
     a.u.text(F_HEAD, 104.0, 122.0, top + 108.0, clock(a.s.time), BONE_C)
     let god = if a.s.god_of == GOD_NONE { "nobody" } else { GOD[a.s.god_of.to_u64()].name.clone() }
-    let rows = [("Slain", "${a.s.kills}"), ("Level", "${a.s.level}"), ("Jarls and guardians", "${a.s.jarls + a.s.bosses}"), ("Longest streak", "${a.s.best_combo}"), ("Hardest blow", big_n(a.s.best_hit)), ("Damage dealt", big_n(a.s.dealt_all)), ("Shield surfed", "${a.s.surfed.to_u64()} m"), ("Under", god), ("Ragnarok wave", if a.s.wave > 0u32 { roman(a.s.wave.to_u64()) } else { "never came" })]
+    let rows = [("Slain", "${a.s.kills}"), ("Level", "${a.s.level}"), ("Jarls and guardians", "${a.s.bosses}"), ("Longest streak", "${a.s.best_combo}"), ("Hardest blow", big_n(a.s.best_hit)), ("Damage dealt", big_n(a.s.dealt_all)), ("Shield surfed", "${a.s.surfed.to_u64()} m"), ("Under", god), ("Ragnarok wave", if a.s.wave > 0u32 { roman(a.s.wave.to_u64()) } else { "never came" })]
     for i in 0..rows.len() { let (k, v) = rows[i].clone(); pair(mut a.u, 122.0, top + 160.0 + i.to_f32() * 39.0, w1 - 52.0, k, v) }
     a.u.text(F_HEAD, 38.0, 122.0, top + ph - 26.0, "+${a.gain} silver", ink(0.85, 0.87, 0.92, 1.0))
     let x2 = 96.0 + w1 + 26.0

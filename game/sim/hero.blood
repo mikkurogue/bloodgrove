@@ -27,7 +27,7 @@ fn update_hero(mut s: Sim, inp: Input) {
         s.dash_x = fx
         s.dash_z = fz
         s.dash_t = 0.17
-        s.dash_cd = 1.15
+        s.dash_cd = DASH_CD
         s.safe = fmax(s.safe, 0.26)
         emit(mut s, Ev { k: EV_DASH, x: s.px, y: s.py, z: s.pz, u: std.f32.atan2(fz, fx) })
         if has(s, R_BOOT) { boot(mut s, std.f32.atan2(fz, fx)) }
@@ -150,16 +150,18 @@ fn update_hero(mut s: Sim, inp: Input) {
         s.vy -= g * DT
         if glide { s.vy = fmax(s.vy, -2.6) }
         s.py += s.vy * DT + y0 - y1
-        s.air_time += DT
+        s.flight += DT
+        s.air_time = fmax(s.air_time, s.flight)
         s.fall_from = fmax(s.fall_from, s.py)
         if s.py <= 0.0 { land(mut s, gx, gz) }
     } else {
         s.fall_from = 0.0
+        s.flight = 0.0
         if s.buffer <= 0.0 { s.hops = 0u32 }
     }
 
     let sp = hyp(s.vx, s.vz)
-    s.top_speed = fmax(s.top_speed, sp)
+    if s.dash_t <= 0.0 { s.top_speed = fmax(s.top_speed, sp) }
     if s.slide { s.surfed += sp * DT }
     if sp > 0.6 {
         let step = s.stride
@@ -275,6 +277,7 @@ pub fn hurt_hero(mut s: Sim, dmg0: f32, by: u8) {
     if s.hp <= 0.0 {
         if s.revives > 0u32 {
             s.revives -= 1u32
+            s.walked = true
             s.hp = s.st.maxhp * 0.5
             s.safe = 2.5
             emit(mut s, Ev { k: EV_REVIVE, x: s.px, y: s.py, z: s.pz })
@@ -344,18 +347,18 @@ fn update_sites(mut s: Sim) {
                 _ => (1.6, 1.8)
             }
             let inside = d < reach && s.py < 2.5 && (a.k != SITE_BURIED || s.still > 0.1) && !(a.k == SITE_GATE && s.boss_up)
-            a.t = if inside { a.t + DT / secs } else { fmax(a.t - DT * (if a.k == SITE_TRADER { 0.5 } else { 0.12 }), 0.0) }
+            a.t = if a.t < 0.0 { a.t } else if inside { a.t + DT / secs } else { fmax(a.t - DT * (if a.k == SITE_TRADER { 0.5 } else { 0.12 }), 0.0) }
             if inside && a.t >= 1.0 {
                 a.glow = 2.0
                 a.done = a.k != SITE_TRADER && !(a.k == SITE_GATE)
-                a.t = if a.k == SITE_TRADER { -4.0 } else if a.k == SITE_GATE { 0.0 } else { 1.0 }
+                a.t = if a.k == SITE_TRADER { -30.0 } else if a.k == SITE_GATE { 0.0 } else { 1.0 }
                 s.sites[i] = a
                 visit(mut s, a)
                 // Entering the gate rebuilds the world, and this list with it.
                 if a.k == SITE_GATE { return }
                 continue
             }
-            if a.k == SITE_TRADER && !inside && a.t < 0.0 { a.t = fmin(a.t + DT * 2.0, 0.0) }
+            if a.k == SITE_TRADER && !inside && a.t < 0.0 { a.t = fmin(a.t + DT, 0.0) }
         }
         s.sites[i] = a
     }

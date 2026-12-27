@@ -51,6 +51,8 @@ pub struct Frame {
     /// Where the shapes that follow go, how solid they are and what they are made of.
     cls: u64 = 0u64
     fade: f32 = 1.0
+    /// Darkens everything drawn, down to a silhouette.
+    tint: f32 = 1.0
     mat: f32 = 0.0
     glow: f32 = 0.0
     lo: bool = false
@@ -91,7 +93,7 @@ pub fn Frame.visible(mut f: Frame, p: V3, r: f32) -> bool {
 pub fn Frame.scale(f: Frame, p: V3, r: f32) -> f32 { r / (fmax(p.sub(f.cam.eye).len(), 0.5) * f.cam.tan) }
 
 fn Frame.put(mut f: Frame, m: u64, c: V3, a: V3, b: V3, w: V3, col: Rgb, flash: f32, taper: f32, mat: f32, emit: f32) {
-    f.bins[m * CLASSES + f.cls].push(engine.Inst { ax: a.x, ay: a.y, az: a.z, x: c.x, bx: b.x, by: b.y, bz: b.z, y: c.y, cx: w.x, cy: w.y, cz: w.z, z: c.z, r: col.r * col.r, g: col.g * col.g, b: col.b * col.b, a: f.fade, emit: fmax(emit, f.glow), flash, taper, mat: if f.mat > 0.0 { f.mat } else { mat } })
+    f.bins[m * CLASSES + f.cls].push(engine.Inst { ax: a.x, ay: a.y, az: a.z, x: c.x, bx: b.x, by: b.y, bz: b.z, y: c.y, cx: w.x, cy: w.y, cz: w.z, z: c.z, r: col.r * col.r * f.tint, g: col.g * col.g * f.tint, b: col.b * col.b * f.tint, a: f.fade, emit: fmax(emit, f.glow) * f.tint, flash, taper, mat: if f.mat > 0.0 { f.mat } else { mat } })
 }
 fn metal(spec: f32) -> f32 { if spec > 0.55 { MAT_METAL } else { MAT_MATTE } }
 
@@ -163,7 +165,7 @@ pub fn Frame.cloth(mut f: Frame, cols: u64, rows: u64, outer: Rgb, trim: Rgb, tr
                 let g = f.vw[rr * cols + (if cc + 1u64 < cols { cc + 1u64 } else { cc })]
                 let u = f.vw[(if rr > 0u64 { rr - 1u64 } else { rr }) * cols + cc]
                 let d = f.vw[(if rr + 1u64 < rows { rr + 1u64 } else { rr }) * cols + cc]
-                f.tri(p, g.sub(l).cross(d.sub(u)).norm(), if r + 1u64 >= trim_from { trim } else { outer }, f.fade, 0.0, flash)
+                f.tri(p, g.sub(l).cross(d.sub(u)).norm(), (if r + 1u64 >= trim_from { trim } else { outer }).mul(std.f32.sqrt(f.tint)), f.fade, 0.0, flash)
             }
         }
     }

@@ -88,7 +88,9 @@ fn settings_ui(mut a: App) {
 }
 
 fn App.binds_ui(mut a: App, x: f32, y0: f32, w: f32) {
-    a.u.text(F_TEXT, 21.0, x + 4.0, y0 + 14.0, "Press a key's box, then the new key. Esc keeps the old one.", DIM_C)
+    a.u.text(F_TEXT, 21.0, x + 4.0, y0 + 14.0, "Press a key's box, then the new key. Esc, or B, keeps the old one.", DIM_C)
+    // A controller has no key to give, so it needs its own way out.
+    if a.bind != 0u64 && (a.pad.struck(PADB + 1u64) || a.pad.struck(PADB + 6u64)) { a.bind = 0u64; a.pad.any = 0u32 }
     let y = y0 + 34.0
     let cw = (w - 20.0) * 0.5
     for i in 0..ACTIONS {

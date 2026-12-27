@@ -90,6 +90,7 @@ fn direct(mut s: Sim) {
             let i = spawn_foe(mut s, kind, x, z, true)
             s.foes[i].hp *= 0.35
             s.foes[i].maxhp = s.foes[i].hp
+            s.foes[i].rank = 1u8
             emit(mut s, Ev { k: EV_BOSS, a: kind, x, z })
         }
     }

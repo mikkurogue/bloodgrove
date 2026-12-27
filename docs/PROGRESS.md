@@ -16,7 +16,7 @@
 - `sound.pack` is baked, not committed. It is 83 MB because it is plain samples. Compressing it would cost a decoder and save about 20 MB of download.
 - A run lasts eight minutes a realm. Staying for Ragnarok is allowed and gets 30% harder with every wave, so leaving is right sooner or later.
 - Silver buys choices and never strength.
-- The same seed gives the same run with the same build. Two compilers or two systems may round differently, so the daily hunt is only identical between people on the same build.
+- The same seed gives the same run, and CI has seen Windows and Linux end on the same fingerprint. Another compiler version may round differently, so the daily hunt is only sure to match between people on the same build.
 - The exe gets its icon and windowed flag after linking (`tools/brand.ps1`), because Blood 0.0.25 has no setting for either.
 - Online co-op is out of scope.
 
@@ -34,7 +34,7 @@ Laptop: i7-10750H, RTX 2060, Vulkan, High quality, 2560x1440, offscreen.
 The target was a p99 frame under 8.3 ms. The GPU makes it. The two added together do not, though a live frame overlaps them.
 The old renderer took 13 ms for its scene at 1280x800 on the same machine.
 
-160 balance runs: median 22 minutes, 99% see the first jarl fall, 60% leave the first realm, 3% win. Every starting weapon lands between 84% and 112% of the average.
+160 balance runs: median 23 minutes, all see the first jarl fall, 60% leave the first realm, 10% win. Every starting weapon lands between 84% and 112% of the average.
 
 ## Not tested
 

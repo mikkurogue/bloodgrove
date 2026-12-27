@@ -146,7 +146,7 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
     if is_hero(s, H_SEER) && chance(mut s, 0.09) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.8, dmg: 40.0 * pw, src: W_BOLT.to_u8(), force: 5.0, look: 6u8, t: 0.12 }) }
     if has(s, R_BONEMEAL) && chance(mut s, 0.125) { for j in 0..7 { let a = j.to_f32() * TAU / 7.0 + ang; s.shots.push(Shot { x: f.x, y: 0.9, z: f.z, vx: cos(a) * 19.0, vz: sin(a) * 19.0, dmg: 14.0 * pw, pierce: 2u32, life: 0.5, max: 0.5, src: SRC_RELIC, k: S_BONE }) } }
     if has(s, R_GLOVES) && force > 8.0 { s.booms.push(Boom { x: f.x + cos(ang) * 2.0, z: f.z + sin(ang) * 2.0, r: 1.7, dmg: 14.0 * pw, src: SRC_RELIC, force: 8.0, look: 1u8, t: 0.07 }) }
-    if is_boss(f.k) { boss_fell(mut s, f) }
+    if is_boss(f.k) || f.rank > 0u8 { boss_fell(mut s, f) }
     let _ = src
 }
 

@@ -58,7 +58,7 @@ fn bayer(p: vec2<f32>) -> f32 { let q = vec2<u32>(p) % 4u; let m = array<f32, 16
     c = v.col.rgb * (0.25 + 2.2 * fr) + v.col.rgb * 0.25;
   }
   c = mix(c, v.col.rgb * max(v.par.x, 1.0) * 1.6, clamp(v.par.x, 0.0, 1.0));
-  c = mix(c, vec3(2.4, 2.2, 2.0), clamp(v.par.y, 0.0, 1.0) * 0.85);
+  c = mix(c, c * 0.6 + vec3(0.95, 0.86, 0.76), clamp(v.par.y, 0.0, 1.0) * 0.8);
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 
@@ -158,7 +158,7 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
   if (dot(fl, F.eye.xyz - v.wp) < 0.0) { fl = -fl; }
   var sn = v.nrm; if (dot(sn, sn) < 0.01) { sn = fl; } sn = normalize(sn); if (dot(sn, fl) < 0.0) { sn = -sn; }
   var s: Surf; s.alb = v.col.rgb; s.n = normalize(mix(sn, fl, 0.4)); s.spec = 0.0; s.rim = 0.4; s.trans = 0.2;
-  var c = shade(s, v.wp); c = mix(c, v.col.rgb * 1.6, v.par.x); c = mix(c, vec3(2.4), v.par.y * 0.85);
+  var c = shade(s, v.wp); c = mix(c, v.col.rgb * 1.6, v.par.x); c = mix(c, c * 0.6 + vec3(0.9), v.par.y * 0.8);
   return vec4(fog_apply(c, v.wp), 1.0);
 }
 // Blended triangles: nrm.xy is a uv, par.x the look, par.y how additive the colour is.

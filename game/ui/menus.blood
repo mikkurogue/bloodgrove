@@ -151,7 +151,9 @@ fn hall_ui(mut a: App) {
 
 /// Scrolls so the focused row of a list stays in view.
 fn App.follow(mut a: App, first: u64, n: u64, rh: f32, view: f32) {
-    if a.u.focus >= first && a.u.focus < first + n && !a.u.moved {
+    let turned = a.u.focus != a.seen
+    a.seen = a.u.focus
+    if turned && a.u.focus >= first && a.u.focus < first + n && !a.u.moved {
         let y = (a.u.focus - first).to_f32() * rh
         if y < a.scroll { a.scroll = y }
         if y + rh > a.scroll + view { a.scroll = y + rh - view }

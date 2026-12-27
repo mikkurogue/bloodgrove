@@ -111,8 +111,8 @@ pub const QUEST: [QuestDef; 100] = [
     QuestDef { name: "No Brakes", line: "Surf 1500 metres in one run", stat: QS_SURF, arg: 0u8, need: 1500.0, gift: GIFT_SILVER, id: 250u64 }
     QuestDef { name: "Terminal Velocity", line: "Reach a speed of 24", stat: QS_SPEED, arg: 0u8, need: 24.0, gift: GIFT_RELIC, id: 37u64 }
     QuestDef { name: "Faster Than Sense", line: "Reach a speed of 34", stat: QS_SPEED, arg: 0u8, need: 34.0, gift: GIFT_SILVER, id: 400u64 }
-    QuestDef { name: "Hang Time", line: "Stay in the air for 3 seconds", stat: QS_AIR, arg: 0u8, need: 3.0, gift: GIFT_RELIC, id: 32u64 }
-    QuestDef { name: "Practically a Bird", line: "Stay in the air for 5 seconds", stat: QS_AIR, arg: 0u8, need: 5.0, gift: GIFT_HERO, id: 7u64 }
+    QuestDef { name: "Hang Time", line: "Stay in the air for 2 seconds", stat: QS_AIR, arg: 0u8, need: 2.0, gift: GIFT_RELIC, id: 32u64 }
+    QuestDef { name: "Practically a Bird", line: "Stay in the air for 4 seconds", stat: QS_AIR, arg: 0u8, need: 4.0, gift: GIFT_HERO, id: 7u64 }
     QuestDef { name: "Hop To It", line: "Jump 200 times in one run", stat: QS_JUMPS, arg: 0u8, need: 200.0, gift: GIFT_SILVER, id: 80u64 }
     QuestDef { name: "Untouchable", line: "Go 90 seconds without a scratch", stat: QS_UNHURT, arg: 0u8, need: 90.0, gift: GIFT_PASSIVE, id: 18u64 }
     QuestDef { name: "Unbothered", line: "Go 4 minutes without a scratch", stat: QS_UNHURT, arg: 0u8, need: 240.0, gift: GIFT_SILVER, id: 500u64 }

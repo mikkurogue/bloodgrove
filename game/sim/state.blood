@@ -174,6 +174,7 @@ pub struct Mesa { x: f32, z: f32, r: f32, w: f32, h: f32 }
 pub struct Card { k: u8, id: u64 }
 pub const CARD_WEAPON: u8 = 0u8
 pub const CARD_PASSIVE: u8 = 1u8
+pub const DASH_CD: f32 = 1.15
 pub const CARD_EVOLVE: u8 = 2u8
 pub const CARD_RELIC: u8 = 3u8
 pub const CARD_GOD: u8 = 4u8
@@ -314,6 +315,8 @@ pub struct Sim {
     slow_t: f32 = 0.0
     slow_cd: f32 = 0.0
     revives: u32 = 0u32
+    /// Asta has used up this realm's own return.
+    walked: bool = false
     last_by: u8 = 255u8
     last_dmg: f32 = 0.0
     die_t: f32 = 0.0
@@ -390,7 +393,9 @@ pub struct Sim {
     jumps: u32 = 0u32
     surfed: f32 = 0.0
     top_speed: f32 = 0.0
+    /// The longest flight so far, and the one under way.
     air_time: f32 = 0.0
+    flight: f32 = 0.0
     urns: u32 = 0u32
     buried: u32 = 0u32
     curses: u32 = 0u32

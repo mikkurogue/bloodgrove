@@ -54,7 +54,6 @@ pub fn enter_realm(mut s: Sim, r: u8) {
     s.budget = 6.0
     s.pack_t = 16.0
     s.nisse_t = 45.0
-    s.curse = 1.0
     s.safe = 2.0
     s.foes.clear()
     s.shots.clear()
@@ -70,7 +69,7 @@ pub fn enter_realm(mut s: Sim, r: u8) {
     build_terrain(mut s)
     build_world(mut s)
     index_foes(mut s)
-    if s.setup.hero == H_GRAVE && r > 0u8 { s.revives = 1u32 }
+    if s.setup.hero == H_GRAVE && s.walked { s.walked = false; s.revives += 1u32 }
     refresh(mut s)
     if r > 0u8 { s.hp = s.st.maxhp }
     emit(mut s, Ev { k: EV_REALM, a: r })
@@ -265,7 +264,7 @@ pub fn roll_relics(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
         let total: u64 = 0u64
         let weigh: Vec<u64> = []
         for r in 0..RELICS {
-            let free = s.relics[r] == 0u32 && unlocked(s.setup.relics, r) && !out.contains(Card { k: CARD_RELIC, id: r })
+            let free = s.relics[r] == 0u32 && !(r == R_MIMIR && s.st.cards >= 5u64) && unlocked(s.setup.relics, r) && !out.contains(Card { k: CARD_RELIC, id: r })
             let t = RELIC[r].tier.to_u64()
             let w = if !free { 0u64 } else if fine { 4u64 + 4u64 * t } else { 10u64 - 3u64 * t }
             weigh.push(w)
