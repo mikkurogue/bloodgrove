@@ -2,20 +2,20 @@ namespace bloodgame
 
 /// How many ravens are flying, and where each of them is.
 pub fn raven_count(s: Sim) -> u64 {
-    let l = s.weapons[W_RAVENS].to_u64()
+    let l = girth(s.weapons[W_RAVENS]).to_u64()
     if l == 0u64 { return 0u64 }
     (1u64 + (l + 1u64) / 2u64 + s.st.more) * (if s.evolved[W_RAVENS] { 2u64 } else { 1u64 })
 }
 pub fn raven_pos(s: Sim, k: u64, n: u64) -> (f32, f32, f32) {
-    let lvl = s.weapons[W_RAVENS].to_f32()
+    let lvl = girth(s.weapons[W_RAVENS])
     let wide = if s.evolved[W_RAVENS] { 1.6 + 1.0 * sin(s.time * 0.9 + k.to_f32() * 2.4) } else { 1.0 }
     let r = (2.5 + 0.13 * lvl) * std.f32.sqrt(s.st.area) * wide
     let a = s.spin + k.to_f32() * TAU / n.to_f32()
     (s.px + cos(a) * r, s.pz + sin(a) * r, a)
 }
-pub fn circle_r(s: Sim) -> f32 { (2.9 + 0.17 * s.weapons[W_CIRCLE].to_f32()) * s.st.area }
-pub fn beam_count(s: Sim) -> u64 { if s.weapons[W_BEAM] == 0u32 { 0u64 } else { 1u64 + s.weapons[W_BEAM].to_u64() / 3u64 + s.st.more + (if s.evolved[W_BEAM] { 2u64 } else { 0u64 }) } }
-pub fn beam_len(s: Sim) -> f32 { (6.6 + 0.35 * s.weapons[W_BEAM].to_f32()) * s.st.area * (if s.evolved[W_BEAM] { 1.4 } else { 1.0 }) }
+pub fn circle_r(s: Sim) -> f32 { (2.9 + 0.17 * girth(s.weapons[W_CIRCLE])) * s.st.area }
+pub fn beam_count(s: Sim) -> u64 { if s.weapons[W_BEAM] == 0u32 { 0u64 } else { 1u64 + girth(s.weapons[W_BEAM]).to_u64() / 3u64 + s.st.more + (if s.evolved[W_BEAM] { 2u64 } else { 0u64 }) } }
+pub fn beam_len(s: Sim) -> f32 { (6.6 + 0.35 * girth(s.weapons[W_BEAM])) * s.st.area * (if s.evolved[W_BEAM] { 1.4 } else { 1.0 }) }
 
 fn mine(s: Sim, w: u64) -> f32 {
     let g: f32 = if s.god_of == GOD_THOR && (w == W_BOLT || w == W_HAMMER) { 1.4 } else { 1.0 }
@@ -42,13 +42,13 @@ fn update_weapons(mut s: Sim) {
 }
 
 fn cooldown(s: Sim, w: u64) -> f32 {
-    let l = s.weapons[w].to_f32()
+    let l = girth(s.weapons[w])
     let own = match w {
-        3 => (1.0 - 0.05 * l) * (if s.evolved[w] { 0.45 } else { 1.0 })
+        3 => 1.0 / (1.0 + 0.075 * l) * (if s.evolved[w] { 0.45 } else { 1.0 })
         0 => if s.evolved[w] { 0.75 } else { 1.0 }
-        7 => 1.0 - 0.04 * l
+        7 => 1.0 / (1.0 + 0.055 * l)
         9 => if s.evolved[w] { 0.7 } else { 1.0 }
-        11 => 1.0 - 0.05 * l
+        11 => 1.0 / (1.0 + 0.075 * l)
         _ => 1.0
     }
     WEAPON[w].cd * own * s.st.cd
@@ -56,7 +56,7 @@ fn cooldown(s: Sim, w: u64) -> f32 {
 
 /// Swings a weapon once. Answers false when there was nothing to swing at.
 fn cast(mut s: Sim, w: u64, mult: f32) -> bool {
-    let l = s.weapons[w].to_u64()
+    let l = girth(s.weapons[w]).to_u64()
     let evo = s.evolved[w]
     let dmg = mine(s, w) * mult
     let src = w.to_u8()
@@ -78,7 +78,7 @@ fn cast(mut s: Sim, w: u64, mult: f32) -> bool {
             emit(mut s, Ev { k: EV_CAST, a: src, x: s.px, y: hy, z: s.pz, u: a })
         }
         2 => {
-            let n = 8u64 + 4u64 * l + 6u64 * more
+            let n = 8u64 + 4u64 * l + 4u64 * more
             let life = 0.62 * s.st.far
             for k in 0..n {
                 let b = s.time + k.to_f32() * TAU / n.to_f32()
@@ -190,7 +190,7 @@ fn urns_near(mut s: Sim, x: f32, z: f32, r: f32) {
     for i in 0..s.sites.len() { if s.sites[i].k == SITE_URN && !s.sites[i].done && dist2(s.sites[i].x, s.sites[i].z, x, z) < r * r { break_urn(mut s, i) } }
 }
 
-pub fn puff_reach(s: Sim) -> f32 { (6.2 + 0.35 * s.weapons[W_BREATH].to_f32()) * s.st.area }
+pub fn puff_reach(s: Sim) -> f32 { (6.2 + 0.35 * girth(s.weapons[W_BREATH])) * s.st.area }
 fn puff(mut s: Sim) {
     let r = puff_reach(s)
     let evo = s.evolved[W_BREATH]
@@ -260,7 +260,7 @@ fn steady(mut s: Sim, w: u64) {
             }
         }
         _ => {
-            let want = 2u64 + s.weapons[w].to_u64() / 3u64 + s.st.more
+            let want = 2u64 + girth(s.weapons[w]).to_u64() / 3u64 + s.st.more
             while s.beasts.len() < want { s.beasts.push(Beast { x: s.px + rnd(mut s, -1.5, 1.5), z: s.pz + rnd(mut s, -1.5, 1.5) }) }
             let dmg = mine(s, w)
             for k in 0..s.beasts.len() {
@@ -295,14 +295,14 @@ fn prowl(mut s: Sim, b0: Beast, k: u64, dmg: f32, src: u8, leash: f32, sweep: f3
     if d > 0.05 { b.face += turn(b.face, angle_to(b.x, b.z, tx, tz)) * fmin(12.0 * DT, 1.0) }
     if b.run { let v = fmin(17.0 * s.st.speed * DT, d); b.x += (tx - b.x) / d * v; b.z += (tz - b.z) / d * v }
     else if t >= 0i64 && b.cd <= 0.0 {
-        b.cd = 0.62 * s.st.cd * (1.0 - 0.03 * s.weapons[W_WOLVES].to_f32())
+        b.cd = 0.62 * s.st.cd * (1.0 - 0.03 * girth(s.weapons[W_WOLVES]))
         if sweep > 0.0 { blast(mut s, tx, tz, sweep * s.st.area, dmg, src, 6.0, 4u8) } else { hurt_foe(mut s, t.to_u64(), dmg, b.face, src, 6.0) }
     }
     b
 }
 fn honk(mut s: Sim) {
     let b = s.goose
-    let run = prowl(mut s, b, 7u64, (12.0 + 3.0 * s.level.to_f32()) * power(s), SRC_GOOSE, 11.0, 0.0)
+    let run = prowl(mut s, b, 7u64, (12.0 + 3.0 * s.level.to_f32()) * power(s) * relic_n(s, R_GOOSE), SRC_GOOSE, 11.0, 0.0)
     s.goose = run
 }
 
@@ -383,8 +383,29 @@ fn update_shots(mut s: Sim) {
     }
     s.snares.retain { n => n.life > 0.0 }
     for n in burst {
-        blast(mut s, n.x, n.z, (2.2 + 0.1 * s.weapons[W_SNARE].to_f32()) * s.st.area, mine(s, W_SNARE), W_SNARE.to_u8(), 8.0, 5u8)
+        blast(mut s, n.x, n.z, (2.2 + 0.1 * girth(s.weapons[W_SNARE])) * s.st.area, mine(s, W_SNARE), W_SNARE.to_u8(), 8.0, 5u8)
         if s.evolved[W_SNARE] { for o in mut s.snares { if o.fuse < 0.0 && dist2(o.x, o.z, n.x, n.z) < 42.0 { o.fuse = 0.12 } } }
     }
     update_booms(mut s)
+}
+
+/// How far from the hero the build is doing something worth seeing.
+pub fn build_reach(s: Sim) -> f32 {
+    let r: f32 = 0.0
+    for w in s.order {
+        let l = girth(s.weapons[w])
+        let k = match w {
+            W_RAVENS => (2.5 + 0.13 * l) * std.f32.sqrt(s.st.area) * (if s.evolved[w] { 2.4 } else { 1.0 })
+            W_CIRCLE => circle_r(s)
+            W_BEAM => beam_len(s)
+            W_BREATH => puff_reach(s)
+            W_AXE => (3.3 + 0.13 * l) * s.st.area
+            W_HAMMER => (8.0 + 0.6 * l) * s.st.far * 0.8
+            W_NOVA => 12.4 * s.st.far * 0.8
+            W_METEOR => 6.0 + (2.5 + 0.1 * l) * s.st.area
+            _ => 7.0
+        }
+        r = fmax(r, k)
+    }
+    r
 }

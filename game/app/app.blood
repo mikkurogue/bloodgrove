@@ -56,6 +56,8 @@ pub struct App {
     // the run in progress
     pick: u8 = 255u8
     card_t: f32 = 0.0
+    /// The card last looked at, which is the one a banishment means.
+    card_at: u64 = 0u64
     dealt: u32 = 0u32
     fresh: Vec<u64> = []
     gain: u64 = 0u64
@@ -168,9 +170,9 @@ pub fn App.update(mut a: App, dt: f32) needs { engine.Engine } {
         let m = hyp(rx, ry)
         if m > 0.16 { let k = sq((m - 0.16) / 0.84) / m * t.pad_sens * dt; a.v.yaw += rx * k * 3.4; a.v.pitch += ry * k * 2.1 * y }
         a.v.pitch = clamp(a.v.pitch, -0.12, 1.2)
-        a.v.dist = clamp(a.v.dist - a.pad.wheel * 0.7, 5.6, 13.0)
+        a.v.dist = clamp(a.v.dist - a.pad.wheel * 0.7, 5.6, 16.0)
     }
-    if (a.pad.acted(t.binds, A_PAUSE) || (a.pad.lost && !a.bot)) && a.s.mode != .Dead && a.s.mode != .Won { a.back = false; a.go(SC_PAUSE); return }
+    if (a.pad.acted(t.binds, A_PAUSE) || (a.pad.lost && !a.bot)) && a.s.mode != .Dead && a.s.mode != .Won { a.back = false; a.pad.eat(); a.go(SC_PAUSE); return }
     a.jump = a.jump || a.pad.acted(t.binds, A_JUMP)
     a.dash = a.dash || a.pad.acted(t.binds, A_DASH)
     a.power = a.power || a.pad.acted(t.binds, A_POWER)
@@ -189,7 +191,7 @@ pub fn App.update(mut a: App, dt: f32) needs { engine.Engine } {
         a.power = false
         let pick = if a.bot { if a.card_t > 0.9 { bot_pick(a.s) } else { 255u8 } } else { a.pick }
         a.pick = 255u8
-        if pick != 255u8 { a.step(Input { pick }); a.card_t = 0.0; if a.s.mode == .Cards { a.card_t = 0.2 } }
+        if pick != 255u8 { a.step(Input { pick }); a.card_t = 0.0; a.card_at = 0u64; if a.s.mode == .Cards { a.card_t = if a.s.why == WHY_CHEST { 0.01 } else { 0.2 } } }
         a.v.update(a.s, dt * 0.25, 1.0)
         return
     }

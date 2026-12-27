@@ -6,6 +6,9 @@ pub const JARL_AT: [f32; 3] = [70.0, 170.0, 280.0]
 pub const GUARDIAN_AT: f32 = 380.0
 pub const RAGNAROK_AT: f32 = 480.0
 const WAVE_LEN: f32 = 32.0
+pub const MOON_LEN: f32 = 40.0
+/// The rank worn by whoever died on the last hunt.
+pub const RANK_GHOST: u8 = 9u8
 /// Seconds into the run before a kind may appear in the first realm, so each arrives as news.
 const FIRST: [f32; 18] = [0.0, 45.0, 75.0, 25.0, 230.0, 120.0, 100.0, 190.0, 150.0, 60.0, 0.0, 30.0, 0.0, 40.0, 90.0, 0.0, 0.0, 60.0]
 
@@ -40,8 +43,8 @@ pub fn crowd(s: Sim) -> f32 {
     if s.stress > 0u64 { return s.stress.to_f32() }
     if s.ragnarok { return fmin(150.0 + 32.0 * s.wave.to_f32(), 470.0) }
     let m = s.rt / 60.0
-    let base = 16.0 + 15.0 * m + 1.3 * m * m + 26.0 * s.realm.to_f32()
-    fmin(base, 330.0) * (if s.boss_up { 0.55 } else { 1.0 })
+    let base = (18.0 + 17.0 * m + 1.6 * m * m + 30.0 * s.realm.to_f32()) * s.st.horde * (1.0 + 0.05 * s.setup.heat.to_f32()) * (if s.moon > 0.0 { 1.7 } else { 1.0 })
+    fmin(base, 400.0) * (if s.boss_up { 0.55 } else { 1.0 })
 }
 
 fn direct(mut s: Sim) {
@@ -69,6 +72,9 @@ fn direct(mut s: Sim) {
         }
     }
 
+    // Chests keep turning up, so silver always has somewhere to go.
+    if s.tick % 2100u64 == 0u64 && (s.sites.count { a => a.k == SITE_CHEST && !a.done }) < 7u64 { add_chest(mut s) }
+    rise(mut s)
     s.pack_t -= DT
     if s.pack_t <= 0.0 && !s.boss_up && s.stress == 0u64 { s.pack_t = rnd(mut s, 24.0, 36.0) * (if s.ragnarok { 0.5 } else { 1.0 }); pack(mut s) }
     s.nisse_t -= DT
@@ -113,6 +119,38 @@ fn direct(mut s: Sim) {
     }
 }
 
+/// The blood moon, and the hero's own dead.
+fn rise(mut s: Sim) {
+    if s.stress > 0u64 { return }
+    if s.moon > 0.0 {
+        s.moon -= DT
+        if s.moon <= 0.0 { s.moon = 0.0; emit(mut s, Ev { k: EV_MOON }) }
+    } else if s.time >= s.moon_at && !s.boss_up {
+        s.moon = MOON_LEN
+        s.moon_at = s.time + rnd(mut s, 190.0, 270.0)
+        s.moons += 1u32
+        emit(mut s, Ev { k: EV_MOON, a: 1u8 })
+        for _ in 0..1u32 + s.moons / 2u32 { champion(mut s) }
+    }
+    let g = s.setup.ghost
+    if g.hero < 8u8 && !s.ghost_up && s.realm == g.realm && s.rt > 110.0 && !s.boss_up {
+        s.ghost_up = true
+        let (x, z) = edge_spot(mut s, 14.0, 18.0)
+        let i = spawn_foe(mut s, K_DRAUGR, x, z, true)
+        s.foes[i].rank = RANK_GHOST
+        s.foes[i].hp *= 5.0 + 0.1 * fmin(g.level.to_f32(), 60.0)
+        s.foes[i].maxhp = s.foes[i].hp
+        emit(mut s, Ev { k: EV_SAY, a: SAY_GHOST })
+        emit(mut s, Ev { k: EV_BOSS, a: K_DRAUGR, x, z })
+    }
+}
+fn champion(mut s: Sim) {
+    let (x, z) = edge_spot(mut s, 21.0, 26.0)
+    let k = pick_kind(mut s)
+    let i = spawn_foe(mut s, if k == K_RAVEN || k == K_SKULL || k == K_LINDWORM || k == K_RIMLING { K_TROLL } else { k }, x, z, true)
+    if is_big(s.foes[i].k) { s.foes[i].hp *= 0.35; s.foes[i].maxhp = s.foes[i].hp }
+}
+
 /// Groups with a shape to them, so the horde has rhythm instead of being a drizzle.
 fn pack(mut s: Sim) {
     let (x, z) = edge_spot(mut s, 21.0, 26.0)
@@ -121,9 +159,7 @@ fn pack(mut s: Sim) {
     let roll = s.rng.below(100u64)
     if s.foes.len() + 24u64 > MAX_FOES { return }
     if roll < 26u64 && s.time > 60.0 {
-        let k = pick_kind(mut s)
-        let i = spawn_foe(mut s, if k == K_RAVEN || k == K_SKULL || k == K_LINDWORM || k == K_RIMLING { K_TROLL } else { k }, x, z, true)
-        if is_big(s.foes[i].k) { s.foes[i].hp *= 0.35; s.foes[i].maxhp = s.foes[i].hp }
+        champion(mut s)
         emit(mut s, Ev { k: EV_SAY, a: SAY_CHAMPION })
         return
     }

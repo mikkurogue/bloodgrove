@@ -196,8 +196,10 @@ pub fn Ui.hint(mut u: Ui, x0: f32, key: str, what: str) -> f32 {
 }
 pub fn clock(t: f32) -> str { let s = t.to_u64(); let r = s % 60u64; if r < 10u64 { "${s / 60u64}:0$r" } else { "${s / 60u64}:$r" } }
 pub fn big_n(v: f32) -> str {
-    if v >= 1.0e6 { let t = (v / 1.0e5).to_u64(); return "${t / 10u64}.${t % 10u64}M" }
-    if v >= 10000.0 { let t = (v / 100.0).to_u64(); return "${t / 10u64}.${t % 10u64}K" }
-    "${v.to_u64()}"
+    if v < 10000.0 { return "${v.to_u64()}" }
+    if v >= 1.0e15 { let p = std.f32.floor(std.f32.log10(v)); return "${(v / std.f32.pow(10.0, p)).to_u64()}e${p.to_u64()}" }
+    let (k, unit): (f32, str) = if v >= 1.0e12 { (1.0e12, "T") } else if v >= 1.0e9 { (1.0e9, "B") } else if v >= 1.0e6 { (1.0e6, "M") } else { (1000.0, "K") }
+    let t = (v / k * 10.0).to_u64()
+    "${t / 10u64}.${t % 10u64}$unit"
 }
 pub fn tier_ink(t: u8) -> Ink { match t { 0 => BONE_C, 1 => ICE_C, _ => EPIC_C } }

@@ -3,36 +3,60 @@ namespace bloodgame
 pub fn passive(s: Sim, p: u64) -> f32 { if p < s.passives.len() { s.passives[p].to_f32() } else { 0.0 } }
 fn blessed(s: Sim, b: u64) -> f32 { if b < s.bless.len() { s.bless[b].to_f32() } else { 0.0 } }
 
+/// How much of a level still adds number, width and speed. Damage never stops; the rest settles so the screen survives.
+pub fn girth(l: u32) -> f32 { let x = l.to_f32(); if x <= 8.0 { x } else { fmin(8.0 + (x - 8.0) * 0.25, 18.0) } }
+/// Grows straight up to a knee, then bends toward a top it never reaches.
+fn soft(x: f32, knee: f32, top: f32) -> f32 { if x <= knee { x } else { let d = x - knee; knee + (top - knee) * d / (d + top - knee) } }
+
 /// Works out the hero's strength from everything carried. Called whenever the build changes.
 pub fn refresh(mut s: Sim) {
     let h = s.setup.hero.to_u64()
     let god = s.god_of
     let before = s.st.maxhp
     let t = Stats {}
-    t.dmg = (1.0 + 0.12 * passive(s, P_FURY)) * (1.0 + 0.1 * blessed(s, 0u64)) * (1.0 + 0.012 * (s.level.to_f32() - 1.0))
-    if has(s, R_TINYHAT) { t.dmg *= 1.45 }
-    if has(s, R_MUSHROOM) { t.dmg *= 1.3 }
-    if has(s, R_MEAD) { t.dmg *= 1.0 + 0.12 * s.realm.to_f32() }
-    t.cd = std.f32.pow(0.92, passive(s, P_HASTE)) * std.f32.pow(0.93, blessed(s, 4u64))
-    t.area = (1.0 + 0.12 * passive(s, P_REACH)) * (1.0 + 0.09 * blessed(s, 5u64))
-    if has(s, R_YMIRTOOTH) { t.area *= 1.4 }
-    if has(s, R_TINYHAT) { t.area *= 0.75 }
-    t.more = s.passives[P_QUIVER].to_u64() + (if god == GOD_ODIN { 1u64 } else { 0u64 }) + (if has(s, R_HAND) { 1u64 } else { 0u64 })
-    t.crit = 0.05 + 0.08 * passive(s, P_CRIT) + (if god == GOD_TYR { 0.14 } else { 0.0 })
+    let ash = relic_n(s, R_ASH)
+    let oath = passive(s, P_OATH)
+    let keel = rank(s, HALL_KEEL)
+    let all = (1.0 + 0.1 * ash) * (1.0 + 0.05 * oath)
+    let felt = s.setup.mastery.to_f32()
+    t.dmg = (1.0 + 0.12 * passive(s, P_FURY)) * (1.0 + 0.1 * blessed(s, 0u64)) * (1.0 + 0.01 * (s.level.to_f32() - 1.0)) * (1.0 + 0.08 * relic_n(s, R_WHET)) * all
+    t.dmg *= (1.0 + 0.04 * rank(s, HALL_WHEEL)) * (1.0 + 0.03 * keel) * (1.0 + 0.01 * felt)
+    t.dmg *= 1.0 + 0.45 * relic_n(s, R_TINYHAT)
+    t.dmg *= 1.0 + 0.3 * relic_n(s, R_MUSHROOM)
+    t.dmg *= 1.0 + 0.12 * s.realm.to_f32() * relic_n(s, R_MEAD)
+    t.dmg *= 1.0 + 0.12 * s.bosses.to_f32() * relic_n(s, R_CROWN)
+    t.cd = fmax(std.f32.pow(0.92, passive(s, P_HASTE)) * std.f32.pow(0.93, blessed(s, 4u64)) * std.f32.pow(0.94, relic_n(s, R_STRING)), 0.2)
+    t.area = (1.0 + 0.12 * passive(s, P_REACH)) * (1.0 + 0.09 * blessed(s, 5u64)) * (1.0 + 0.4 * relic_n(s, R_YMIRTOOTH)) * all * std.f32.pow(0.75, relic_n(s, R_TINYHAT))
+    t.area = soft(t.area, 2.0, 5.0)
+    t.more = s.passives[P_QUIVER].to_u64() + (if god == GOD_ODIN { 1u64 } else { 0u64 }) + s.relics[R_HAND].to_u64()
+    if t.more > 14u64 { t.more = 14u64 }
+    t.crit = 0.05 + 0.08 * passive(s, P_CRIT) + 0.07 * relic_n(s, R_CLAW) + 0.02 * rank(s, HALL_GRIND) + (if god == GOD_TYR { 0.14 } else { 0.0 })
     t.critx = 2.0 + 0.35 * passive(s, P_EYE) + (if god == GOD_TYR { 0.5 } else { 0.0 })
     t.pierce = s.passives[P_PIERCE]
     t.far = 1.0 + 0.18 * passive(s, P_FAR)
-    t.speed = HERO[h].speed * (1.0 + 0.07 * passive(s, P_PACE)) * (1.0 + 0.06 * blessed(s, 1u64)) * (if god == GOD_SKADI { 1.12 } else { 1.0 })
-    if has(s, R_YMIRTOOTH) { t.speed *= 0.92 }
-    t.maxhp = HERO[h].hp + 18.0 * passive(s, P_TROLL) + 20.0 * blessed(s, 3u64) + (if god == GOD_FREYJA { 35.0 } else { 0.0 })
-    if has(s, R_MEAD) { t.maxhp += 25.0 * s.realm.to_f32() }
+    t.far = soft(t.far, 1.8, 3.2)
+    t.speed = HERO[h].speed * (1.0 + 0.07 * passive(s, P_PACE)) * (1.0 + 0.06 * blessed(s, 1u64)) * (1.0 + 0.06 * relic_n(s, R_PLUME)) * (1.0 + 0.03 * rank(s, HALL_OARS)) * (1.0 + 0.4 * (all - 1.0)) * (if god == GOD_SKADI { 1.12 } else { 1.0 }) * std.f32.pow(0.92, relic_n(s, R_YMIRTOOTH))
+    t.speed = soft(t.speed, 1.5, 2.3)
+    t.maxhp = HERO[h].hp + 18.0 * passive(s, P_TROLL) + 20.0 * blessed(s, 3u64) + 15.0 * relic_n(s, R_RATIONS) + 8.0 * passive(s, P_MOUNTAIN) + 8.0 * rank(s, HALL_HERRING) + (if god == GOD_FREYJA { 35.0 } else { 0.0 })
+    t.maxhp += 25.0 * s.realm.to_f32() * relic_n(s, R_MEAD)
+    t.maxhp *= all * (1.0 + 0.03 * keel) * (1.0 + 0.01 * felt)
     if god == GOD_ODIN { t.maxhp *= 0.9 }
-    t.regen = 0.25 * passive(s, P_TROLL)
-    t.armor = HERO[h].armor + 4.0 * passive(s, P_MAIL) - (if has(s, R_HAND) { 6.0 } else { 0.0 })
-    t.magnet = 3.8 * (1.0 + 0.4 * passive(s, P_MAGNET))
-    t.xp = (1.0 + 0.12 * passive(s, P_GREED)) * (1.0 + 0.12 * blessed(s, 2u64)) * (if god == GOD_ODIN { 1.15 } else { 1.0 }) * (if has(s, R_ANDVARI) { 1.35 } else { 1.0 })
+    t.dmg *= 1.0 + 0.04 * passive(s, P_MOUNTAIN) * t.maxhp / 25.0 * 0.25
+    t.regen = 0.25 * passive(s, P_TROLL) + 0.2 * rank(s, HALL_HEALER)
+    t.armor = HERO[h].armor + 4.0 * passive(s, P_MAIL) + 3.0 * relic_n(s, R_BEARD) + rank(s, HALL_TAR) - 6.0 * relic_n(s, R_HAND)
+    t.magnet = 3.8 * (1.0 + 0.4 * passive(s, P_MAGNET)) * (1.0 + 0.25 * relic_n(s, R_LODE)) * (1.0 + 0.12 * rank(s, HALL_NETS))
+    let chain = passive(s, P_CHAIN)
+    let bell = relic_n(s, R_BELL)
+    t.horde = (1.0 + 0.1 * chain) * (1.0 + 0.2 * bell)
+    t.xp = (1.0 + 0.12 * passive(s, P_GREED)) * (1.0 + 0.12 * blessed(s, 2u64)) * (if god == GOD_ODIN { 1.15 } else { 1.0 }) * (1.0 + 0.35 * relic_n(s, R_ANDVARI)) * (1.0 + 0.15 * chain) * (1.0 + 0.2 * bell) * (1.0 + 0.05 * rank(s, HALL_VERSE))
+    t.luck = 0.1 * passive(s, P_LUCK) + 0.12 * relic_n(s, R_RATFOOT) + 0.08 * chain + 0.05 * oath + 0.1 * ash + 0.05 * rank(s, HALL_RATS) + 0.03 * keel + 0.08 * s.setup.heat.to_f32()
+    t.silver = (1.0 + 0.2 * passive(s, P_GOLD)) * (1.0 + 0.25 * relic_n(s, R_PURSE)) * (1.0 + 0.2 * bell) * (1.0 + 0.1 * rank(s, HALL_SCALES))
+    t.twin = 0.07 * passive(s, P_TWIN) + 0.08 * relic_n(s, R_MIRROR)
+    t.storm = 0.3 * passive(s, P_STORM)
+    t.slots = WEAPON_SLOTS + s.setup.hall[HALL_HOLD].to_u64() + (if felt >= 20.0 { 1u64 } else { 0u64 })
+    t.gifts = PASSIVE_SLOTS + s.setup.hall[HALL_BENCHES].to_u64()
     t.jump = 1.0 + 0.08 * passive(s, P_WINGS)
-    t.air = s.passives[P_WINGS] + (if has(s, R_ACORN) { 1u32 } else { 0u32 }) + (if is_hero(s, H_ROOSTER) { 3u32 } else { 0u32 })
+    t.air = s.passives[P_WINGS] + s.relics[R_ACORN] + (if is_hero(s, H_ROOSTER) { 3u32 } else { 0u32 })
     t.burn = passive(s, P_KENAZ)
     t.chill = passive(s, P_ISA) + (if god == GOD_SKADI { 1.0 } else { 0.0 })
     t.bleed = passive(s, P_BLEED)
@@ -40,11 +64,12 @@ pub fn refresh(mut s: Sim) {
     t.hel = fmax(if hel > 0.0 { 0.02 + 0.04 * hel } else { 0.0 }, if god == GOD_HEL { 0.08 + 0.02 * hel } else { 0.0 })
     t.jotun = 1.0 + 0.3 * passive(s, P_JOTUN)
     t.drink = passive(s, P_DRINK) + (if god == GOD_FREYJA { 1.0 } else { 0.0 })
+    t.drink = soft(t.drink, 4.0, 10.0)
     t.hunger = passive(s, P_HUNGER) + (if god == GOD_HEL { 1.0 } else { 0.0 })
     t.rage = passive(s, P_RAGE)
     t.ward = passive(s, P_WARD) + (if is_hero(s, H_SHIELD) { 1.0 } else { 0.0 })
     t.thorns = passive(s, P_THORNS)
-    t.knock = if has(s, R_GLOVES) { 2.0 } else { 1.0 }
+    t.knock = 1.0 + relic_n(s, R_GLOVES)
     t.cards = 3u64 + (if god == GOD_LOKI { 1u64 } else { 0u64 }) + (if is_hero(s, H_SEER) { 1u64 } else { 0u64 }) + (if has(s, R_MIMIR) { 1u64 } else { 0u64 })
     if t.cards > 5u64 { t.cards = 5u64 }
     s.st = t
@@ -60,27 +85,34 @@ pub fn power(s: Sim) -> f32 {
     if is_hero(s, H_BERSERKER) { p *= 1.0 + gone }
     let pace = fmax(hyp(s.vx, s.vz) / 9.2 - 1.0, 0.0)
     if is_hero(s, H_WOLF) { p *= 1.0 + 0.6 * pace + 0.5 * (s.st.speed - 1.0) }
-    if has(s, R_SAIL) { p *= 1.0 + pace }
+    p *= 1.0 + pace * relic_n(s, R_SAIL)
     if is_hero(s, H_SKALD) && on_beat(s) { p *= 3.0 }
-    if has(s, R_DRUM) && s.tick % 240u64 < 60u64 { p *= 2.0 }
+    if has(s, R_DRUM) && s.tick % 240u64 < 60u64 { p *= 1.0 + relic_n(s, R_DRUM) }
+    p *= 1.0 + 0.0001 * s.kills.to_f32() * relic_n(s, R_ABACUS)
+    p *= 1.0 + fmin(s.silver.to_f32() * 0.001, 0.6) * relic_n(s, R_HOARD)
+    p *= 1.0 + fmin(s.combo.to_f32() * 0.001, 0.6) * relic_n(s, R_TEA)
+    p *= 1.0 + 0.03 * fmin((s.combo / 25u32).to_f32(), 8.0) * passive(s, P_FLOW)
     p
 }
 
 /// The war drum beats twice a second; the fourth one is Orm's.
 pub fn on_beat(s: Sim) -> bool { s.tick % 120u64 >= 90u64 && s.tick % 120u64 < 104u64 }
 
+/// How much tougher every minute makes them. The build grows by adding, the horde by multiplying: sooner or later it wins.
+pub const HARDER: f32 = 1.38
+
 /// How tough foes are by now: it climbs through the run and compounds with every wave of Ragnarok.
 pub fn foe_health(s: Sim) -> f32 {
     let m = s.time / 60.0
-    let base = 1.0 + 0.32 * m + 0.045 * m * m
+    let base = (1.0 + 0.3 * m) * std.f32.pow(HARDER, m)
     let doom = if s.ragnarok { std.f32.pow(1.3, s.wave.to_f32()) } else { 1.0 }
-    base * doom * s.curse * (1.0 + 0.3 * s.setup.heat.to_f32()) * (if has(s, R_DOLL) { 1.25 } else { 1.0 })
+    base * doom * s.curse * (1.0 + 0.3 * s.setup.heat.to_f32()) * (1.0 + 0.25 * relic_n(s, R_DOLL)) * s.st.horde
 }
-pub fn foe_damage(s: Sim) -> f32 { (1.0 + 0.055 * s.time / 60.0) * (1.0 + 0.12 * s.setup.heat.to_f32()) * (if s.ragnarok { 1.0 + 0.16 * s.wave.to_f32() } else { 1.0 }) }
+pub fn foe_damage(s: Sim) -> f32 { (1.0 + 0.09 * s.time / 60.0) * std.f32.pow(1.08, s.time / 60.0) * (1.0 + 0.12 * s.setup.heat.to_f32()) * (if s.ragnarok { 1.0 + 0.16 * s.wave.to_f32() } else { 1.0 }) }
 pub fn foe_speed(s: Sim) -> f32 {
     fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.05 } else { 1.0 })
 }
 pub fn xp_for(level: u32) -> f32 {
     let l = level.to_f32()
-    5.0 + 4.6 * l + 0.62 * l * l
+    5.0 + 4.6 * l + 0.62 * l * l + 0.03 * l * l * l
 }

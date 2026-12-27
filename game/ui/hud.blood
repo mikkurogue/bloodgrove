@@ -33,6 +33,17 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         if ok { u.box(x - 36.0, y, 72.0, 7.0, 2.0, BLACK_C.dim(0.7)); u.box(x - 35.0, y + 1.0, 70.0 * clamp(f.hp / f.maxhp, 0.0, 1.0), 5.0, 1.0, GOLD_C) }
     }
 
+    // What a locked chest wants, over the chest.
+    if s.mode == .Playing {
+        for a in s.sites {
+            if a.k != SITE_CHEST || a.done || a.v != 0u8 || dist2(a.x, a.z, s.px, s.pz) > 240.0 { continue }
+            let (x, y, ok) = project(u, c, v3(a.x, ground_h(s, a.x, a.z) + 1.7, a.z))
+            let price = chest_price(s)
+            if ok { u.rim(F_HEAD, if s.poor_t > 0.0 { 34.0 } else { 28.0 }, x, y, "$price", if s.silver >= price { ink(0.9, 0.92, 0.97, 1.0) } else { RED_C.mix(BONE_C, 0.3) }) }
+        }
+        if s.poor_t > 0.0 { u.rim(F_BOLD, 24.0, u.w * 0.5, u.h * 0.62, "Locked. It wants ${chest_price(s)} silver, you have ${s.silver}", BONE_C) }
+    }
+
     // Experience runs along the very top edge.
     u.fill(0.0, 0.0, u.w, 12.0, BLACK_C.dim(0.72), BLACK_C.dim(0.72))
     u.fill(0.0, 0.0, u.w * clamp(s.xp / s.xp_next, 0.0, 1.0), 10.0, ICE_C, ink(0.3, 0.5, 0.68, 1.0))
@@ -71,7 +82,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         let ready2 = can_evolve(s, w)
         icon(mut u, ix, iy, 52.0, WEAPON[w].rune, if evo { GOLD_C } else { BONE_C }, if ready2 { GOLD_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 6.0)) } else if evo { GOLD_C.dim(0.8) } else { EDGE.dim(2.0) })
         let lvl = s.weapons[w].to_u64()
-        for k in 0..8 { u.fill(ix + 3.0 + k.to_f32() * 5.8, iy + 54.0, 4.6, 7.0, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }) }
+        if lvl > 8u64 { let _ = u.type_at(F_BOLD, 18.0, ix + 26.0 - u.width(F_BOLD, 18.0, "$lvl") * 0.5, iy + 68.0, "$lvl", if wakes(lvl.to_u32()) > 0u32 { GOLD_C } else { BONE_C }, 1.6) } else { for k in 0..8 { u.fill(ix + 3.0 + k.to_f32() * 5.8, iy + 54.0, 4.6, 7.0, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }, if k < lvl { if evo { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.6) }) } }
         ix += 60.0
     }
     ix += 14.0
@@ -101,12 +112,13 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
     let what = if s.ragnarok { "RAGNAROK ${roman(s.wave.to_u64())}" } else if s.boss_down { "THE BRIDGE IS OPEN" } else if s.boss_up { "THE GUARDIAN IS AWAKE" } else { "UNTIL RAGNAROK" }
     u.rim(F_HEAD, 50.0, mid, 66.0, clock(left), if s.ragnarok { ink(1.0, 0.36, 0.28, 1.0) } else { BONE_C })
     u.rim(F_BOLD, 17.0, mid, 88.0, what, if s.ragnarok { ink(1.0, 0.36, 0.28, 0.9) } else { BONE_C.dim(0.75) })
+    if s.moon > 0.0 { let mw = 180.0 * s.moon / MOON_LEN; u.fill(mid - mw * 0.5, 96.0, mw, 4.0, RED_C, RED_C) }
     // Jarls and guardians get a proper bar.
     let bossy: f32 = 116.0
     for f in s.foes {
         if !(f.rank > 0u8 || (f.champion && is_big(f.k) && f.rank > 0u8)) || f.spawn > 0.0 || bossy > 220.0 { continue }
         let w: f32 = 620.0
-        u.rim(F_HEAD, 25.0, mid, bossy + 16.0, FOE[f.k.to_u64()].name, BONE_C)
+        u.rim(F_HEAD, 25.0, mid, bossy + 16.0, if f.rank == RANK_GHOST { "What is left of ${HERO[s.setup.ghost.hero.to_u64()].name}" } else { FOE[f.k.to_u64()].name.clone() }, BONE_C)
         u.edge(mid - w * 0.5, bossy + 26.0, w, 15.0, 2.0, ink(0.05, 0.03, 0.035, 0.92), EDGE.dim(2.4), 1.2)
         u.fill(mid - w * 0.5 + 2.0, bossy + 28.0, (w - 4.0) * clamp(f.hp / f.maxhp, 0.0, 1.0), 11.0, ink(0.85, 0.2, 0.14, 1.0), ink(0.6, 0.09, 0.08, 1.0))
         for q in 1..3 { let qx = mid - w * 0.5 + w * q.to_f32() / 3.0; u.fill(qx, bossy + 27.0, 2.0, 13.0, BLACK_C.dim(0.8), BLACK_C.dim(0.8)) }
@@ -212,7 +224,8 @@ fn draw_map(mut u: Ui, s: Sim, v: View, p: Progress, cx: f32, cy: f32, r: f32, d
         let c = ink(fmin(c0.r + 0.2, 1.0), fmin(c0.g + 0.2, 1.0), fmin(c0.b + 0.2, 1.0), 1.0)
         match a.k {
             SITE_GATE => u.ring(x, y, if s.boss_down { 8.0 + 2.0 * sin(u.t * 5.0) } else { 7.0 }, 0.55, 1.0, ink(0.85, 0.75, 1.0, 1.0))
-            SITE_CHEST => u.box(x - 5.0, y - 4.0, 10.0, 8.0, 1.0, c)
+            SITE_CHEST => u.box(x - 5.0, y - 4.0, 10.0, 8.0, 1.0, if a.v == 0u8 && s.silver < chest_price(s) { DIM_C } else { c })
+            SITE_ANVIL => { u.fill(x - 6.0, y - 4.0, 12.0, 4.0, c, c); u.fill(x - 3.0, y, 6.0, 5.0, c, c) }
             SITE_JARL => u.quad([x, y - 6.0, x + 5.0, y + 4.0, x - 5.0, y + 4.0, x, y - 6.0], RED_C)
             SITE_BURIED => { u.line(x - 4.0, y - 4.0, x + 4.0, y + 4.0, 2.2, GOLD_C); u.line(x + 4.0, y - 4.0, x - 4.0, y + 4.0, 2.2, GOLD_C) }
             _ => u.ring(x, y, 5.0, 0.0, 1.0, c)

@@ -32,18 +32,18 @@ fn draw_draugr(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, kin:
     let step = age * 5.0 + ph
     let sway = sin(step) * 0.12
     let hb = b.roll(sway * 0.6).tilt(0.3 + 0.04 * sin(step * 2.0)).spin(sway * 0.8)
-    let hip = base.add(v3(0.0, s * (0.93 + 0.03 * std.f32.abs(cos(step))), 0.0))
+    let hip = base.add(v3(0.0, s * (1.1 + 0.03 * std.f32.abs(cos(step))), 0.0))
     let torso = if kin == 0u64 { P_DRAUGR_TORSO } else if kin == 1u64 { P_THRALL_TORSO } else { P_BARROW_TORSO }
     for k in 0..2 {
         let sg = side_of(k)
         let st = step + k.to_f32() * PI
-        let hj = b.at(hip, 0.0, 0.0, s * 0.19 * sg)
+        let hj = b.at(hip, 0.0, 0.0, s * 0.17 * sg)
         let ank = b.at(base, sin(st) * s * 0.3, s * (0.08 + 0.16 * fmax(cos(st), 0.0)), s * 0.23 * sg)
-        let kn = elbow(hj, ank, s * 0.46, s * 0.42, b.fw.add(b.sd.scale(0.25 * sg)))
-        f.bone(P_DRAUGR_THIGH, hj, kn, b.fw, 0.44, s, sg, fl)
-        f.bone(P_DRAUGR_SHIN, kn, ank, b.fw, 0.4, s, sg, fl)
+        let kn = elbow(hj, ank, s * 0.55, s * 0.51, b.fw.add(b.sd.scale(0.25 * sg)))
+        f.bone(P_DRAUGR_THIGH, hj, kn, b.fw, 0.44, s * 0.9, sg, fl)
+        f.bone(P_DRAUGR_SHIN, kn, ank, b.fw, 0.4, s * 0.9, sg, fl)
     }
-    f.part(torso, hip, hb, s, fl)
+    f.part(torso, hip, Basis { fw: hb.fw.scale(0.9), up: hb.up.scale(0.94), sd: hb.sd.scale(0.9) }, s, fl)
     let chest = hb.at(hip, 0.0, s * 0.55, 0.0)
     // A tattered cloak, ragged at the hem, flapping as it shambles.
     if !f.lo && kin != 1u64 {
@@ -69,18 +69,18 @@ fn draw_draugr(mut f: Frame, base: V3, b: Basis, s: f32, age: f32, ph: f32, kin:
     for k in 0..2 {
         let sg = side_of(k)
         let reach = sin(step * 0.5 + k.to_f32()) * 0.12
-        let sh = hb.at(hip, 0.0, s * 0.74, s * 0.42 * sg)
+        let sh = hb.at(hip, 0.0, s * 0.7, s * 0.37 * sg)
         let hand = b.at(chest, s * (0.74 + reach), s * (0.02 + reach * 0.6), s * 0.36 * sg)
         let el = elbow(sh, hand, s * 0.44, s * 0.5, v3(0.0, -1.0, 0.0).add(b.sd.scale(0.7 * sg)))
         let dir = b.fw.scale(0.75).add(b.up.scale(0.6 + 0.2 * sin(step))).norm()
-        f.bone(P_DRAUGR_ARM, sh, el, b.fw, 0.44, s, sg, fl)
-        f.bone(torso + (if kin == 0u64 { 3u64 } else { 2u64 }), el, hand, if k == 0u64 { grasp(el, hand, dir) } else { v3(0.0, -1.0, 0.0) }, 0.5, s, sg, fl)
+        f.bone(P_DRAUGR_ARM, sh, el, b.fw, 0.44, s * 0.9, sg, fl)
+        f.bone(torso + (if kin == 0u64 { 3u64 } else { 2u64 }), el, hand, if k == 0u64 { grasp(el, hand, dir) } else { v3(0.0, -1.0, 0.0) }, 0.5, s * 0.9, sg, fl)
         if k == 0u64 {
             grip = hand
             if kin < 2u64 { f.part(P_RUST_SWORD, hand, Basis { fw: dir.cross(b.sd), up: dir, sd: b.sd }, s * 1.05, fl) }
         }
     }
-    f.part(torso + 1u64, hb.at(hip, s * 0.32, s * 1.08, 0.0), b.tilt(0.1 + 0.05 * sin(step * 0.7)).spin(sway).roll(-sway * 0.7), s * 1.08, fl)
+    f.part(torso + 1u64, hb.at(hip, s * 0.28, s * 1.0, 0.0), b.tilt(0.1 + 0.05 * sin(step * 0.7)).spin(sway).roll(-sway * 0.7), s * 0.84, fl)
     grip
 }
 

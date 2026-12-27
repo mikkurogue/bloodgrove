@@ -1171,55 +1171,64 @@ def hero_arm(p, c, h):
     w = c["w"]
     bare = h in ("berserker", "smith", "wolfcoat")
     b = p(c["skin"] if bare else c["cloth"], SKIN if bare else MATTE, k=0.035, vary=0.12, rough=0 if bare else 0.012, freq=9)
-    b.cap((0, 0, 0), (0, -0.27, 0), 0.085 * w, 0.062 * w).ell((0.018, -0.13, 0), (0.078 * w, 0.095, 0.074 * w)).ell((0, -0.015, 0.01), (0.095 * w, 0.085, 0.09 * w))
+    # Shoulder, biceps in front, triceps behind, and a real taper into the elbow.
+    b.cap((0, 0, 0), (0, -0.33, 0), 0.07 * w, 0.05 * w).ell((0, -0.02, 0.012), (0.088 * w, 0.095, 0.084 * w))
+    b.ell((0.024, -0.165, 0), (0.06 * w, 0.095, 0.058 * w)).ell((-0.022, -0.17, 0.005), (0.052 * w, 0.11, 0.055 * w))
     r = p(c["trim"] if h != "grave" else c["metal"], METAL, tris=0.6)
-    r.tor((0, -0.19 if bare else -0.23, 0), 0.074 * w, 0.013, tall=1.8)
-    if bare:
-        t = p((0.12, 0.25, 0.35), SKIN, tris=0.4, vary=0) if h == "berserker" else None
-        if t:
-            t.line([(0.088, -0.07, 0.02), (0.098, -0.12, -0.02), (0.09, -0.17, 0.02)], [0.009, 0.009, 0.009])
+    r.tor((0, -0.24 if bare else -0.28, 0), 0.064 * w, 0.012, tall=1.8)
+    if h == "berserker":
+        t = p((0.12, 0.25, 0.35), SKIN, tris=0.4, vary=0)
+        t.line([(0.08, -0.08, 0.02), (0.087, -0.14, -0.02), (0.083, -0.2, 0.02)], [0.009, 0.009, 0.009])
 
 
 def hero_fore(p, c, h):
     w = c["w"]
     b = p(c["skin"], SKIN, k=0.03, tris=0.9, vary=0.1)
-    b.ell((0, 0, 0), (0.063 * w, 0.06, 0.062 * w)).cap((0, 0, 0), (0, -0.24, 0), 0.06 * w, 0.045).ell((0, -0.07, 0), (0.068 * w, 0.085, 0.064 * w))
+    b.ell((0, 0, 0), (0.053 * w, 0.055, 0.052 * w)).cap((0, 0, 0), (0, -0.25, 0), 0.052 * w, 0.036).ell((0.006, -0.075, 0), (0.06 * w, 0.09, 0.057 * w))
     if h in ("seer", "grave", "skald"):
         s = p(c["cloth"], MATTE, k=0.02, tris=1.2, rough=0.012, freq=9, vary=0.2)
-        s.cyl((0, 0.02, 0), (-0.01, -0.21, 0), 0.066, 0.1 if h != "skald" else 0.075, 0.015)
+        s.cyl((0, 0.02, 0), (-0.01, -0.22, 0), 0.058, 0.092 if h != "skald" else 0.064, 0.015)
         t = p(c["trim"] if h != "grave" else c["fur"], METAL if h != "grave" else MATTE, tris=0.6)
-        t.tor((-0.01, -0.205, 0), 0.094 if h != "skald" else 0.073, 0.012, tall=1.6)
+        t.tor((-0.01, -0.215, 0), 0.087 if h != "skald" else 0.062, 0.011, tall=1.6)
     else:
         m = p(LEATHER if h in ("wolfcoat", "smith") else c["metal"], MATTE if h in ("wolfcoat", "smith") else METAL, k=0.006, tris=1.1, wear=0.55)
-        m.cyl((0, -0.075, 0), (0, -0.235, 0), 0.076 * w, 0.06 * w, 0.012)
+        m.cyl((0, -0.08, 0), (0, -0.245, 0), 0.066 * w, 0.05 * w, 0.012)
         t = p(c["trim"], METAL, tris=0.8)
-        t.tor((0, -0.085, 0), 0.075 * w, 0.011, tall=1.5).tor((0, -0.225, 0), 0.061 * w, 0.011, tall=1.5).cap((0.07 * w, -0.1, 0), (0.062 * w, -0.21, 0), 0.012)
-    hand(p, c["skin"] if h != "smith" else (0.3, 0.18, 0.1), -0.235, 0.95)
+        t.tor((0, -0.09, 0), 0.065 * w, 0.01, tall=1.5).tor((0, -0.235, 0), 0.051 * w, 0.01, tall=1.5).cap((0.061 * w, -0.1, 0), (0.052 * w, -0.22, 0), 0.011)
+    hand(p, c["skin"] if h != "smith" else (0.3, 0.18, 0.1), -0.25, 0.8)
 
 
 def hero_thigh(p, c, h):
     w = c["w"]
-    b = p(c["pants"], MATTE, k=0.03, rough=0.018, freq=9, vary=0.2)
-    b.cap((0, 0.02, 0), (0, -0.27, 0), 0.115 * w, 0.082 * w)
+    b = p(c["pants"], MATTE, k=0.05, rough=0.014, freq=9, vary=0.2)
+    b.cap((0, 0.02, 0), (0, -0.45, 0), 0.105 * w, 0.064 * w).ell((0.03, -0.17, 0.006), (0.085 * w, 0.18, 0.083 * w)).ell((-0.034, -0.2, 0), (0.07 * w, 0.17, 0.074 * w))
+    # Cloth gathers above the knee.
+    for y, r in ((-0.33, 0.084), (-0.37, 0.079), (-0.41, 0.075)):
+        b.tor((0, y, 0), r * w, 0.011, (8, 0, 5))
 
 
 def hero_shin(p, c, h):
     w = c["w"]
-    b = p(LEATHER2 if h in ("berserker", "wolfcoat", "smith") else LEATHER, MATTE, k=0.035, tris=1.6, wear=0.35, rough=0.01, freq=9)
-    b.cap((0, -0.02, 0), (0, -0.24, 0), 0.088 * w, 0.068).ell((0.075, -0.285, 0), (0.14, 0.055, 0.072)).ell((-0.01, -0.265, 0), (0.082, 0.07, 0.068))
-    b.cut("box", (0, -0.41, 0), (0.4, 0.08, 0.4), 0.004)
+    q = p(c["pants"], MATTE, k=0.04, rough=0.012, freq=9, vary=0.2)
+    q.cap((0, 0.02, 0), (0, -0.2, 0), 0.064 * w, 0.062 * w)
+    b = p(LEATHER2 if h in ("berserker", "wolfcoat", "smith") else LEATHER, MATTE, k=0.035, tris=1.8, wear=0.35, rough=0.008, freq=9)
+    # Calf high at the back, narrow ankle, then heel, arch and toe.
+    b.cap((-0.004, -0.13, 0), (0, -0.4, 0), 0.07 * w, 0.046).ell((-0.034, -0.17, 0), (0.054 * w, 0.115, 0.062 * w))
+    b.ell((-0.028, -0.435, 0), (0.054, 0.05, 0.048)).ell((0.055, -0.45, 0), (0.105, 0.04, 0.052)).ell((0.125, -0.462, 0.004), (0.062, 0.03, 0.05)).cap((0.0, -0.39, 0), (0.07, -0.437, 0), 0.045, 0.034)
+    b.cut("box", (0, -0.57, 0), (0.4, 0.08, 0.4), 0.004)
     s = p((0.12, 0.08, 0.06), MATTE, tris=0.5)
-    s.box((0.055, -0.318, 0), (0.155, 0.014, 0.068), 0.012)
+    s.box((0.052, -0.487, 0), (0.135, 0.011, 0.05), 0.01)
     f = p(c["fur"], FUR, k=0.012, tris=1.3)
-    f.tufts([((math.cos(a) * 0.075 * w, -0.015, math.sin(a) * 0.075 * w), (math.cos(a) * 0.115 * w, -0.13, math.sin(a) * 0.115 * w)) for a in np.arange(9) * math.tau / 9], 0.034)
+    f.tufts([((math.cos(a) * 0.066 * w, -0.09, math.sin(a) * 0.066 * w), (math.cos(a) * 0.095 * w, -0.18, math.sin(a) * 0.095 * w)) for a in np.arange(10) * math.tau / 10], 0.028)
     t = p(LEATHER, tris=0.7)
-    t.tor((0, -0.17, 0), 0.077, 0.011, (0, 0, 12)).tor((0, -0.21, 0), 0.074, 0.011, (0, 0, -12)).tor((0.0, -0.245, 0), 0.078, 0.011, (-20, 0, 0))
+    for y, r, a in ((-0.24, 0.066, 12), (-0.29, 0.061, -12), (-0.34, 0.056, 12), (-0.39, 0.052, -10)):
+        t.tor((-0.004, y, 0), r, 0.009, (0, 0, a))
     k = p(c["metal"] if h in ("berserker", "shield") else LEATHER, METAL if h in ("berserker", "shield") else MATTE, tris=0.6, wear=0.6)
-    k.ell((0.055, 0.03, 0), (0.05, 0.06, 0.062))
+    k.ell((0.045, 0.012, 0), (0.036, 0.056, 0.05))
 
 
 for _k, _c in HERO.items():
-    for _n, _f, _t, _d in (("torso", hero_torso, 3200, 64), ("head", hero_head, 3200, 60), ("arm", hero_arm, 420, 46), ("fore", hero_fore, 800, 50), ("thigh", hero_thigh, 240, 40), ("shin", hero_shin, 700, 50)):
+    for _n, _f, _t, _d in (("torso", hero_torso, 3200, 64), ("head", hero_head, 3200, 60), ("arm", hero_arm, 420, 46), ("fore", hero_fore, 800, 50), ("thigh", hero_thigh, 420, 46), ("shin", hero_shin, 900, 56)):
         part(f"{_k}_{_n}", _t, _d)(lambda p, c=_c, f=_f, k=_k: f(p, c, k))
 
 
@@ -1517,6 +1526,119 @@ def _(p):
     b.cap((0.15, 0, 0), (0.42, 0, 0), 0.036, 0.034).ell((0.45, 0.02, 0.03), (0.05, 0.045, 0.04), mir=True)
 
 
+# ---- things worth stopping for -----------------------------------------------------------------------------------------------------------
+@part("chest", 1600, 80)
+def _(p):
+    """An iron-bound chest, open at the top. Its lid is its own part, hinged at (-0.42, 0.62)."""
+    w = p((0.44, 0.26, 0.13), MATTE, k=0.008, tris=1.6, rough=0.012, freq=7, wear=0.35, vary=0.22)
+    for i in range(4):
+        y = 0.12 + i * 0.145
+        w.box((0.4, y, 0), (0.035, 0.069, 0.6), 0.018).box((-0.4, y, 0), (0.035, 0.069, 0.6), 0.018)
+        w.box((0, y, 0.585), (0.42, 0.069, 0.035), 0.018, mir=True)
+    w.box((0, 0.06, 0), (0.41, 0.03, 0.58), 0.01)
+    m = p((0.3, 0.31, 0.34), METAL, k=0.006, tris=1.8, rough=0.01, freq=13, wear=0.6)
+    for z in (0.0, 0.42, -0.42):
+        m.box((0.44, 0.34, z), (0.018, 0.31, 0.05), 0.012).box((-0.44, 0.34, z), (0.018, 0.31, 0.05), 0.012)
+    m.box((0.41, 0.34, 0.6), (0.05, 0.31, 0.04), 0.014, mir=True).box((-0.41, 0.34, 0.6), (0.05, 0.31, 0.04), 0.014, mir=True)
+    m.box((0, 0.05, 0), (0.46, 0.035, 0.635), 0.014)
+    m.tor((0, 0.36, 0.65), 0.085, 0.016, (0, 90, 90), mir=True)
+    g = p(GOLD, METAL, tris=1.0, wear=0.5)
+    for z in (0.0, 0.42, -0.42):
+        for y in (0.13, 0.34, 0.55):
+            g.ell((0.465, y, z), (0.018, 0.022, 0.022))
+    g.ell((0.0, 0.5, 0), (0.33, 0.1, 0.5), k=0.02)
+    q = np.random.default_rng(4)
+    for i in range(46):
+        a, d = q.uniform(0, math.tau), q.uniform(0, 1) ** 0.5
+        g.cyl((math.cos(a) * d * 0.31, 0.56 + 0.05 * (1 - d), math.sin(a) * d * 0.48), (math.cos(a) * d * 0.31 + q.uniform(-0.012, 0.012), 0.576 + 0.05 * (1 - d), math.sin(a) * d * 0.48 + q.uniform(-0.012, 0.012)), 0.042, 0.042, 0.005)
+
+
+@part("chest_lid", 1100, 80)
+def _(p):
+    """Hinge at the origin, lid forward along x."""
+    w = p((0.46, 0.27, 0.14), MATTE, k=0.008, tris=1.6, rough=0.012, freq=7, wear=0.35, vary=0.22)
+    for i in range(7):
+        a = i * math.pi / 6
+        w.box((0.42 - math.cos(a) * 0.4, 0.04 + math.sin(a) * 0.24, 0), (0.115, 0.032, 0.6), 0.016, (90 - math.degrees(math.atan2(math.sin(a) * 0.4, math.cos(a) * 0.24)) if 0 < i < 6 else 90, 0, 0))
+    w.cut("ell", (0.42, 0.0, 0), (0.33, 0.18, 0.53))
+    for z in (1, -1):
+        w.cyl((0.42, 0.04, 0.56 * z), (0.42, 0.04, 0.61 * z), 0.3, 0.3, 0.015)
+    w.cut("box", (0.42, -0.34, 0), (0.7, 0.34, 0.8), 0.005)
+    m = p((0.3, 0.31, 0.34), METAL, k=0.008, tris=1.7, rough=0.01, freq=13, wear=0.6)
+    for z in (0.0, 0.42, -0.42):
+        m.line([(0.42 - math.cos(a) * 0.43, 0.04 + math.sin(a) * 0.275, z) for a in np.linspace(0, math.pi, 9)], [0.036] * 9)
+    m.cut("box", (0.42, -0.34, 0), (0.7, 0.34, 0.8), 0.005)
+    g = p(GOLD, METAL, tris=1.4, wear=0.5, k=0.01)
+    g.box((0.85, 0.0, 0), (0.025, 0.11, 0.1), 0.02).tor((0.875, -0.03, 0), 0.036, 0.013, (0, 0, 90))
+
+
+@part("anvil", 1500, 80)
+def _(p):
+    """The anvil on its stump, horn along x."""
+    w = p((0.34, 0.22, 0.13), MATTE, k=0.03, tris=1.4, rough=0.05, freq=6, wear=0.3, vary=0.25)
+    w.cyl((0, -0.2, 0), (0, 0.52, 0), 0.5, 0.42, 0.04)
+    for i in range(6):
+        a = i * math.tau / 6 + 0.3
+        w.cap((math.cos(a) * 0.42, 0.12, math.sin(a) * 0.42), (math.cos(a) * 0.72, -0.12, math.sin(a) * 0.72), 0.13, 0.07)
+    b = p((0.3, 0.31, 0.35), METAL, tris=0.8, wear=0.5)
+    b.tor((0, 0.38, 0), 0.445, 0.03, tall=1.8)
+    m = p((0.36, 0.37, 0.42), METAL, k=0.03, tris=2.0, rough=0.018, freq=9, wear=0.75, vary=0.15)
+    m.box((0, 0.57, 0), (0.36, 0.07, 0.24), 0.03).box((0, 0.72, 0), (0.17, 0.14, 0.13), 0.04).box((-0.05, 0.93, 0), (0.4, 0.1, 0.19), 0.03)
+    m.cap((0.3, 0.94, 0), (0.76, 1.0, 0), 0.115, 0.02).box((-0.46, 0.97, 0), (0.12, 0.05, 0.15), 0.02)
+    e = p((1.0, 0.42, 0.08), LIGHT, tris=0.8, vary=0)
+    e.box((0.0, 1.05, 0.0), (0.2, 0.022, 0.05), 0.012, (0, 18, 0))
+    g = p(GOLD, METAL, tris=0.8)
+    for z in (0.192, -0.192):
+        g.cap((-0.2, 0.88, z), (-0.13, 0.99, z), 0.012).cap((-0.13, 0.99, z), (-0.06, 0.88, z), 0.012).cap((0.03, 0.87, z), (0.03, 0.99, z), 0.012).cap((0.03, 0.99, z), (0.1, 0.94, z), 0.012)
+
+
+@part("urn", 700, 70)
+def _(p):
+    """A burial urn, foot at zero, 0.85 high. Painted by the game."""
+    u = p(WHITE, MATTE, k=0.05, tris=1.6, rough=0.008, freq=12, wear=0.3, vary=0.15)
+    u.ell((0, 0.38, 0), (0.29, 0.31, 0.29)).cyl((0, 0.0, 0), (0, 0.12, 0), 0.17, 0.15, 0.02).cyl((0, 0.6, 0), (0, 0.8, 0), 0.13, 0.17, 0.02)
+    u.tor((0, 0.79, 0), 0.165, 0.03, k=0.015)
+    u.line([(0.16, 0.74, 0), (0.29, 0.72, 0), (0.31, 0.6, 0), (0.26, 0.5, 0)], [0.026, 0.03, 0.028, 0.02], k=0.02).line([(-0.16, 0.74, 0), (-0.29, 0.72, 0), (-0.31, 0.6, 0), (-0.26, 0.5, 0)], [0.026, 0.03, 0.028, 0.02], k=0.02)
+    r = p((0.45, 0.4, 0.4), MATTE, tris=1.0, k=0.004)
+    r.tor((0, 0.49, 0), 0.272, 0.011).tor((0, 0.3, 0), 0.284, 0.011)
+    for i in range(14):
+        a, b = i * math.tau / 14, (i + 0.5) * math.tau / 14
+        c2 = (i + 1) * math.tau / 14
+        r.cap((math.cos(a) * 0.287, 0.33, math.sin(a) * 0.287), (math.cos(b) * 0.282, 0.455, math.sin(b) * 0.282), 0.009).cap((math.cos(b) * 0.282, 0.455, math.sin(b) * 0.282), (math.cos(c2) * 0.287, 0.33, math.sin(c2) * 0.287), 0.009)
+    d = p(DARK, MATTE, tris=0.4, vary=0)
+    d.ell((0, 0.8, 0), (0.13, 0.02, 0.13))
+
+
+@part("trader", 2600, 80)
+def _(p):
+    """Mostly hat. Standing on zero, about 1.9 high, facing x."""
+    c = p((0.2, 0.18, 0.3), MATTE, k=0.05, tris=1.8, rough=0.018, freq=7, wear=0.2, vary=0.22)
+    c.cyl((0, 1.25, 0), (-0.03, 0.02, 0), 0.19, 0.42, 0.04).ell((0, 1.22, 0), (0.22, 0.17, 0.32))
+    for i in range(11):
+        a = i * math.tau / 11
+        c.line([(math.cos(a) * 0.2, 1.1, math.sin(a) * 0.24), (math.cos(a) * 0.31, 0.55, math.sin(a) * 0.33), (math.cos(a) * 0.43 - 0.03, 0.04, math.sin(a) * 0.43)], [0.03, 0.045, 0.06])
+    c.line([(0.0, 1.24, 0.28), (0.1, 0.98, 0.4), (0.34, 0.95, 0.3)], [0.1, 0.09, 0.1], mir=True)
+    i2 = p((0.62, 0.2, 0.12), MATTE, tris=0.8)
+    i2.box((0.24, 0.62, 0), (0.05, 0.42, 0.09), 0.03, (9, 0, 0))
+    k = p((0.72, 0.5, 0.38), SKIN, k=0.03, tris=1.4)
+    k.ell((0.03, 1.47, 0), (0.12, 0.14, 0.12)).cap((0.13, 1.47, 0), (0.21, 1.42, 0), 0.024, 0.036).ell((0.38, 0.95, 0.27), (0.055, 0.05, 0.05), mir=True)
+    b = p((0.72, 0.7, 0.66), FUR, k=0.012, tris=1.6)
+    b.tufts([((0.1 - abs(z) * 0.4, 1.4, z), (0.2 - abs(z) * 0.5, 0.98 + abs(z) * 1.6, z * 0.8)) for z in np.linspace(-0.12, 0.12, 9)], 0.036, bend=0.3)
+    h = p((0.18, 0.16, 0.24), MATTE, k=0.03, tris=2.0, rough=0.02, freq=8, wear=0.3, vary=0.2)
+    h.ell((0, 1.57, 0), (0.44, 0.035, 0.46), (4, 0, 5)).cap((0, 1.58, 0), (-0.04, 1.8, 0.02), 0.17, 0.12).cap((-0.04, 1.8, 0.02), (-0.2, 1.98, 0.06), 0.11, 0.03)
+    g = p(GOLD, METAL, tris=0.9)
+    g.tor((0, 1.63, 0), 0.172, 0.02, (4, 0, 3), tall=1.5).box((0.175, 1.635, 0), (0.015, 0.045, 0.045), 0.012).cyl((0.3, 0.84, 0.0), (0.33, 0.86, 0.0), 0.05, 0.05, 0.008)
+    f = p((0.75, 0.2, 0.12), FUR, tris=0.9, k=0.004)
+    f.line([(0.02, 1.64, 0.18), (-0.1, 1.82, 0.26), (-0.28, 1.88, 0.3)], [0.014, 0.036, 0.006])
+    e = p((1.0, 0.75, 0.25), LIGHT, tris=0.8, vary=0)
+    e.ell((0.135, 1.49, 0.048), (0.018, 0.014, 0.018), mir=True)
+    s = p(LEATHER, MATTE, k=0.02, tris=1.3, wear=0.4)
+    s.ell((-0.34, 0.92, 0), (0.22, 0.36, 0.3)).tor((-0.32, 1.2, 0), 0.17, 0.03).cap((-0.1, 1.28, 0.16), (0.2, 1.0, 0.18), 0.026, mir=True)
+    r = p((0.5, 0.42, 0.3), MATTE, tris=1.0)
+    r.cyl((-0.34, 1.26, -0.34), (-0.34, 1.26, 0.34), 0.09, 0.09, 0.03)
+
+
+
 # ---- whole bodies, for the far crowd and for those thrown through the air ---------------------------------------------------------------
 def T(x=0, y=0, z=0, s=1.0, r=(0, 0, 0), mirror=False):
     m = rot(*r) * s
@@ -1538,11 +1660,11 @@ def L(a, b, length, s=1.0, mirror=False):
 
 def dead_pose(k, extra=()):
     tl = -20
-    o = [(k + "_torso", T(0, 0.95, 0, r=(tl, 0, 0))), (k + "_head", T(0.62, 1.93, 0, r=(-6, 0, 0)))]
+    o = [(k + "_torso", T(0, 1.12, 0, 0.92, r=(tl, 0, 0))), (k + "_head", T(0.56, 2.03, 0, 0.84, r=(-6, 0, 0)))]
     for sg in (1, -1):
         f = k + "_fore"
-        o += [("draugr_thigh", L((0, 0.95, 0.2 * sg), (0.12 * sg, 0.48, 0.22 * sg), 0.44, mirror=sg < 0)), ("draugr_shin", L((0.12 * sg, 0.48, 0.22 * sg), (0.1 * sg, 0.08, 0.24 * sg), 0.4, mirror=sg < 0)),
-              ("draugr_arm", L((0.32, 1.64, 0.42 * sg), (0.6, 1.3, 0.46 * sg), 0.44, mirror=sg < 0)), (f, L((0.6, 1.3, 0.46 * sg), (0.98, 1.38, 0.34 * sg), 0.44, mirror=sg < 0))]
+        o += [("draugr_thigh", L((0, 1.12, 0.19 * sg), (0.12 * sg, 0.58, 0.21 * sg), 0.44, 0.9, mirror=sg < 0)), ("draugr_shin", L((0.12 * sg, 0.58, 0.21 * sg), (0.1 * sg, 0.08, 0.23 * sg), 0.4, 0.9, mirror=sg < 0)),
+              ("draugr_arm", L((0.3, 1.74, 0.39 * sg), (0.6, 1.4, 0.44 * sg), 0.44, 0.9, mirror=sg < 0)), (f, L((0.6, 1.4, 0.44 * sg), (0.98, 1.5, 0.33 * sg), 0.44, 0.9, mirror=sg < 0))]
     return o + list(extra)
 
 

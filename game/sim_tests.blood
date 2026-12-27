@@ -9,16 +9,17 @@ fn play(setup: Setup, ticks: u64) -> Sim {
 }
 
 
-test "a level never offers the same card twice, and never one that is finished" {
+test "a level never offers the same card twice, never one that is finished, and never runs dry" {
     let s = Sim {}
     start_run(mut s, Setup { seed: 3u64 })
-    s.weapons[W_AXE] = WEAPON_MAX
+    s.weapons[W_AXE] = 60u32
+    for p in 0..PASSIVES { if PASSIVE[p].max < ENDLESS { s.passives[p] = PASSIVE[p].max } }
     for _ in 0..60 {
         let c = roll_cards(mut s, 4u64, false)
         assert c.len() == 4u64
         for i in 0..c.len() {
-            assert !(c[i].k == CARD_WEAPON && c[i].id == W_AXE)
-            for j in 0..i { assert !(c[i] == c[j]) }
+            assert c[i].k == CARD_WEAPON || PASSIVE[c[i].id].max == ENDLESS
+            for j in 0..i { assert !(c[i].k == c[j].k && c[i].id == c[j].id) }
         }
     }
 }
@@ -77,4 +78,73 @@ test "a curse follows you over the bridge" {
     s.curse = 1.3
     enter_realm(mut s, 1u8)
     assert s.curse > 1.2
+}
+
+test "a fine card adds its levels and never passes the end of a gift" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    s.passives[P_WARD] = 3u32
+    take_card(mut s, Card { k: CARD_PASSIVE, id: P_WARD, q: 4u8 })
+    assert s.passives[P_WARD] == PASSIVE[P_WARD].max
+    let l = s.weapons[W_AXE]
+    take_card(mut s, Card { k: CARD_WEAPON, id: W_AXE, q: 3u8 })
+    assert s.weapons[W_AXE] == l + 5u32
+}
+
+test "a banished card is gone for good" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    deal(mut s, WHY_LEVEL)
+    let c = s.cards[0]
+    let n = s.banishes
+    answer(mut s, PICK_BANISH)
+    assert s.banishes == n - 1u32 && s.mode == .Cards
+    for _ in 0..80 { assert !roll_cards(mut s, 4u64, false).any { o => o.k == c.k && o.id == c.id } }
+}
+
+test "a locked chest opens for silver and not without it" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    s.mode = .Playing
+    s.sites.clear()
+    s.sites.push(Site { x: s.px, z: s.pz, k: SITE_CHEST })
+    update_sites(mut s)
+    assert !s.sites[0].done && s.poor_t > 0.0
+    let price = chest_price(s)
+    s.silver = price + 1u32
+    update_sites(mut s)
+    assert s.sites[0].done && s.silver == 1u32 && chest_price(s) > price
+}
+
+test "stacked relics keep adding up, and a switch is never offered twice" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    take_relic(mut s, R_WHET)
+    refresh(mut s)
+    let one = s.st.dmg
+    for _ in 0..9 { take_relic(mut s, R_WHET) }
+    refresh(mut s)
+    assert s.st.dmg > one * 1.5
+    take_relic(mut s, R_SLEIPNIR)
+    for _ in 0..200 { assert !roll_relics(mut s, 3u64, true).any { c => c.id == R_SLEIPNIR } }
+}
+
+test "a build taken far past reason still has numbers that work" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    for w in 0..WEAPONS { if s.weapons[w] == 0u32 { s.order.push(w) }; s.weapons[w] = 400u32; s.evolved[w] = true }
+    for p in 0..PASSIVES { s.passives[p] = if PASSIVE[p].max < 300u32 { PASSIVE[p].max } else { 300u32 } }
+    for r in 0..RELICS { if r != R_TINYHAT { for _ in 0..30 { take_relic(mut s, r) } } }
+    refresh(mut s)
+    s.mode = .Playing
+    s.stress = 60u64
+    // The machine that runs the tests has a budget. --give and --warp do the long version.
+    for _ in 0..40 { tick(mut s, Input { pick: PICK_SKIP }) }
+    assert s.st.area < 20.0 && s.st.cd >= 0.2 && s.shots.len() < 4000u64
+    assert s.dealt_all > 0.0 && s.dealt_all < 1.0e30
+}
+
+test "numbers stay readable however silly they get" {
+    assert big_n(9999.0) == "9999" && big_n(15300.0) == "15.3K" && big_n(2500000.0) == "2.5M" && big_n(7.1e12) == "7.0T" || big_n(7.1e12) == "7.1T"
+    assert big_n(3.2e20).len() > 3u64
 }

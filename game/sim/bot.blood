@@ -71,10 +71,10 @@ fn bot_goal(s: Sim) -> V3 {
     let boss = s.foes.any { f => is_boss(f.k) }
     for a in s.sites {
         if a.done || boss { continue }
-        let want: f32 = match a.k { SITE_CHEST => 0.35, SITE_STONE => 0.7, SITE_URN => 1.4, SITE_GATE => if s.boss_down && s.rt > 420.0 { 0.0002 } else { 0.0 }, SITE_TRADER => if s.silver > 60u32 && a.t >= 0.0 { 0.8 } else { 0.0 }, _ => 0.0 }
+        let want: f32 = match a.k { SITE_CHEST => if a.v != 0u8 || s.silver >= chest_price(s) { 0.3 } else { 0.0 }, SITE_ANVIL => if s.relic_order.len() > 2u64 { 0.7 } else { 0.0 }, SITE_STONE => 0.7, SITE_URN => 1.4, SITE_GATE => if s.boss_down && s.rt > 420.0 { 0.0002 } else { 0.0 }, SITE_TRADER => if s.silver > 60u32 && a.t >= 0.0 { 0.8 } else { 0.0 }, _ => 0.0 }
         if want <= 0.0 { continue }
         let e = dist2(a.x, a.z, s.px, s.pz) * want
-        if e < bd { bd = e; bx = a.x; bz = a.z; stand = if a.k == SITE_STONE || a.k == SITE_GATE || a.k == SITE_TRADER { 1.0 } else { 0.0 } }
+        if e < bd { bd = e; bx = a.x; bz = a.z; stand = if a.k == SITE_STONE || a.k == SITE_GATE || a.k == SITE_TRADER || a.k == SITE_ANVIL { 1.0 } else { 0.0 } }
     }
     v3(bx, stand, bz)
 }
@@ -86,10 +86,10 @@ fn bot_pick(s: Sim) -> u8 {
         let c = s.cards[i]
         let v: f32 = match c.k {
             CARD_EVOLVE => 100.0
-            CARD_WEAPON => if s.weapons[c.id] > 0u32 { 8.0 + s.weapons[c.id].to_f32() } else if s.order.len() < 4u64 { 9.5 } else { 1.0 }
+            CARD_WEAPON => if s.weapons[c.id] > 0u32 { 8.0 + fmin(s.weapons[c.id].to_f32(), 8.0) + 3.0 * c.q.to_f32() } else if s.order.len() < 4u64 { 9.5 } else { 1.0 }
             CARD_PASSIVE => {
                 let key = s.order.any { w => WEAPON[w].key == c.id }
-                (if key && s.passives[c.id] == 0u32 { 14.0 } else { 6.0 }) + PASSIVE[c.id].tier.to_f32() * 2.0 + (if c.id == P_FURY || c.id == P_TROLL { 1.5 } else { 0.0 })
+                (if key && s.passives[c.id] == 0u32 { 14.0 } else { 6.0 }) + PASSIVE[c.id].tier.to_f32() * 2.0 + (if c.id == P_FURY || c.id == P_TROLL { 1.5 } else { 0.0 }) + 3.0 * c.q.to_f32()
             }
             CARD_RELIC => if s.why == WHY_TRADE && s.silver < relic_price(c.id) { -5.0 } else { 5.0 + RELIC[c.id].tier.to_f32() + hash01(c.id + s.tick) }
             _ => 3.0 + hash01(c.id + s.setup.seed)

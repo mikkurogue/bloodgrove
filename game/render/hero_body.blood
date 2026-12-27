@@ -18,6 +18,9 @@ const LOOKS: [Look; 8] = [
 ]
 /// torso, head, upper arm, forearm, thigh, shin: six parts a hero, in order.
 const KIT: u64 = 6u64
+/// A person is about six and a half heads tall. These two keep it that way.
+const HEAD: f32 = 0.86
+const TRUNK: f32 = 0.9
 
 pub fn draw_hero(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     f.fine = true
@@ -39,19 +42,19 @@ fn draw_body(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
     // On the shield the body turns side on, knees bent, one hand low.
     let b = yaw.tilt(p.pitch * p.surf).roll(p.bank * (0.35 + 0.5 * p.surf)).spin(0.75 * p.surf)
     let lean = b.tilt(0.13 * amp + 0.28 * p.surf + 0.55 * p.dash - 0.12 * p.air)
-    let crouch = 0.17 * p.surf
-    let hip = foot.add(v3(0.0, (0.68 + bob - crouch) * k.tall + 0.1 * p.surf, 0.0))
+    let crouch = 0.27 * p.surf
+    let hip = foot.add(v3(0.0, (0.93 + bob - crouch) * k.tall + 0.1 * p.surf, 0.0))
     for side in 0..2 {
         let sg = side_of(side)
         let ph = side.to_f32() * PI
         let lift = fmax(0.0, cos(p.run + ph)) * 0.2 * amp + 0.18 * p.air * (if side == 0u64 { 1.3 } else { 0.4 })
-        let hj = lean.at(hip, 0.0, -0.03, 0.12 * sg * w)
-        let ank = b.at(foot, sw * sg * 0.42 + 0.26 * sg * p.surf - 0.12 * p.air * sg - 0.08 * p.dash, 0.08 + lift + 0.04 * p.surf, 0.15 * sg * w)
-        let knee = elbow(hj, ank, 0.31 * k.tall, 0.29 * k.tall, b.fw.add(b.sd.scale(0.2 * sg)))
-        f.bone(kit + 4u64, hj, knee, b.fw, 0.27, 1.0, sg, fl)
-        f.bone(kit + 5u64, knee, ank, b.fw, 0.25, 1.0, sg, fl)
+        let hj = lean.at(hip, 0.0, -0.02, 0.105 * sg * w)
+        let ank = b.at(foot, sw * sg * 0.52 + 0.3 * sg * p.surf - 0.12 * p.air * sg - 0.08 * p.dash, 0.08 + lift + 0.04 * p.surf, 0.15 * sg * w)
+        let knee = elbow(hj, ank, 0.46 * k.tall, 0.44 * k.tall, b.fw.add(b.sd.scale(0.2 * sg)))
+        f.bone(kit + 4u64, hj, knee, b.fw, 0.45, 1.0, sg, fl)
+        f.bone(kit + 5u64, knee, ank, b.fw, 0.42, 1.0, sg, fl)
     }
-    let chest = Basis { fw: lean.fw, up: lean.up.scale(1.0 + breathe), sd: lean.sd }
+    let chest = Basis { fw: lean.fw.scale(0.92), up: lean.up.scale(TRUNK + breathe), sd: lean.sd.scale(0.93) }
     f.part(kit, hip, chest.spin(-sw * 0.12), 1.0, fl)
 
     // The cloak hangs from the shoulders and is dragged by where the hero has just been.
@@ -63,10 +66,10 @@ fn draw_body(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
         let v = r.to_f32() / (rows - 1u64).to_f32()
         for c in 0..cols {
             let u = c.to_f32() / (cols - 1u64).to_f32() * 2.0 - 1.0
-            let top = lean.at(hip, -0.2 * w + 0.07 * u * u, 0.76 - 0.06 * u * u, -0.32 * u * w)
+            let top = lean.at(hip, -0.2 * w + 0.07 * u * u, 0.68 - 0.06 * u * u, -0.3 * u * w)
             let hem: f32 = if h == H_WOLF || h == H_GRAVE { 0.1 * hash01(c * 7u64 + 5u64) } else { 0.0 }
-            let fall = yaw.fw.scale(-0.2 - 0.14 * v).add(v3(0.0, -0.98 + hem, 0.0)).add(p.drag)
-            let flow = fall.norm().scale(0.9 * v)
+            let fall = yaw.fw.scale(-0.2 - 0.14 * v).add(v3(0.0, -1.02 + hem, 0.0)).add(p.drag)
+            let flow = fall.norm().scale(1.08 * v)
             let wv = sin(p.t * 6.5 - v * 4.6 + u * 2.1) * (0.03 + 0.075 * fmin(p.drag.len(), 1.6)) * v
             let q = top.add(flow).add(yaw.sd.scale(-u * spread * 0.55 * v * w)).add(yaw.fw.scale(wv - 0.1 * v * (1.0 - u * u) + cos(u * 14.0 + 0.6 * sin(p.t * 1.7)) * (0.012 + 0.05 * v)))
             f.vw.push(v3(q.x, fmax(q.y, foot.y + 0.04), q.z))
@@ -76,29 +79,29 @@ fn draw_body(mut f: Frame, h: u8, foot: V3, heading: f32, p: Pose) {
 
     // The shield: on the back while running, under the feet while surfing.
     let sb = if p.surf > 0.5 { basis(heading).tilt(p.pitch).roll(p.bank * 0.4) } else { lean.tilt(-1.5707963) }
-    let sc = if p.surf > 0.5 { foot.add(v3(0.0, 0.07, 0.0)) } else { lean.at(hip, -0.34, 0.46, 0.0) }
+    let sc = if p.surf > 0.5 { foot.add(v3(0.0, 0.07, 0.0)) } else { lean.at(hip, -0.32, 0.4, 0.0) }
     if p.surf > 0.5 || (h != H_SEER && h != H_GRAVE && h != H_SKALD) { draw_shield(mut f, sc, sb, if p.surf > 0.5 { 0.62 } else { 0.42 }, k.cloak, fl) }
 
     // Arms. The right hand carries the weapon and leads every cast.
     let reach = p.cast
-    let hr = lean.at(hip, 0.24 + reach * 0.36 - sw * 0.25 + 0.1 * p.surf, 0.3 + reach * 0.3 + 0.3 * p.air + 0.1 * p.surf, 0.42 * w + 0.12 * p.surf)
-    let hl = lean.at(hip, sw * 0.32 + 0.12 - 0.1 * p.air, 0.22 + 0.34 * p.air - 0.08 * p.surf + 0.08 * amp, -0.42 * w - 0.16 * p.air - 0.16 * p.surf)
+    let hr = lean.at(hip, 0.24 + reach * 0.36 - sw * 0.25 + 0.1 * p.surf, 0.16 + reach * 0.4 + 0.3 * p.air + 0.1 * p.surf, 0.38 * w + 0.12 * p.surf)
+    let hl = lean.at(hip, sw * 0.32 + 0.12 - 0.1 * p.air, 0.06 + 0.42 * p.air + 0.02 * p.surf + 0.14 * amp, -0.36 * w - 0.16 * p.air - 0.16 * p.surf)
     let arms = lean.tilt(-0.2 + reach * 1.1)
     let el = [hr, hl]
     for side in 0..2 {
         let sg = side_of(side)
         let hand = if side == 0u64 { hr } else { hl }
-        let sh = lean.at(hip, 0.0, 0.69, 0.33 * sg * w)
-        let e = elbow(sh, hand, 0.28, 0.32, lean.fw.scale(-0.8).add(lean.sd.scale(0.7 * sg)).add(lean.up.scale(-0.3)))
+        let sh = lean.at(hip, 0.0, 0.615, 0.29 * sg * w)
+        let e = elbow(sh, hand, 0.31, 0.32, lean.fw.scale(-0.8).add(lean.sd.scale(0.7 * sg)).add(lean.up.scale(-0.3)))
         el[side] = e
-        f.bone(kit + 2u64, sh, e, lean.fw, 0.27, 1.0, sg, fl)
+        f.bone(kit + 2u64, sh, e, lean.fw, 0.33, 1.0, sg, fl)
         f.bone(kit + 3u64, e, hand, grasp(e, hand, if h == H_WOLF { lean.sd } else { arms.up }), 0.33, 1.0, sg, fl)
     }
     draw_held(mut f, h, hr, hl, el[0], el[1], arms, reach, p.t, fl)
     let nod = lean.tilt(-0.1 * amp - 0.2 * p.surf - 0.3 * p.dash).spin(0.05 * sin(p.t * 0.7))
-    f.part(kit + 1u64, nod.at(lean.at(hip, 0.01, 0.84, 0.0), 0.02, 0.22 + breathe, 0.0), nod, 1.16, fl)
+    f.part(kit + 1u64, nod.at(lean.at(hip, 0.01, 0.75, 0.0), 0.015, 0.165 + breathe, 0.0), nod, HEAD, fl)
     // The seer's third eye does the looking.
-    if h == H_SEER { f.shape(M_GEM, nod.at(lean.at(hip, 0.02, 0.86, 0.0), 0.0, 0.76 + 0.04 * sin(p.t * 2.0), 0.0), basis(p.t), 0.05, 0.085, 0.05, k.trim, MAT_SPIRIT) }
+    if h == H_SEER { f.shape(M_GEM, nod.at(lean.at(hip, 0.02, 0.77, 0.0), 0.0, 0.62 + 0.04 * sin(p.t * 2.0), 0.0), basis(p.t), 0.05, 0.085, 0.05, k.trim, MAT_SPIRIT) }
 }
 
 fn draw_shield(mut f: Frame, c: V3, b: Basis, r: f32, paint: Rgb, fl: f32) { f.painted(P_SHIELD, c, b, r, paint, fl) }

@@ -57,17 +57,22 @@ pub fn hurt_foe(mut s: Sim, i: u64, dmg0: f32, ang: f32, src: u8, force: f32) {
         d *= 0.2
         emit(mut s, Ev { k: EV_BLOCK, x: f.x, y: 1.0, z: f.z, u: ang })
     }
-    if f.hp >= f.maxhp && has(s, R_BELT) { d *= 3.0 }
+    if f.hp >= f.maxhp { d *= 1.0 + 2.0 * relic_n(s, R_BELT) }
+    if f.hp < f.maxhp * 0.5 { d *= 1.0 + 0.4 * relic_n(s, R_AXEMAN) }
     if f.champion || is_big(f.k) { d *= s.st.jotun }
     if f.chill_t > 0.0 { d *= 1.0 + 0.08 * s.st.chill }
     if has(s, R_COIN) { d *= if chance(mut s, 0.5) { 2.6 } else { 0.0 } }
     let crit = chance(mut s, s.st.crit)
     if crit {
-        d *= s.st.critx
+        // Past certainty, luck turns into weight.
+        d *= s.st.critx * (1.0 + fmax(s.st.crit - 1.0, 0.0))
         s.crits += 1u32
-        if has(s, R_EYELET) && s.crits % 5u32 == 0u32 { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 45.0 * s.st.dmg, src: SRC_RELIC, force: 5.0, look: 6u8, t: 0.1 }) }
+        if has(s, R_EYELET) && s.crits % 5u32 == 0u32 { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 45.0 * s.st.dmg * relic_n(s, R_EYELET), src: SRC_RELIC, force: 5.0, look: 6u8, t: 0.1 }) }
     }
     if has(s, R_GLEIPNIR) && !f.bound && (f.champion || is_boss(f.k)) { f.bound = true; f.freeze_t = 2.0; emit(mut s, Ev { k: EV_FREEZE, x: f.x, z: f.z }) }
+    if s.st.twin > 0.0 && chance(mut s, s.st.twin) { d *= 2.0 + fmax(s.st.twin - 1.0, 0.0) }
+    if s.relics[R_GLASS] > 0u32 && src != SRC_RELIC && s.booms.len() < 60u64 && chance(mut s, 0.04) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 38.0 * s.st.dmg * relic_n(s, R_GLASS), src: SRC_RELIC, force: 4.0, look: 6u8, t: 0.08 }) }
+    if s.relics[R_HEART] > 0u32 && !is_boss(f.k) && f.freeze_t <= 0.0 && chance(mut s, fmin(0.03 * relic_n(s, R_HEART), 0.25)) { f.freeze_t = 1.5; emit(mut s, Ev { k: EV_FREEZE, x: f.x, z: f.z }) }
     if s.st.chill > 0.0 { f.chill_t = 1.6 + 0.3 * s.st.chill }
     if s.st.burn > 0.0 { f.burn = fmax(f.burn, d * 0.12 * s.st.burn); f.burn_t = 3.0 }
     if s.st.bleed > 0.0 { f.bleed = fmax(f.bleed, d * 0.1 * s.st.bleed); f.bleed_t = 3.0 }
@@ -110,7 +115,7 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
     s.combo += 1u32
     s.combo_t = 1.5
     s.best_combo = if s.combo > s.best_combo { s.combo } else { s.best_combo }
-    s.charge += (if s.god_of == GOD_THOR { 2.0 } else { 1.0 }) * (if f.champion || is_big(f.k) { 0.08 } else { 0.007 })
+    s.charge += (if s.god_of == GOD_THOR { 2.0 } else { 1.0 }) * (if f.champion || is_big(f.k) { 0.08 } else { 0.0045 }) * (1.0 + s.st.storm)
     if s.st.hunger > 0.0 { s.hunger += 0.0004 * s.st.hunger }
     emit(mut s, Ev { k: EV_KILL, a: f.k, x: f.x, y: f.y, z: f.z, u: ang, v: force, w: f.r })
     if !is_boss(f.k) && s.corpses.len() < 60u64 { s.corpses.push(Corpse { x: f.x, z: f.z, k: f.k, t: 9.0 }) }
@@ -119,9 +124,9 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
     let xp = FOE[k].xp * (if f.champion { 8u32 } else { 1u32 })
     if xp >= 20u32 { for j in 0..8 { let a = j.to_f32() * TAU / 8.0; drop_at(mut s, f.x + cos(a) * 1.6, f.z + sin(a) * 1.6, DR_XP, xp / 8u32 + 1u32) } }
     else if s.foes.len() < 260u64 || chance(mut s, 0.5) { drop_at(mut s, f.x, f.z, DR_XP, if s.foes.len() < 260u64 { xp } else { xp * 2u32 }) }
-    if chance(mut s, if f.champion { 1.0 } else { 0.022 }) { drop_at(mut s, f.x + 0.4, f.z, DR_SILVER, if f.champion { 8u32 } else { 1u32 }) }
-    if has(s, R_DRAUPNIR) && s.kills % 9u32 == 0u32 { drop_at(mut s, f.x, f.z + 0.4, DR_SILVER, 1u32) }
-    if chance(mut s, if has(s, R_GOATBELL) { 0.013 } else { 0.006 }) { drop_at(mut s, f.x, f.z - 0.4, DR_FOOD, 20u32) }
+    if chance(mut s, if f.champion { 1.0 } else { 0.06 }) { drop_at(mut s, f.x + 0.4, f.z, DR_SILVER, if f.champion { 8u32 } else { 1u32 }) }
+    if has(s, R_DRAUPNIR) && s.kills % (10u32 - (if s.relics[R_DRAUPNIR] > 8u32 { 8u32 } else { s.relics[R_DRAUPNIR] })) == 0u32 { drop_at(mut s, f.x, f.z + 0.4, DR_SILVER, 1u32) }
+    if chance(mut s, 0.004 + 0.005 * fmin(relic_n(s, R_GOATBELL), 6.0)) { drop_at(mut s, f.x, f.z - 0.4, DR_FOOD, 20u32) }
     if chance(mut s, 0.0012) { drop_at(mut s, f.x, f.z - 0.4, DR_MAGNET, 1u32) }
     if f.k == K_NISSE {
         let back = f.carry * (if has(s, R_HOOD) { 2u32 } else { 1u32 }) + 6u32
@@ -129,23 +134,23 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
         for _ in 0..(if has(s, R_HOOD) { 12u64 } else { 6u64 }) { drop_at(mut s, f.x, f.z, DR_SILVER, 2u32) }
     }
     if f.k == K_TROLL && !f.champion { for d in 0..2 { let a = ang + 1.5 - 3.0 * d.to_f32(); let j = spawn_foe(mut s, K_DRAUGR, f.x + cos(a) * 0.7, f.z + sin(a) * 0.7, false); s.foes[j].spawn = 0.25; s.foes[j].kx = cos(a) * 7.0; s.foes[j].kz = sin(a) * 7.0 } }
-    if f.champion && (has(s, R_SPADE) || chance(mut s, 0.45)) { s.sites.push(Site { x: f.x, z: f.z, k: SITE_CHEST, rot: ang }) }
+    if f.champion && (has(s, R_SPADE) || chance(mut s, 0.45)) { s.sites.push(Site { x: f.x, z: f.z, k: SITE_CHEST, v: 1u8, rot: ang }) }
 
     // What the hero makes of it.
     if has(s, R_TOOTH) || (is_hero(s, H_BERSERKER) && s.hp < s.st.maxhp * 0.5) {
         s.leech += 1u32
-        if s.leech % (if is_hero(s, H_BERSERKER) && s.hp < s.st.maxhp * 0.5 { 5u32 } else { 10u32 }) == 0u32 { heal(mut s, 1.0) }
+        if s.leech % (if is_hero(s, H_BERSERKER) && s.hp < s.st.maxhp * 0.5 { 5u32 } else { 10u32 }) == 0u32 { heal(mut s, fmax(relic_n(s, R_TOOTH), 1.0)) }
     }
     if is_hero(s, H_SMITH) && s.kills % 120u32 == 0u32 { temper(mut s) }
     let pw = s.st.dmg
     if f.burn_t > 0.0 {
-        if has(s, R_EMBERJAR) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 22.0 * pw + f.maxhp * 0.12, src: SRC_BURN, force: 7.0, look: 0u8, t: 0.09 }) }
+        if has(s, R_EMBERJAR) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.6, dmg: 22.0 * pw * relic_n(s, R_EMBERJAR) + f.maxhp * 0.12, src: SRC_BURN, force: 7.0, look: 0u8, t: 0.09 }) }
         else { spread_fire(mut s, f) }
     }
-    if f.chill_t > 0.0 && has(s, R_TOE) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.4, dmg: 18.0 * pw + f.maxhp * 0.1, src: SRC_RELIC, force: 5.0, look: 3u8, t: 0.09 }) }
+    if f.chill_t > 0.0 && has(s, R_TOE) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.4, dmg: 18.0 * pw * relic_n(s, R_TOE) + f.maxhp * 0.1, src: SRC_RELIC, force: 5.0, look: 3u8, t: 0.09 }) }
     if is_hero(s, H_SEER) && chance(mut s, 0.09) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.8, dmg: 40.0 * pw, src: W_BOLT.to_u8(), force: 5.0, look: 6u8, t: 0.12 }) }
-    if has(s, R_BONEMEAL) && chance(mut s, 0.125) { for j in 0..7 { let a = j.to_f32() * TAU / 7.0 + ang; s.shots.push(Shot { x: f.x, y: 0.9, z: f.z, vx: cos(a) * 19.0, vz: sin(a) * 19.0, dmg: 14.0 * pw, pierce: 2u32, life: 0.5, max: 0.5, src: SRC_RELIC, k: S_BONE }) } }
-    if has(s, R_GLOVES) && force > 8.0 { s.booms.push(Boom { x: f.x + cos(ang) * 2.0, z: f.z + sin(ang) * 2.0, r: 1.7, dmg: 14.0 * pw, src: SRC_RELIC, force: 8.0, look: 1u8, t: 0.07 }) }
+    if has(s, R_BONEMEAL) && chance(mut s, 0.125) { for j in 0..7 { let a = j.to_f32() * TAU / 7.0 + ang; s.shots.push(Shot { x: f.x, y: 0.9, z: f.z, vx: cos(a) * 19.0, vz: sin(a) * 19.0, dmg: 14.0 * pw * relic_n(s, R_BONEMEAL), pierce: 2u32, life: 0.5, max: 0.5, src: SRC_RELIC, k: S_BONE }) } }
+    if has(s, R_GLOVES) && force > 8.0 { s.booms.push(Boom { x: f.x + cos(ang) * 2.0, z: f.z + sin(ang) * 2.0, r: 1.7, dmg: 14.0 * pw * relic_n(s, R_GLOVES), src: SRC_RELIC, force: 8.0, look: 1u8, t: 0.07 }) }
     if is_boss(f.k) || f.rank > 0u8 { boss_fell(mut s, f) }
     let _ = src
 }
@@ -157,10 +162,10 @@ fn spread_fire(mut s: Sim, f: Foe) {
     }
 }
 
-/// Ragna hammers one weapon a level past its limit.
+/// Ragna hammers another level into her best weapon.
 fn temper(mut s: Sim) {
     let best: i64 = -1i64
-    for w in s.order { if s.over[w] < 3u32 && (best < 0i64 || s.weapons[w] > s.weapons[best.to_u64()]) { best = w.to_i64() } }
+    for w in s.order { if (best < 0i64 || s.weapons[w] > s.weapons[best.to_u64()]) { best = w.to_i64() } }
     if best < 0i64 { return }
     let w = best.to_u64()
     s.over[w] = s.over[w] + 1u32
@@ -191,4 +196,6 @@ pub const SAY_FLOCK: u8 = 8u8
 pub const SAY_SKULLS: u8 = 9u8
 pub const SAY_CHAMPION: u8 = 10u8
 pub const SAY_GATE: u8 = 11u8
-pub const SAY: [str; 12] = ["The storm is charged", "The Norns hold their breath", "Somebody buried this for a reason", "The steel folds again", "A nisse is after your crystals", "The nisse got away", "The pack is hunting", "A shield wall forms", "The sky fills with wings", "Something screams, many times", "A champion walks", "The Bifrost is open"]
+pub const SAY_GHOST: u8 = 12u8
+pub const SAY_REST: u8 = 13u8
+pub const SAY: [str; 14] = ["The storm is charged", "The Norns hold their breath", "Somebody buried this for a reason", "The steel folds again", "A nisse is after your crystals", "The nisse got away", "The pack is hunting", "A shield wall forms", "The sky fills with wings", "Something screams, many times", "A champion walks", "The Bifrost is open", "Somebody you used to be is walking", "Rest now. This was yours"]

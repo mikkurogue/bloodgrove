@@ -8,7 +8,7 @@ fn four(mut o: Vec<f32>, at: u64, a: f32, b: f32, c: f32, d: f32) { o[at] = a; o
 /// Where the camera stands this instant, kept out of the ground.
 pub fn View.camera(mut v: View, s: Sim, aspect: f32) -> Cam {
     let dir = v3(cos(v.yaw) * cos(v.pitch), -sin(v.pitch), sin(v.yaw) * cos(v.pitch))
-    let far = v.dist * (1.0 + 0.012 * v.speed) + 5.0 * smooth(0.0, 1.0, v.intro)
+    let far = v.dist * (1.0 + 0.012 * v.speed) + v.wide + 5.0 * smooth(0.0, 1.0, v.intro)
     let want = v.look.sub(dir.scale(far))
     let need: f32 = 0.0
     for k in 1..7 { let t = k.to_f32() / 6.0; let p = v.look.mix(want, t); need = fmax(need, (ground_h(s, p.x, p.z) + 0.55 - p.y) / t) }
@@ -130,6 +130,15 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
     for e in s.foes {
         let x = e.x - (e.vx + e.kx) * back
         let z = e.z - (e.vz + e.kz) * back
+        if e.rank == RANK_GHOST && e.spawn < 0.5 {
+            // The last one to fall, the way they fell, with the colour gone out of them.
+            let foot = v3(x, ground_h(s, x, z), z)
+            f.hue = if e.flash > 0.0 { rgb(1.5, 1.6, 1.6) } else { rgb(0.42, 0.95, 0.85) }
+            draw_hero(mut f, s.setup.ghost.hero, foot, e.face, Pose { run: e.age * 6.0, speed: 6.0, cast: if e.st == 1u8 { 1.0 } else { 0.0 }, t: e.age, drag: v3(-0.4 * cos(e.face), 0.0, -0.4 * sin(e.face)) })
+            f.hue = WHITE
+            f.light(foot.add(v3(0.0, 1.6, 0.0)), 7.0, rgb(0.3, 1.0, 0.75), 1.6)
+            continue
+        }
         draw_foe(mut f, e, v3(x, ground_h(s, x, z), z))
         if e.spawn > 0.05 { f.decal(x, z, e.r * 2.2, e.seed, rgb(0.08, 0.05, 0.04), 0.8, 5.0, 0.0, 0.0, 0.0) }
         if e.champion || e.rank > 0u8 { f.light(v3(x, ground_h(s, x, z) + 2.0, z), 6.0 + e.r * 2.0, if e.champion { rgb(1.0, 0.75, 0.25) } else { rgb(1.0, 0.25, 0.15) }, 0.9) }

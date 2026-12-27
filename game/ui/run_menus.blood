@@ -2,21 +2,26 @@ namespace bloodgame
 
 // The screens that appear during a run: cards, pause and the reckoning.
 
+/// The colour of how well a card was made: plain, fine, rare, epic, runic.
+const FINE_INK: [Ink; 5] = [Ink { r: 0.9, g: 0.87, b: 0.8, a: 1.0 }, Ink { r: 0.56, g: 0.78, b: 0.47, a: 1.0 }, Ink { r: 0.42, g: 0.68, b: 0.92, a: 1.0 }, Ink { r: 0.8, g: 0.5, b: 0.88, a: 1.0 }, Ink { r: 1.0, g: 0.74, b: 0.24, a: 1.0 }]
+
 fn card_face(s: Sim, c: Card) -> (str, str, str, u64, Ink, str) {
     match c.k {
         CARD_WEAPON => {
             let l = s.weapons[c.id]
+            let up = card_gain(s, c)
             let key = PASSIVE[WEAPON[c.id].key].name.clone()
-            (WEAPON[c.id].name.clone(), if l == 0u32 { "NEW WEAPON" } else { "WEAPON, LEVEL ${l + 1u32}" }, if l == 0u32 { WEAPON[c.id].desc.clone() } else { level_line(c.id, l + 1u32) }, WEAPON[c.id].rune, BONE_C, if s.evolved[c.id] { "" } else { "Evolves with $key" })
+            (WEAPON[c.id].name.clone(), if l == 0u32 { if up > 1u32 { "NEW WEAPON, LEVEL $up" } else { "NEW WEAPON" } } else { "LEVEL $l TO ${l + up}" }, if l == 0u32 { WEAPON[c.id].desc.clone() } else { level_line(c.id, l, up) }, WEAPON[c.id].rune, FINE_INK[c.q.to_u64()], if s.evolved[c.id] { "" } else { "Evolves with $key" })
         }
         CARD_PASSIVE => {
             let l = s.passives[c.id]
+            let up = card_gain(s, c)
             let mate = ""
             for w in s.order { if WEAPON[w].key == c.id && !s.evolved[w] { mate = "Evolves ${WEAPON[w].name}" } }
-            (PASSIVE[c.id].name.clone(), if l == 0u32 { "NEW GIFT" } else { "GIFT, ${l + 1u32} OF ${PASSIVE[c.id].max}" }, PASSIVE[c.id].desc.clone(), PASSIVE[c.id].rune, tier_ink(PASSIVE[c.id].tier), mate)
+            (PASSIVE[c.id].name.clone(), if l == 0u32 { if up > 1u32 { "NEW GIFT, $up AT ONCE" } else { "NEW GIFT" } } else if PASSIVE[c.id].max < ENDLESS { "GIFT, $l TO ${l + up} OF ${PASSIVE[c.id].max}" } else { "GIFT, $l TO ${l + up}" }, if up > 1u32 { "${PASSIVE[c.id].desc}. $up times over" } else { PASSIVE[c.id].desc.clone() }, PASSIVE[c.id].rune, FINE_INK[c.q.to_u64()], mate)
         }
         CARD_EVOLVE => (WEAPON[c.id].evo.clone(), "EVOLUTION", WEAPON[c.id].evo_desc.clone(), WEAPON[c.id].rune, GOLD_C, "What ${WEAPON[c.id].name} was always for")
-        CARD_RELIC => (RELIC[c.id].name.clone(), if RELIC[c.id].tier == 0u8 { "RELIC" } else if RELIC[c.id].tier == 1u8 { "RARE RELIC" } else { "MYTHIC RELIC" }, RELIC[c.id].rule.clone(), RELIC[c.id].rune, tier_ink(RELIC[c.id].tier), RELIC[c.id].flavour.clone())
+        CARD_RELIC => (RELIC[c.id].name.clone(), if s.relics[c.id] > 0u32 { "YOU HAVE ${s.relics[c.id]}" } else if RELIC[c.id].tier == 0u8 { "RELIC" } else if RELIC[c.id].tier == 1u8 { "RARE RELIC" } else { "MYTHIC RELIC" }, RELIC[c.id].rule.clone(), RELIC[c.id].rune, tier_ink(RELIC[c.id].tier), RELIC[c.id].flavour.clone())
         CARD_GOD => (GOD[c.id].name.clone(), GOD[c.id].title.clone(), GOD[c.id].desc.clone(), GOD[c.id].rune, GOLD_C, "")
         _ => (["A purse", "A hot meal", "A spark"][c.id].clone(), "PROVISIONS", ["40 silver", "Heals 40% of your health", "One more thunder strike"][c.id].clone(), [19u64, 14u64, 15u64][c.id], BONE_C, "")
     }
@@ -32,6 +37,7 @@ fn cards_ui(mut a: App) {
         WHY_LEVEL => ("Level ${a.s.level}", "Your saga grows.")
         WHY_CHEST => ("Something in the chest", "It was locked. It is less locked now.")
         WHY_CURSE => ("The altar asks", "Take what it holds and the horde grows 30% stronger for the rest of the hunt.")
+        WHY_ANVIL => ("Brokkr's anvil", "Put one of them down. He will make another exactly like it.")
         WHY_TRADE => ("The trader opens his coat", "${a.s.silver} silver on you. He has already counted it.")
         _ => ("A gift from the stone", "It has waited a while to give this to someone.")
     }
@@ -43,44 +49,71 @@ fn cards_ui(mut a: App) {
     let cw = fmin(344.0, (w - 160.0 - gap * (n - 1u64).to_f32()) / n.to_f32())
     let ch: f32 = 520.0
     let x0 = (w - cw * n.to_f32() - gap * (n - 1u64).to_f32()) * 0.5
-    let ready = a.card_t > 0.42
+    // A chest takes its time. The runes run past, and stop one after the other.
+    let spin = a.s.why == WHY_CHEST
+    let land: f32 = 0.55
+    let ready = a.card_t > (if spin { land + 0.2 * (n - 1u64).to_f32() + 0.12 } else { 0.42 })
+    if spin && a.card_t < land + 0.2 * n.to_f32() && (a.card_t * 14.0).to_u64() != ((a.card_t - 0.017) * 14.0).to_u64() { a.say = SFX_MOVE }
     let cards = a.s.cards.clone()
     for i in 0..n {
         let c = cards[i]
         let deal = smooth(0.05 + 0.07 * i.to_f32(), 0.35 + 0.07 * i.to_f32(), a.card_t)
+        let shut = spin && a.card_t < land + 0.2 * i.to_f32()
+        if shut {
+            let x = x0 + i.to_f32() * (cw + gap)
+            let r = ((a.card_t * 16.0).to_u64() * 7u64 + i * 17u64) % RELICS
+            let col = tier_ink(RELIC[r].tier)
+            a.u.plate(x, 262.0 + (1.0 - deal) * 90.0, cw, ch, ink(0.07, 0.072, 0.085, 0.97 * deal), EDGE.dim(1.6 * deal))
+            a.u.rune(RELIC[r].rune, x + cw * 0.5, 262.0 + ch * 0.5 + 60.0 * (std.f32.fract(a.card_t * 16.0) - 0.5), 120.0, 7.0, col.dim(deal * 0.75))
+            continue
+        }
         let x = x0 + i.to_f32() * (cw + gap)
         let (on, hit) = a.u.spot(1u64 + i, x, 262.0, cw, ch)
-        let y = 262.0 + (1.0 - deal) * 90.0 - (if on { 12.0 } else { 0.0 })
+        if on { a.card_at = i }
+        let bump: f32 = if spin { 1.0 - smooth(0.0, 0.16, a.card_t - land - 0.2 * i.to_f32()) } else { 0.0 }
+        let y = 262.0 + (1.0 - deal) * 90.0 - (if on { 12.0 } else { 0.0 }) - 18.0 * bump
+        let fine = c.q.to_u64()
         let (name, kind, desc, rune, tone, foot) = card_face(a.s, c)
         let price = if a.s.why == WHY_TRADE && c.k == CARD_RELIC { relic_price(c.id) } else { 0u32 }
         let poor = price > a.s.silver
-        a.u.plate(x, y, cw, ch, if on { ink(0.13, 0.125, 0.135, deal) } else { ink(0.07, 0.072, 0.085, 0.97 * deal) }, if on { tone.dim(deal) } else { EDGE.dim(1.6 * deal) })
+        a.u.plate(x, y, cw, ch, (if on { ink(0.13, 0.125, 0.135, deal) } else { ink(0.07, 0.072, 0.085, 0.97 * deal) }).mix(tone, 0.05 * fine.to_f32()).dim(1.0), if on || fine > 1u64 { tone.dim(deal) } else { EDGE.dim(1.6 * deal) })
         // The head of the card carries its colour, so a glance is enough.
-        a.u.fill(x + 2.0, y + 2.0, cw - 4.0, 5.0, tone.dim(deal), tone.dim(deal))
+        let band: f32 = if fine > 0u64 { 30.0 } else { 5.0 }
+        a.u.fill(x + 2.0, y + 2.0, cw - 4.0, band, tone.dim(deal), tone.dim(deal))
+        if fine > 0u64 { a.u.mid(F_BOLD, 18.0, x + cw * 0.5, y + 23.0, FINE_NAME[fine], ink(0.05, 0.04, 0.04, deal)) }
         a.u.ring(x + cw * 0.5, y + 112.0, 66.0, 0.0, 1.0, BLACK_C.dim(0.5 * deal))
         a.u.ring(x + cw * 0.5, y + 112.0, 66.0, 0.955, 1.0, tone.dim(0.7 * deal))
         a.u.rune(rune, x + cw * 0.5, y + 112.0, 74.0, 5.0, tone.dim(deal))
         a.u.mid(F_BOLD, 18.0, x + cw * 0.5, y + 212.0, kind, DIM_C.dim(deal))
         let yy = a.u.wrap(F_HEAD, 36.0, x + 20.0, y + 254.0, cw - 40.0, name, BONE_C.dim(deal), true)
         let _ = a.u.wrap(F_TEXT, 25.0, x + 26.0, yy + 6.0, cw - 52.0, desc, BONE_C.dim(0.88 * deal), true)
-        if c.k == CARD_WEAPON || c.k == CARD_PASSIVE {
-            let max = if c.k == CARD_WEAPON { WEAPON_MAX } else { PASSIVE[c.id].max }
-            let have = if c.k == CARD_WEAPON { a.s.weapons[c.id] } else { a.s.passives[c.id] }
-            let pw = max.to_f32() * 20.0
-            for q in 0..max { let qx = x + (cw - pw) * 0.5 + q.to_f32() * 20.0; let col = if q < have { tone } else if q == have { GOLD_C } else { BONE_C.dim(0.16) }; a.u.fill(qx + 2.0, y + ch - 108.0, 15.0, 6.0, col.dim(deal), col.dim(deal)) }
+        // Eight steps to an evolution are worth counting. After that the number says enough.
+        if c.k == CARD_WEAPON && a.s.weapons[c.id] < WEAPON_MAX && !a.s.evolved[c.id] {
+            let have = a.s.weapons[c.id]
+            let up = card_gain(a.s, c)
+            for q in 0..WEAPON_MAX { let qx = x + cw * 0.5 - 80.0 + q.to_f32() * 20.0; let col = if q < have { BONE_C } else if q < have + up { GOLD_C } else { BONE_C.dim(0.16) }; a.u.fill(qx + 2.0, y + ch - 108.0, 15.0, 6.0, col.dim(deal), col.dim(deal)) }
         }
         if price > 0u32 { a.u.mid(F_HEAD, 34.0, x + cw * 0.5, y + ch - 34.0, "${price} silver", if poor { RED_C.mix(BONE_C, 0.3).dim(deal) } else { ink(0.85, 0.87, 0.92, deal) }) }
         else if foot != "" { let tc = if c.k == CARD_RELIC { DIM_C } else { GOLD_C }; let _ = a.u.wrap(F_TEXT, 21.0, x + 24.0, y + ch - 66.0, cw - 48.0, foot, tc.dim(deal), true) }
         if ready && ((hit && !((a.pad.struck(44u64) || a.pad.struck(PADB)) && a.card_t < 0.8)) || a.pad.struck(30u64 + i)) { a.pick = i.to_u8() }
     }
-    let can_roll = a.s.rerolls > 0u32 && a.s.why != WHY_GOD && a.s.why != WHY_CURSE
+    let can_roll = a.s.rerolls > 0u32 && a.s.why != WHY_GOD && a.s.why != WHY_CURSE && a.s.why != WHY_ANVIL
+    let can_ban = a.s.banishes > 0u32 && a.card_at < n && (a.s.why == WHY_LEVEL || a.s.why == WHY_GIFT || a.s.why == WHY_CHEST) && (cards[a.card_at].k == CARD_WEAPON || cards[a.card_at].k == CARD_PASSIVE || cards[a.card_at].k == CARD_RELIC)
     let skip = a.s.why != WHY_GOD
     let by = 262.0 + ch + 44.0
     if skip {
         let pad = a.pad.pad
-        if a.s.why != WHY_CURSE { if a.u.button(20u64, w * 0.5 - 330.0, by, 320.0, 54.0, "${if pad { "X" } else { "R" }}  Reroll, ${a.s.rerolls} left", can_roll) && ready { a.pick = PICK_REROLL } }
-        let label = match a.s.why { WHY_CURSE => "Walk away", WHY_TRADE => "Leave the stall", _ => "Take 8 silver instead" }
-        if a.u.button(21u64, if a.s.why == WHY_CURSE { w * 0.5 - 160.0 } else { w * 0.5 + 10.0 }, by, 320.0, 54.0, "${if pad { "Y" } else { "X" }}  $label", true) && ready { a.pick = PICK_SKIP }
+        let three = a.s.why == WHY_LEVEL || a.s.why == WHY_GIFT || a.s.why == WHY_CHEST
+        let single_row = a.s.why == WHY_CURSE || a.s.why == WHY_ANVIL
+        if !single_row { if a.u.button(20u64, if three { w * 0.5 - 500.0 } else { w * 0.5 - 330.0 }, by, 320.0, 54.0, "${if pad { "X" } else { "R" }}  Reroll, ${a.s.rerolls} left", can_roll) && ready { a.pick = PICK_REROLL } }
+        let label = match a.s.why { WHY_CURSE | WHY_ANVIL => "Walk away", WHY_TRADE => "Leave the stall", _ => "Take 8 silver instead" }
+        if three {
+            let who = if can_ban { let (nm, _, _, _, _, _) = card_face(a.s, cards[a.card_at]); nm } else { "" }
+            if a.u.button(22u64, w * 0.5 - 160.0, by, 320.0, 54.0, "${if pad { "RB" } else { "B" }}  Banish, ${a.s.banishes} left", can_ban) && ready { a.pick = PICK_BANISH + a.card_at.to_u8() }
+            if who != "" { a.u.mid(F_TEXT, 21.0, w * 0.5, by + 82.0, "Never see $who again this hunt", DIM_C) }
+            if ready && can_ban && (a.pad.struck(5u64) || a.pad.struck(PADB + 10u64)) { a.pick = PICK_BANISH + a.card_at.to_u8() }
+        }
+        if a.u.button(21u64, if single_row { w * 0.5 - 160.0 } else if three { w * 0.5 + 180.0 } else { w * 0.5 + 10.0 }, by, 320.0, 54.0, "${if pad { "Y" } else { "X" }}  $label", true) && ready { a.pick = PICK_SKIP }
         if ready && can_roll && (a.pad.struck(21u64) || a.pad.struck(PADB + 2u64)) { a.pick = PICK_REROLL }
         if ready && (a.pad.struck(27u64) || a.pad.struck(PADB + 3u64)) { a.pick = PICK_SKIP }
     }
@@ -94,7 +127,7 @@ fn build_panel(mut u: Ui, s: Sim, x: f32, y: f32, w: f32) -> f32 {
         icon(mut u, x, yy, 58.0, WEAPON[k].rune, if evo { GOLD_C } else { BONE_C }, if evo { GOLD_C.dim(0.7) } else { EDGE.dim(2.0) })
         u.text(F_BOLD, 25.0, x + 76.0, yy + 25.0, if evo { WEAPON[k].evo.clone() } else { WEAPON[k].name.clone() }, if evo { GOLD_C } else { BONE_C })
         let key = PASSIVE[WEAPON[k].key].name.clone()
-        let line = if evo { "Evolved" } else if s.weapons[k] >= WEAPON_MAX { if s.passives[WEAPON[k].key] > 0u32 { "Ready to evolve at the next level" } else { "Level 8. Needs $key" } } else { "Level ${s.weapons[k]} of 8. Evolves with $key" }
+        let line = if evo { let wk = wakes(s.weapons[k]); if wk > 0u32 { "Level ${s.weapons[k]}, awake ${wk} times over" } else { "Level ${s.weapons[k]}. Wakes at 20" } } else if s.weapons[k] >= WEAPON_MAX { if s.passives[WEAPON[k].key] > 0u32 { "Ready to evolve at the next level" } else { "Level ${s.weapons[k]}. Needs $key" } } else { "Level ${s.weapons[k]} of 8. Evolves with $key" }
         u.text(F_TEXT, 21.0, x + 76.0, yy + 50.0, line, DIM_C)
         u.right(F_BOLD, 23.0, x + w, yy + 25.0, big_n(s.dealt[k]), BONE_C)
         if s.dealt_all > 0.0 { u.right(F_TEXT, 20.0, x + w, yy + 50.0, "${(100.0 * s.dealt[k] / s.dealt_all).to_u64()}%", DIM_C) }
@@ -105,7 +138,7 @@ fn build_panel(mut u: Ui, s: Sim, x: f32, y: f32, w: f32) -> f32 {
     for k in 0..PASSIVES { if s.passives[k] > 0u32 { icon(mut u, px, yy, 46.0, PASSIVE[k].rune, tier_ink(PASSIVE[k].tier), EDGE.dim(1.6)); let _ = u.type_at(F_BOLD, 18.0, px + 33.0, yy + 48.0, "${s.passives[k]}", BONE_C, 1.6); px += 56.0 } }
     if px > x { yy += 66.0 }
     px = x
-    for r in s.relic_order { if px + 42.0 > x + w { px = x; yy += 46.0 }; icon(mut u, px, yy, 38.0, RELIC[r].rune, tier_ink(RELIC[r].tier), tier_ink(RELIC[r].tier).dim(0.35)); px += 44.0 }
+    for r in s.relic_order { if px + 42.0 > x + w { px = x; yy += 46.0 }; icon(mut u, px, yy, 38.0, RELIC[r].rune, tier_ink(RELIC[r].tier), tier_ink(RELIC[r].tier).dim(0.35)); if s.relics[r] > 1u32 { let _ = u.type_at(F_BOLD, 17.0, px + 25.0, yy + 39.0, "${s.relics[r]}", BONE_C, 1.6) }; px += 44.0 }
     if px > x { yy += 50.0 }
     yy
 }
@@ -132,9 +165,9 @@ fn pause_ui(mut a: App) {
     let w2 = a.u.w - 96.0 - x2
     a.u.plate(x2, 236.0, w2, a.u.h - 330.0, PLATE, EDGE)
     let t = a.s.st
-    let rows = [("Health", "${t.maxhp.to_u64()}"), ("Regrowth", "${tenth(t.regen)} a second"), ("Armour", "${t.armor.to_u64()}"), ("Damage", "${(t.dmg * 100.0).to_u64()}%"), ("Weapon speed", "${(100.0 / fmax(t.cd, 0.05)).to_u64()}%"), ("Size", "${(t.area * 100.0).to_u64()}%"), ("Projectiles", "+${t.more}"), ("Critical chance", "${(t.crit * 100.0).to_u64()}%"), ("Critical damage", "${(t.critx * 100.0).to_u64()}%"), ("Speed", "${(t.speed * 100.0).to_u64()}%"), ("Reach for crystals", "${tenth(t.magnet)}"), ("Experience", "${(t.xp * 100.0).to_u64()}%")]
+    let rows = [("Health", "${t.maxhp.to_u64()}"), ("Regrowth", "${tenth(t.regen)} a second"), ("Armour", "${t.armor.to_u64()}"), ("Damage", "${(t.dmg * 100.0).to_u64()}%"), ("Weapon speed", "${(100.0 / fmax(t.cd, 0.05)).to_u64()}%"), ("Size", "${(t.area * 100.0).to_u64()}%"), ("Projectiles", "+${t.more}"), ("Critical chance", "${(t.crit * 100.0).to_u64()}%"), ("Critical damage", "${(t.critx * 100.0).to_u64()}%"), ("Speed", "${(t.speed * 100.0).to_u64()}%"), ("Reach for crystals", "${tenth(t.magnet)}"), ("Experience", "${(t.xp * 100.0).to_u64()}%"), ("Luck", "${(t.luck * 100.0).to_u64()}%"), ("Silver", "${(t.silver * 100.0).to_u64()}%"), ("Twin blows", "${(t.twin * 100.0).to_u64()}%")]
     for i in 0..rows.len() { let (k, v) = rows[i].clone(); pair(mut a.u, x2 + 26.0, 280.0 + i.to_f32() * 38.0, w2 - 52.0, k, v) }
-    let rel = 280.0 + 12.0 * 38.0 + 24.0
+    let rel = 280.0 + 15.0 * 38.0 + 24.0
     if a.s.curse > 1.01 { a.u.text(F_BOLD, 22.0, x2 + 26.0, rel, "Cursed, the horde is ${((a.s.curse - 1.0) * 100.0 + 0.5).to_u64()}% stronger", ink(0.95, 0.42, 0.36, 1.0)) }
     if a.back || a.pad.acted(a.p.set.binds, A_PAUSE) { a.go(SC_PLAY) }
 }

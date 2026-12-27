@@ -36,6 +36,15 @@ pub fn wake_guardian(mut s: Sim) {
 }
 
 pub fn boss_fell(mut s: Sim, f: Foe) {
+    if f.rank == RANK_GHOST {
+        s.ghost_down = true
+        take_relic(mut s, s.setup.ghost.relic.to_u64())
+        s.due_chests += 1u32
+        s.luck = true
+        refresh(mut s)
+        emit(mut s, Ev { k: EV_SAY, a: SAY_REST })
+        return
+    }
     s.bosses += 1u32
     emit(mut s, Ev { k: EV_BOSS, a: f.k, x: f.x, z: f.z, v: 2.0 })
     for z in mut s.zones { if z.by == f.k { z.t = -9.0; z.dur = -10.0 } }

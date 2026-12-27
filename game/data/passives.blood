@@ -2,7 +2,8 @@ namespace bloodgame
 
 // Passives bend every weapon at once. Each one is also the key to a weapon's evolution or a build of its own.
 
-pub const PASSIVES: u64 = 24u64
+pub const PASSIVES: u64 = 32u64
+pub const ALL_PASSIVES: u64 = 4294967295u64
 
 pub const P_FURY: u64 = 0u64
 pub const P_HASTE: u64 = 1u64
@@ -28,33 +29,52 @@ pub const P_DRINK: u64 = 20u64
 pub const P_HUNGER: u64 = 21u64
 pub const P_RAGE: u64 = 22u64
 pub const P_MAIL: u64 = 23u64
+pub const P_LUCK: u64 = 24u64
+pub const P_GOLD: u64 = 25u64
+pub const P_CHAIN: u64 = 26u64
+pub const P_TWIN: u64 = 27u64
+pub const P_STORM: u64 = 28u64
+pub const P_MOUNTAIN: u64 = 29u64
+pub const P_FLOW: u64 = 30u64
+pub const P_OATH: u64 = 31u64
+
+/// Most gifts never run out. The few that would break the game if they did not keep a real limit.
+pub const ENDLESS: u32 = 999u32
 
 /// `tier` is 0 common, 1 rare, 2 epic: how often it is offered and how it is framed.
 pub struct PassiveDef { name: str, desc: str, max: u32, tier: u8, rune: u64 }
 
-pub const PASSIVE: [PassiveDef; 24] = [
-    PassiveDef { name: "Berserker's Fury", desc: "+12% damage", max: 8u32, tier: 0u8, rune: 1u64 }
-    PassiveDef { name: "Raidho's Haste", desc: "Weapons are 8% quicker", max: 6u32, tier: 0u8, rune: 4u64 }
-    PassiveDef { name: "Ymir's Reach", desc: "+12% size of everything you swing or summon", max: 6u32, tier: 1u8, rune: 21u64 }
-    PassiveDef { name: "Ullr's Quiver", desc: "+1 projectile, strike or beast for every weapon", max: 3u32, tier: 2u8, rune: 12u64 }
-    PassiveDef { name: "Tyr's Precision", desc: "+8% chance of a critical blow", max: 6u32, tier: 1u8, rune: 16u64 }
-    PassiveDef { name: "Odin's Eye", desc: "+35% critical damage", max: 6u32, tier: 1u8, rune: 3u64 }
-    PassiveDef { name: "Splitting Runes", desc: "Projectiles pierce 1 more foe", max: 4u32, tier: 0u8, rune: 9u64 }
-    PassiveDef { name: "Far Wind", desc: "+18% projectile speed and duration", max: 5u32, tier: 0u8, rune: 7u64 }
-    PassiveDef { name: "Wolf's Pace", desc: "+7% speed on foot, on the slide and on the shield", max: 6u32, tier: 0u8, rune: 18u64 }
-    PassiveDef { name: "Troll Blood", desc: "+18 health and slow healing", max: 6u32, tier: 0u8, rune: 17u64 }
-    PassiveDef { name: "Fehu's Pull", desc: "+40% pickup range", max: 4u32, tier: 0u8, rune: 0u64 }
-    PassiveDef { name: "Fehu's Tithe", desc: "+12% experience", max: 5u32, tier: 0u8, rune: 0u64 }
-    PassiveDef { name: "Thorned Mail", desc: "Whatever touches you bleeds for it", max: 5u32, tier: 1u8, rune: 2u64 }
-    PassiveDef { name: "Algiz Ward", desc: "A ward swallows one blow, then grows back", max: 3u32, tier: 2u8, rune: 14u64 }
-    PassiveDef { name: "Valkyrie Wings", desc: "+1 jump in the air and +8% jump height", max: 2u32, tier: 1u8, rune: 13u64 }
-    PassiveDef { name: "Kenaz Brand", desc: "Blows set foes alight, and the fire spreads when they die", max: 5u32, tier: 1u8, rune: 5u64 }
-    PassiveDef { name: "Isa's Rime", desc: "Blows chill: slower foes that take 8% more damage", max: 5u32, tier: 1u8, rune: 10u64 }
-    PassiveDef { name: "Blood Eagle", desc: "Blows open wounds for 30% more over three seconds", max: 5u32, tier: 1u8, rune: 11u64 }
-    PassiveDef { name: "Hel's Claim", desc: "Foes under 6% health simply stop. +4% per level", max: 3u32, tier: 2u8, rune: 8u64 }
-    PassiveDef { name: "Jotunbane", desc: "+30% damage to giants, champions and jarls", max: 5u32, tier: 1u8, rune: 6u64 }
-    PassiveDef { name: "Blood Drinker", desc: "Damage fills a chalice, and the chalice heals you", max: 4u32, tier: 1u8, rune: 20u64 }
-    PassiveDef { name: "Draugr's Hunger", desc: "Every kill makes you a hair stronger for the whole run", max: 3u32, tier: 2u8, rune: 19u64 }
-    PassiveDef { name: "Berserkergang", desc: "+5% damage for every tenth of your health that is missing", max: 4u32, tier: 2u8, rune: 23u64 }
-    PassiveDef { name: "Dwarf-Forged Mail", desc: "+4 armour, taken off every blow", max: 5u32, tier: 0u8, rune: 14u64 }
+pub const PASSIVE: [PassiveDef; 32] = [
+    PassiveDef { name: "Berserker's Fury", desc: "+12% damage", max: ENDLESS, tier: 0u8, rune: 1u64 }
+    PassiveDef { name: "Raidho's Haste", desc: "Weapons are 8% quicker", max: ENDLESS, tier: 0u8, rune: 4u64 }
+    PassiveDef { name: "Ymir's Reach", desc: "+12% size of everything you swing or summon", max: ENDLESS, tier: 1u8, rune: 21u64 }
+    PassiveDef { name: "Ullr's Quiver", desc: "+1 projectile, strike or beast for every weapon", max: 6u32, tier: 2u8, rune: 12u64 }
+    PassiveDef { name: "Tyr's Precision", desc: "+8% chance of a critical blow", max: ENDLESS, tier: 1u8, rune: 16u64 }
+    PassiveDef { name: "Odin's Eye", desc: "+35% critical damage", max: ENDLESS, tier: 1u8, rune: 3u64 }
+    PassiveDef { name: "Splitting Runes", desc: "Projectiles pierce 1 more foe", max: 8u32, tier: 0u8, rune: 9u64 }
+    PassiveDef { name: "Far Wind", desc: "+18% projectile speed and duration", max: ENDLESS, tier: 0u8, rune: 7u64 }
+    PassiveDef { name: "Wolf's Pace", desc: "+7% speed on foot, on the slide and on the shield", max: ENDLESS, tier: 0u8, rune: 18u64 }
+    PassiveDef { name: "Troll Blood", desc: "+18 health and slow healing", max: ENDLESS, tier: 0u8, rune: 17u64 }
+    PassiveDef { name: "Fehu's Pull", desc: "+40% pickup range", max: ENDLESS, tier: 0u8, rune: 0u64 }
+    PassiveDef { name: "Fehu's Tithe", desc: "+12% experience", max: ENDLESS, tier: 0u8, rune: 0u64 }
+    PassiveDef { name: "Thorned Mail", desc: "Whatever touches you bleeds for it", max: ENDLESS, tier: 1u8, rune: 2u64 }
+    PassiveDef { name: "Algiz Ward", desc: "A ward swallows one blow, then grows back", max: 4u32, tier: 2u8, rune: 14u64 }
+    PassiveDef { name: "Valkyrie Wings", desc: "+1 jump in the air and +8% jump height", max: 4u32, tier: 1u8, rune: 13u64 }
+    PassiveDef { name: "Kenaz Brand", desc: "Blows set foes alight, and the fire spreads when they die", max: ENDLESS, tier: 1u8, rune: 5u64 }
+    PassiveDef { name: "Isa's Rime", desc: "Blows chill: slower foes that take 8% more damage", max: ENDLESS, tier: 1u8, rune: 10u64 }
+    PassiveDef { name: "Blood Eagle", desc: "Blows open wounds for 30% more over three seconds", max: ENDLESS, tier: 1u8, rune: 11u64 }
+    PassiveDef { name: "Hel's Claim", desc: "Foes under 6% health simply stop. +4% per level", max: 4u32, tier: 2u8, rune: 8u64 }
+    PassiveDef { name: "Jotunbane", desc: "+30% damage to giants, champions and jarls", max: ENDLESS, tier: 1u8, rune: 6u64 }
+    PassiveDef { name: "Blood Drinker", desc: "Damage fills a chalice, and the chalice heals you", max: ENDLESS, tier: 1u8, rune: 20u64 }
+    PassiveDef { name: "Draugr's Hunger", desc: "Every kill makes you a hair stronger for the whole run", max: ENDLESS, tier: 2u8, rune: 19u64 }
+    PassiveDef { name: "Berserkergang", desc: "+5% damage for every tenth of your health that is missing", max: ENDLESS, tier: 2u8, rune: 23u64 }
+    PassiveDef { name: "Dwarf-Forged Mail", desc: "+4 armour, taken off every blow", max: ENDLESS, tier: 0u8, rune: 14u64 }
+    PassiveDef { name: "Norn's Favour", desc: "+10% luck. Cards, chests and relics all come finer", max: ENDLESS, tier: 1u8, rune: 13u64 }
+    PassiveDef { name: "Hacksilver", desc: "+20% silver", max: ENDLESS, tier: 0u8, rune: 21u64 }
+    PassiveDef { name: "Fenrir's Chain", desc: "The horde grows 10% larger and tougher. +15% experience, +8% luck", max: ENDLESS, tier: 2u8, rune: 6u64 }
+    PassiveDef { name: "Twin Blow", desc: "+7% chance that a blow lands twice", max: ENDLESS, tier: 1u8, rune: 19u64 }
+    PassiveDef { name: "Stormcaller", desc: "Thunder charges 30% quicker and strikes 30% harder", max: ENDLESS, tier: 1u8, rune: 15u64 }
+    PassiveDef { name: "Mountain Heart", desc: "+4% damage for every 25 health you have, and +8 health", max: ENDLESS, tier: 1u8, rune: 17u64 }
+    PassiveDef { name: "Blood Rush", desc: "+3% damage for every 25 in your streak, up to 8 times", max: ENDLESS, tier: 1u8, rune: 11u64 }
+    PassiveDef { name: "Blood Oath", desc: "+5% damage, size, speed, health and luck", max: ENDLESS, tier: 2u8, rune: 23u64 }
 ]

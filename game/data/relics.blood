@@ -1,8 +1,9 @@
 namespace bloodgame
 
-// Relics come from champions, chests, merchants and jarls. Each one changes a rule, and they all stack with each other.
+// Relics come from champions, chests, merchants and jarls. Each one changes a rule, and nearly all of them stack with themselves.
 
-pub const RELICS: u64 = 43u64
+pub const RELICS: u64 = 63u64
+pub const ALL_RELICS: u64 = 9223372036854775807u64
 
 pub const R_MIMIR: u64 = 0u64
 pub const R_DRAUPNIR: u64 = 1u64
@@ -47,13 +48,36 @@ pub const R_BOOT: u64 = 39u64
 pub const R_SPADE: u64 = 40u64
 pub const R_MEAD: u64 = 41u64
 pub const R_DOLL: u64 = 42u64
+pub const R_WHET: u64 = 43u64
+pub const R_PLUME: u64 = 44u64
+pub const R_RATIONS: u64 = 45u64
+pub const R_RATFOOT: u64 = 46u64
+pub const R_PURSE: u64 = 47u64
+pub const R_STRING: u64 = 48u64
+pub const R_CLAW: u64 = 49u64
+pub const R_BEARD: u64 = 50u64
+pub const R_LODE: u64 = 51u64
+pub const R_ABACUS: u64 = 52u64
+pub const R_GLASS: u64 = 53u64
+pub const R_AXEMAN: u64 = 54u64
+pub const R_MIRROR: u64 = 55u64
+pub const R_HEART: u64 = 56u64
+pub const R_CROWN: u64 = 57u64
+pub const R_HOARD: u64 = 58u64
+pub const R_TEA: u64 = 59u64
+pub const R_EGG: u64 = 60u64
+pub const R_ASH: u64 = 61u64
+pub const R_BELL: u64 = 62u64
+
+/// Relics that are a switch, not a number: a second one would do nothing, so it is never offered.
+pub fn single(r: u64) -> bool { r == R_GLEIPNIR || r == R_SLEIPNIR || r == R_HORNCHIP || r == R_COIN || r == R_NORN || r == R_HOOD || r == R_FEATHER || r == R_CANDLE || r == R_SPADE || r == R_NIDSCALE || r == R_MIMIR }
 
 /// `rule` says exactly what it does; `flavour` does not help at all.
 pub struct RelicDef { name: str, rule: str, flavour: str, tier: u8, rune: u64 }
 
-pub const RELIC: [RelicDef; 43] = [
+pub const RELIC: [RelicDef; 63] = [
     RelicDef { name: "Mimir's Head", rule: "One more card at every level", flavour: "Wise. Also a head.", tier: 2u8, rune: 19u64 }
-    RelicDef { name: "Draupnir", rule: "Every ninth kill drops silver", flavour: "It makes eight more of itself. The dwarves skimmed one.", tier: 0u8, rune: 21u64 }
+    RelicDef { name: "Draupnir", rule: "Every ninth kill drops silver. Each more, sooner", flavour: "It makes eight more of itself. The dwarves skimmed one.", tier: 0u8, rune: 21u64 }
     RelicDef { name: "Scrap of Skidbladnir", rule: "+1% damage for every 1% you move faster than a jog", flavour: "The ship folds up like cloth. This bit did not unfold.", tier: 1u8, rune: 20u64 }
     RelicDef { name: "Brisingamen", rule: "Every 12 seconds all your weapons are ready at once", flavour: "Four nights well spent.", tier: 2u8, rune: 0u64 }
     RelicDef { name: "Shred of Gleipnir", rule: "The first blow binds champions and jarls for 2 seconds", flavour: "Made from the sound of a cat and other things you do not have.", tier: 1u8, rune: 12u64 }
@@ -95,6 +119,29 @@ pub const RELIC: [RelicDef; 43] = [
     RelicDef { name: "Grave Robber's Spade", rule: "Champions always leave a chest", flavour: "Finders, keepers, diggers, weepers.", tier: 1u8, rune: 23u64 }
     RelicDef { name: "Bottomless Mead Horn", rule: "Each new realm: +25 health and +12% damage", flavour: "One end is in the sea. Do not ask about the taste.", tier: 1u8, rune: 20u64 }
     RelicDef { name: "Straw Doll", rule: "Chests hold one more relic. All foes have 25% more health", flavour: "It has your face. It had it when you found it.", tier: 2u8, rune: 19u64 }
+    RelicDef { name: "Whetstone", rule: "+8% damage", flavour: "Round on one side from use. Several uses.", tier: 0u8, rune: 1u64 }
+    RelicDef { name: "Raven's Plume", rule: "+6% speed", flavour: "He has more. He counted.", tier: 0u8, rune: 4u64 }
+    RelicDef { name: "Iron Rations", rule: "+15 health", flavour: "Contains iron. Possibly rations.", tier: 0u8, rune: 17u64 }
+    RelicDef { name: "Lucky Rat's Foot", rule: "+12% luck", flavour: "The rat had three left and did fine.", tier: 0u8, rune: 13u64 }
+    RelicDef { name: "Hole in a Purse", rule: "+25% silver", flavour: "It leaks inward.", tier: 0u8, rune: 21u64 }
+    RelicDef { name: "Bowstring of Hair", rule: "Weapons are 6% quicker", flavour: "Hers. She said to hurry.", tier: 0u8, rune: 12u64 }
+    RelicDef { name: "Bear Claw", rule: "+7% chance of a critical blow. Past 100% they strike harder still", flavour: "The bear is looking for it.", tier: 0u8, rune: 16u64 }
+    RelicDef { name: "Magnificent Beard", rule: "+3 armour", flavour: "Not yours. Yours now.", tier: 0u8, rune: 14u64 }
+    RelicDef { name: "Lodestone", rule: "+25% pickup range", flavour: "Points north, and at loose change.", tier: 0u8, rune: 0u64 }
+    RelicDef { name: "Hel's Abacus", rule: "+1% damage for every 100 foes you have slain", flavour: "She likes to be kept informed.", tier: 1u8, rune: 8u64 }
+    RelicDef { name: "Storm in a Bottle", rule: "Blows have a 4% chance to call lightning", flavour: "Do not shake. You are going to shake it.", tier: 1u8, rune: 15u64 }
+    RelicDef { name: "Headsman's Hood", rule: "+40% damage to foes under half health", flavour: "He was very polite about it.", tier: 1u8, rune: 5u64 }
+    RelicDef { name: "Shard of a Vain Queen's Mirror", rule: "8% chance that a blow lands twice", flavour: "It still thinks it is hers.", tier: 1u8, rune: 19u64 }
+    RelicDef { name: "Frozen Heart", rule: "Blows have a 3% chance to freeze a foe solid", flavour: "It beats once a winter.", tier: 1u8, rune: 10u64 }
+    RelicDef { name: "Crown of Nails", rule: "+12% damage for every jarl and guardian you have felled", flavour: "They each donated one.", tier: 2u8, rune: 23u64 }
+    RelicDef { name: "Dragon's Bed", rule: "+1% damage for every 10 silver you are carrying, up to 60%", flavour: "Uncomfortable. That is not the point of it.", tier: 1u8, rune: 0u64 }
+    RelicDef { name: "Berserker's Tea", rule: "+1% damage for every 10 in your streak, up to 60%", flavour: "Steep for one battle.", tier: 1u8, rune: 11u64 }
+    RelicDef { name: "Unlikely Egg", rule: "20% chance that a chest holds one relic more", flavour: "Something in there is counting.", tier: 1u8, rune: 20u64 }
+    RelicDef { name: "Ash of Yggdrasil", rule: "+10% damage, size, speed, health and luck", flavour: "The tree is fine. The tree is mostly fine.", tier: 2u8, rune: 21u64 }
+    RelicDef { name: "Dinner Bell", rule: "20% more foes. 20% more experience and silver", flavour: "They can hear it. All of them.", tier: 2u8, rune: 6u64 }
 ]
 
 pub const TIER_NAME: [str; 4] = ["COMMON", "RARE", "EPIC", "MYTHIC"]
+/// How finely a card is made, and how many levels it is worth.
+pub const FINE_NAME: [str; 5] = ["COMMON", "FINE", "RARE", "EPIC", "RUNIC"]
+pub const FINE_GAIN: [u32; 5] = [1u32, 2u32, 3u32, 5u32, 8u32]

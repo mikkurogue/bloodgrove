@@ -95,6 +95,8 @@ pub fn Pad.poll(mut p: Pad, dt: f32) needs { engine.Engine } {
     }
 }
 fn Pad.press(mut p: Pad, c: u64, on: bool) { if c < CODES { if on && !p.down[c] { p.hit[c] = true }; p.down[c] = on } }
+/// Nothing else this frame gets to answer the same press.
+pub fn Pad.eat(mut p: Pad) { for h in mut p.hit { h = false } }
 pub fn Pad.held(p: Pad, c: u64) -> bool { c < p.down.len() && p.down[c] }
 pub fn Pad.struck(p: Pad, c: u64) -> bool { c < p.hit.len() && p.hit[c] }
 fn pad_code(a: u64) -> u64 { if PAD[a] >= 100u32 { PADB + 44u64 + PAD[a].to_u64() - 100u64 } else { PADB + PAD[a].to_u64() } }

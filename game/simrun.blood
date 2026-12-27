@@ -6,7 +6,7 @@ namespace bloodgame
 pub struct Trial { hero: u8, seed: u64, first: u8, limit: f32, new: bool }
 /// What one unattended run came to.
 @derive(Copy)
-pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64, boasts: [f32; 100] }
+pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64, boasts: [f32; 160] }
 
 pub fn run_one(t: Trial) -> Outcome {
     let s = Sim {}
@@ -21,7 +21,7 @@ pub fn run_one(t: Trial) -> Outcome {
         if jarl == 0.0 && s.jarls > 0u32 { jarl = s.time }
         for w in s.order { held[w] = held[w] + DT }
     }
-    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s), boasts: [0.0; 100] }
+    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s), boasts: [0.0; 160] }
     let fresh = new_progress()
     for q in 0..QUESTS { o.boasts[q] = quest_now(fresh, s, q) }
     for k in 0..21 { o.dealt[k] = s.dealt[k] }

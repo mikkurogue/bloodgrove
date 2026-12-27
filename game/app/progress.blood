@@ -31,12 +31,17 @@ pub struct Settings {
     binds: Vec<u32> = []
 }
 
+pub const OPEN_RELICS: u64 = 1048575u64 + (511u64 << 43u64)
+/// Heavy Horn notches.
+pub const NOTCHES: u64 = 12u64
+
 pub struct Progress {
     silver: u64 = 0u64
     heroes: u64 = 1u64
     weapons: u64 = 63u64
     passives: u64 = 0u64
-    relics: u64 = 1048575u64
+    /// The first twenty, and the plain ones from 43 to 51.
+    relics: u64 = OPEN_RELICS
     done: Vec<u64> = []
     have: Vec<f32> = []
     slain: Vec<u64> = []
@@ -56,20 +61,25 @@ pub struct Progress {
     heat: u64 = 0u64
     dye: u64 = 0u64
     taught: u64 = 0u64
+    /// What each hero has learned, in mastery points.
+    mastery: Vec<u64> = []
+    /// The last one to fall: hero, relic, level, realm. No hero, no ghost.
+    ghost: Vec<u64> = [255u64, 0u64, 0u64, 0u64]
     board: Vec<Score> = []
     set: Settings = Settings {}
 }
 
 /// Passives that must be earned; the rest are there from the first run.
-const LOCKED_PASSIVES: [u64; 10] = [P_REACH, P_EYE, P_THORNS, P_WARD, P_WINGS, P_HEL, P_JOTUN, P_DRINK, P_HUNGER, P_RAGE]
+const LOCKED_PASSIVES: [u64; 14] = [P_CHAIN, P_TWIN, P_FLOW, P_OATH, P_REACH, P_EYE, P_THORNS, P_WARD, P_WINGS, P_HEL, P_JOTUN, P_DRINK, P_HUNGER, P_RAGE]
 
 pub fn new_progress() -> Progress {
     let p = Progress {}
-    p.passives = 16777215u64
+    p.passives = ALL_PASSIVES
     for k in LOCKED_PASSIVES { p.passives = p.passives & ~(1u64 << k) }
     for _ in 0..QUESTS { p.done.push(0u64); p.have.push(0.0) }
     for _ in 0..FOES { p.slain.push(0u64) }
     for _ in 0..HALLS { p.halls.push(0u64) }
+    for _ in 0..HEROES { p.mastery.push(0u64) }
     p.set.binds = default_binds()
     p
 }
@@ -107,6 +117,13 @@ fn quest_now(p: Progress, s: Sim, q: u64) -> f32 {
         QS_TRADES => s.trades.to_f32()
         QS_RELICS => s.relic_order.len().to_f32()
         QS_WAVE => s.wave.to_f32()
+        QS_PAID => s.paid.to_f32()
+        QS_SILVER => s.silver_all.to_f32()
+        QS_MOONS => s.moons.to_f32()
+        QS_RUNIC => s.runics.to_f32()
+        QS_GHOST => if s.ghost_down { 1.0 } else { 0.0 }
+        QS_PEAK => { let m: u32 = 0u32; for l in s.weapons { if l > m { m = l } }; m.to_f32() }
+        QS_STACK => { let m: u32 = 0u32; for l in s.relics { if l > m { m = l } }; m.to_f32() }
         _ => 0.0
     }
 }
@@ -121,6 +138,10 @@ fn quest_reward(mut p: Progress, q: u64) {
         _ => p.relics = p.relics | (1u64 << id)
     }
 }
+/// What still has to be learned for a rank, and the rank itself. It never quite ends.
+pub fn mastery_at(r: u64) -> u64 { 40u64 * r * (r + 1u64) }
+pub fn mastery_rank(p: Progress, h: u64) -> u64 { let r: u64 = 0u64; while r < 50u64 && p.mastery[h] >= mastery_at(r + 1u64) { r += 1u64 }; r }
+
 /// Checks every open quest against the run and returns the ones that were just finished.
 pub fn check_quests(mut p: Progress, s: Sim) -> Vec<u64> {
     let out: Vec<u64> = []
@@ -144,7 +165,7 @@ pub fn gift_name(q: u64) -> str {
 }
 /// Silver carried home: what was found, a little for the slain, more for depth and for a heavier horn.
 pub fn silver_home(s: Sim) -> u64 {
-    let base = s.silver_all.to_f32() + s.kills.to_f32() * 0.05 + 40.0 * s.jarls.to_f32() + 60.0 * (s.realm - s.setup.realm).to_f32() + (if s.mode == .Won { 300.0 } else { 0.0 })
+    let base = 9.0 * std.f32.sqrt(s.silver_all.to_f32()) + s.kills.to_f32() * 0.015 + 40.0 * s.jarls.to_f32() + 60.0 * (s.realm - s.setup.realm).to_f32() + (if s.mode == .Won { 300.0 } else { 0.0 })
     (base * (1.0 + 0.3 * s.setup.heat.to_f32())).to_u64()
 }
 /// Folds a finished run into a life. Returns the quests it completed.
@@ -158,9 +179,21 @@ pub fn bank(mut p: Progress, s: Sim) -> Vec<u64> {
     if s.realm.to_u64() > p.deepest { p.deepest = s.realm.to_u64() }
     for k in 0..FOES { p.slain[k] = p.slain[k] + s.slain[k].to_u64() }
     p.silver += silver_home(s)
+    let row0 = s.kills.to_u64() / 25u64 + s.level.to_u64() * 2u64 + s.bosses.to_u64() * 25u64 + (s.realm - s.setup.realm).to_u64() * 60u64 + s.wave.to_u64() * 10u64
+    if !s.setup.daily {
+        p.mastery[s.setup.hero.to_u64()] = p.mastery[s.setup.hero.to_u64()] + row0
+        // Whoever fell with something in hand walks the same realm next time.
+        if s.ghost_down { p.ghost[0] = 255u64 }
+        if s.mode != .Won && s.level > 5u32 {
+            let keep: Vec<u64> = []
+            for r in s.relic_order { if !single(r) { keep.push(r) } }
+            if keep.len() > 0u64 { p.ghost = [s.setup.hero.to_u64(), keep[(s.kills.to_u64() + s.setup.seed) % keep.len()], s.level.to_u64(), s.realm.to_u64()] }
+        }
+    }
     for q in 0..QUESTS {
         if p.done[q] != 0u64 { continue }
         if QUEST[q].stat == QS_RUNS { p.have[q] = p.runs.to_f32() }
+        if QUEST[q].stat == QS_MASTERY { p.have[q] = mastery_rank(p, QUEST[q].arg.to_u64()).to_f32() }
         if QUEST[q].stat == QS_DAILY { p.have[q] = p.daily.to_f32() }
         if p.have[q] >= QUEST[q].need { quest_reward(mut p, q); won.push(q) }
     }
@@ -177,7 +210,12 @@ pub fn setup_for(p: Progress, seed: u64, daily: bool) -> Setup {
         // Everyone gets the same hunt: same seed, same hero, everything unlocked.
         return Setup { seed, hero: (seed % HEROES).to_u8(), daily: true }
     }
+    let hall: [u8; 28] = [0u8; 28]
+    for h in 0..HALLS { hall[h] = p.halls[h].to_u8() }
+    let g = p.ghost
     Setup {
+        hall, mastery: mastery_rank(p, p.hero).to_u8()
+        ghost: Ghost { hero: g[0].to_u8(), relic: g[1].to_u8(), level: g[2].to_u16(), realm: g[3].to_u8() }
         seed, hero: p.hero.to_u8(), weapons: p.weapons, passives: p.passives, relics: p.relics
         first: if p.halls[HALL_RACK] > 0u64 && p.first < WEAPONS && bit(p.weapons, p.first) { p.first.to_u8() } else { 255u8 }
         realm: if p.halls[HALL_MOOR] > 0u64 && p.realm <= p.deepest { p.realm.to_u8() } else { 0u8 }
@@ -189,10 +227,13 @@ pub fn setup_for(p: Progress, seed: u64, daily: bool) -> Setup {
 pub fn buy_hall(mut p: Progress, h: u64) -> bool {
     let r = p.halls[h]
     if r >= HALL[h].max.to_u64() { return false }
-    let c = HALL[h].cost[r].to_u64()
+    let c = hall_cost(h, r)
     if p.silver < c { return false }
     p.silver -= c
     p.halls[h] = r + 1u64
+    let all: u64 = 0u64
+    for n in p.halls { all += n }
+    for q in 0..QUESTS { if QUEST[q].stat == QS_HALLS && p.done[q] == 0u64 { p.have[q] = all.to_f32(); if p.have[q] >= QUEST[q].need { quest_reward(mut p, q) } } }
     true
 }
 
@@ -214,6 +255,8 @@ pub fn save_text(p: Progress) -> str {
     line(mut o, "have", have.view_of())
     line(mut o, "slain", p.slain.view_of())
     line(mut o, "halls", p.halls.view_of())
+    line(mut o, "mastery", p.mastery.view_of())
+    line(mut o, "ghost", p.ghost.view_of())
     for r in p.board { line(mut o, "score", [r.hero, r.time, r.kills, r.level, r.realm, r.wave, r.god, r.won, r.daily]) }
     let t = p.set
     line(mut o, "set", [t.mode, t.size, yes(t.vsync), t.cap, t.quality, milli(t.fov), milli(t.sens), milli(t.pad_sens), yes(t.invert), milli(t.master), milli(t.music), milli(t.sfx), milli(t.shake), milli(t.flash), yes(t.rumble), yes(t.numbers), t.danger, milli(t.scale), yes(t.fps)])
@@ -247,8 +290,9 @@ pub fn parse_save(text: str) -> Option<Progress> {
             p.silver = v[0]
             p.heroes = v[1] | 1u64
             p.weapons = v[2]
-            p.passives = v[3]
-            p.relics = v[4]
+            // Anything open from the start stays open, also in saves from before it existed.
+            p.passives = p.passives | v[3]
+            p.relics = p.relics | v[4]
             p.seen_foes = v[5]
             p.seen_relics = v[6]
             p.seen_evos = v[7]
@@ -264,13 +308,15 @@ pub fn parse_save(text: str) -> Option<Progress> {
             p.hero = if v[0] < HEROES { v[0] } else { 0u64 }
             p.first = v[1]
             p.realm = if v[2] < REALMS { v[2] } else { 0u64 }
-            p.heat = if v[3] < 6u64 { v[3] } else { 0u64 }
+            p.heat = if v[3] <= NOTCHES { v[3] } else { 0u64 }
             p.dye = if v[4] < DYES { v[4] } else { 0u64 }
         }
         else if w[0] == "done" { fill(mut p.done, v) }
         else if w[0] == "have" { for i in 0..n { if i < p.have.len() { p.have[i] = v[i].to_f32() / 1000.0 } } }
         else if w[0] == "slain" { fill(mut p.slain, v) }
-        else if w[0] == "halls" { fill(mut p.halls, v) }
+        else if w[0] == "halls" { fill(mut p.halls, v); for h in 0..HALLS { if p.halls[h] > HALL[h].max.to_u64() { p.halls[h] = HALL[h].max.to_u64() } } }
+        else if w[0] == "mastery" { fill(mut p.mastery, v) }
+        else if w[0] == "ghost" && n == 4u64 && v[1] < RELICS && v[2] < 60000u64 && v[3] < REALMS && (v[0] < HEROES || v[0] == 255u64) { p.ghost = v }
         else if w[0] == "score" && n >= 9u64 && v[0] < HEROES && v[4] < REALMS && p.board.len() < BOARD { p.board.push(Score { hero: v[0], time: v[1], kills: v[2], level: v[3], realm: v[4], wave: v[5], god: v[6], won: v[7], daily: v[8] }) }
         else if w[0] == "set" && n >= 19u64 {
             let b = p.set.binds.clone()

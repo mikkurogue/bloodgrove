@@ -30,7 +30,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
     set.hero = (hero % HEROES).to_u8()
     if arg(args, "--first") is .Some(_) { set.first = arg_n(args, "--first", 0u64).to_u8() }
     set.heat = arg_n(args, "--heat", set.heat.to_u64()).to_u8()
-    if flag(args, "--all") { set.weapons = 8191u64; set.passives = 16777215u64; set.relics = 8796093022207u64 }
+    if flag(args, "--all") { set.weapons = ALL_WEAPONS; set.passives = ALL_PASSIVES; set.relics = ALL_RELICS }
     a.begin(set)
     let realm = arg_n(args, "--realm", 0u64)
     for r in 0..realm { if r + 1u64 < REALMS { enter_realm(mut a.s, r.to_u8() + 1u8) } }
@@ -39,7 +39,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
         for part in std.text.split(list, ",") {
             let id = std.num.parse_u64(part.trim()) ?? 9999u64
             if id < WEAPONS { if a.s.weapons[id] == 0u32 { a.s.order.push(id) }; if a.s.weapons[id] >= WEAPON_MAX { a.s.evolved[id] = true }; a.s.weapons[id] = WEAPON_MAX }
-            else if id >= 100u64 && id < 100u64 + PASSIVES { a.s.passives[id - 100u64] = PASSIVE[id - 100u64].max }
+            else if id >= 100u64 && id < 100u64 + PASSIVES { { let m = PASSIVE[id - 100u64].max; a.s.passives[id - 100u64] = if m > 5u32 { 5u32 } else { m } } }
             else if id >= 200u64 && id < 200u64 + RELICS { take_relic(mut a.s, id - 200u64) }
         }
         refresh(mut a.s)

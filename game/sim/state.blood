@@ -38,6 +38,8 @@ pub struct Input {
 pub const PICK_REROLL: u8 = 10u8
 pub const PICK_SKIP: u8 = 11u8
 pub const PICK_NONE: u8 = 255u8
+/// 20 and up: never show that card again this run.
+pub const PICK_BANISH: u8 = 20u8
 
 @derive(Copy)
 pub struct Foe {
@@ -166,12 +168,14 @@ pub const SITE_TRADER: u8 = 5u8
 pub const SITE_URN: u8 = 6u8
 /// A patch of disturbed earth. Nothing marks it on the map.
 pub const SITE_BURIED: u8 = 7u8
+/// Brokkr's anvil makes another of something you already carry.
+pub const SITE_ANVIL: u8 = 8u8
 
 @derive(Copy)
 pub struct Mesa { x: f32, z: f32, r: f32, w: f32, h: f32 }
 
 @derive(Copy, Eq)
-pub struct Card { k: u8, id: u64 }
+pub struct Card { k: u8, id: u64, q: u8 = 0u8 }
 pub const CARD_WEAPON: u8 = 0u8
 pub const CARD_PASSIVE: u8 = 1u8
 pub const DASH_CD: f32 = 1.15
@@ -187,6 +191,7 @@ pub const WHY_CHEST: u8 = 2u8
 pub const WHY_CURSE: u8 = 3u8
 pub const WHY_TRADE: u8 = 4u8
 pub const WHY_GIFT: u8 = 5u8
+pub const WHY_ANVIL: u8 = 6u8
 
 /// Something the renderer and the mixer may want to know about. The simulation never reads these back.
 @derive(Copy)
@@ -227,11 +232,16 @@ pub const EV_PICK: u8 = 32u8
 pub const EV_SLIDE: u8 = 33u8
 pub const EV_GATE: u8 = 34u8
 pub const EV_FREEZE: u8 = 35u8
+pub const EV_MOON: u8 = 37u8     // a 1 rises 0 sets
 pub const EV_SAY: u8 = 36u8      // a line for the banner, see `say_text`
+
+/// Whoever died on the last hunt, still out there with something of yours.
+@derive(Copy)
+pub struct Ghost { hero: u8 = 255u8, relic: u8 = 0u8, level: u16 = 0u16, realm: u8 = 0u8 }
 
 /// What the player brings to a run: chosen hero, seed, and what has been unlocked.
 @derive(Copy)
-pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = 8191u64, passives: u64 = 16777215u64, relics: u64 = 8796093022207u64, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64 }
+pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = ALL_WEAPONS, passives: u64 = ALL_PASSIVES, relics: u64 = ALL_RELICS, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64, hall: [u8; 28] = [0u8; 28], mastery: u8 = 0u8, ghost: Ghost = Ghost {} }
 
 /// The hero's strength after every passive, blessing, relic and god has had its say.
 @derive(Copy)
@@ -264,6 +274,14 @@ pub struct Stats {
     thorns: f32 = 0.0
     knock: f32 = 1.0
     cards: u64 = 3u64
+    luck: f32 = 0.0
+    silver: f32 = 1.0
+    twin: f32 = 0.0
+    storm: f32 = 0.0
+    /// How much larger and tougher the horde has been asked to be.
+    horde: f32 = 1.0
+    slots: u64 = 4u64
+    gifts: u64 = 6u64
 }
 
 pub struct Sim {
@@ -365,6 +383,22 @@ pub struct Sim {
     due_gifts: u32 = 0u32
     rerolls: u32 = 2u32
     luck: bool = false
+    banishes: u32 = 0u32
+    banned: Vec<Card> = []
+    /// Chests paid for in this run; each one makes the next dearer.
+    paid: u32 = 0u32
+    /// Seconds of blood moon left, and when the next one rises.
+    moon: f32 = 0.0
+    moon_at: f32 = 200.0
+    moons: u32 = 0u32
+    runics: u32 = 0u32
+    /// The part of a coin still owed.
+    change: f32 = 0.0
+    /// Set once the hero's own dead have come for them, and once they are at rest.
+    ghost_up: bool = false
+    ghost_down: bool = false
+    /// Told about a chest that could not be paid for.
+    poor_t: f32 = 0.0
     site: u64 = 0u64
 
     // the hunt
@@ -437,6 +471,7 @@ pub struct Sim {
 pub fn emit(mut s: Sim, e: Ev) { if s.events.len() < 4000u64 { s.events.push(e) } }
 pub fn has(s: Sim, r: u64) -> bool { r < s.relics.len() && s.relics[r] > 0u32 }
 pub fn relic_n(s: Sim, r: u64) -> f32 { if r < s.relics.len() { s.relics[r].to_f32() } else { 0.0 } }
+pub fn rank(s: Sim, h: u64) -> f32 { s.setup.hall[h].to_f32() }
 pub fn is_hero(s: Sim, h: u8) -> bool { s.setup.hero == h }
 pub fn rnd(mut s: Sim, a: f32, b: f32) -> f32 { s.rng.range_f32(a, b) }
 pub fn chance(mut s: Sim, p: f32) -> bool { s.rng.unit_f32() < p }

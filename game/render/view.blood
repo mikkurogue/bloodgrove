@@ -25,6 +25,8 @@ pub struct View {
     look: V3 = V3 { x: 0.0, y: 1.4, z: 0.0 }
     eye: V3 = V3 { x: 0.0, y: 5.0, z: 8.0 }
     lift: f32 = 0.0
+    /// Extra room for a build that has outgrown the screen.
+    wide: f32 = 0.0
     kick: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
     shake: f32 = 0.0
     shake_k: f32 = 1.0
@@ -330,6 +332,7 @@ pub fn View.hear(mut v: View, s: Sim) {
             EV_BLOCK => v.burst(p, 5u64, 6.0, 3.0, 0.2, rgb(1.8, 1.4, 0.7), 0.03, 9.0, 1.0, 0.0)
             EV_GATE => { v.shock(p, 40.0, 1.5, 1.4); v.glow(p.add(v3(0.0, 4.0, 0.0)), 40.0, rgb(1.0, 0.85, 1.4), 9.0, 2.0) }
             EV_FREEZE => v.burst(p, 24u64, 5.0, 4.0, 0.8, rgb(0.7, 1.2, 1.7), 0.06, 4.0, 1.5, 0.0)
+            EV_MOON => if e.a == 1u8 { v.say("BLOOD MOON", "More of them. More from them", 3.6, rgb(1.0, 0.2, 0.14), true); v.rock(0.5) } else { v.say("The moon goes down", "", 2.0, rgb(1.0, 0.82, 0.6), false) }
             EV_SAY => v.say(SAY[e.a.to_u64()], "", 2.0, if e.a == SAY_GATE || e.a == SAY_CHARGED { rgb(0.7, 0.9, 1.0) } else { rgb(1.0, 0.82, 0.6) }, false)
             EV_SHOOT => v.burst(p, 4u64, 2.0, 1.0, 0.25, rgb(1.5, 0.5, 0.25), 0.05, 0.0, 2.0, 0.0)
             _ => {}
@@ -483,7 +486,12 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     v.kick = v.kick.scale(fmax(1.0 - 9.0 * dt, 0.0))
     v.intro = fmax(v.intro - dt * 0.55, 0.0)
     v.grey = if s.mode == .Dying || s.mode == .Dead { fmin(v.grey + dt, 1.0) } else { fmax(v.grey - dt * 2.0, 0.0) }
-    v.doom = if s.ragnarok { fmin(v.doom + dt * 0.35, 1.0) } else { 0.0 }
+    // Ragnarok owns the sky for good. A blood moon only borrows it.
+    let red: f32 = if s.ragnarok { 1.0 } else if s.moon > 0.0 { 0.8 } else { 0.0 }
+    v.doom = if v.doom < red { fmin(v.doom + dt * 0.35, red) } else { fmax(v.doom - dt * 0.3, red) }
+    // Step back as the build grows, slowly, so nobody ever feels it happen.
+    let room = clamp((build_reach(s) - 6.5) * 0.85, 0.0, 15.0)
+    v.wide = if dt <= 0.0 { room } else { ease(v.wide, room, 0.7, dt) }
     v.pflash = fmax(v.pflash - dt * 6.0, 0.0)
     v.cast = fmax(v.cast - dt * 5.5, 0.0)
     v.squash = ease(v.squash, 0.0, 9.0, dt)

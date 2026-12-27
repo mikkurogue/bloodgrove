@@ -14,6 +14,30 @@ test "a save survives a round trip" {
         assert save_text(q) == save_text(p)
     } else { assert false }
 }
+test "an older save keeps everything and gains what is new" {
+    let old = "bloodgrove 1\nlife 500 3 63 0 7 0 0 0 4 900 60 0 0 0 0\nhalls 3 1\n"
+    let h = hash_text(old)
+    if parse_save("${old}end ${h}\n") is .Some(p) {
+        assert p.silver == 500u64 && p.heroes == 3u64 && p.halls[HALL_REROLL] == 3u64 && p.halls[HALL_KEEL] == 0u64
+        assert bit(p.relics, R_WHET) && bit(p.passives, P_LUCK) && !bit(p.passives, P_OATH)
+        assert p.ghost[0] == 255u64 && p.mastery.len() == HEROES
+    } else { assert false }
+}
+test "whoever falls comes back with a relic, and is only owed once" {
+    let p = new_progress()
+    let s = Sim {}
+    start_run(mut s, setup_for(p, 5u64, false))
+    take_relic(mut s, R_WHET)
+    s.level = 12u32
+    let _ = bank(mut p, s)
+    assert p.ghost[0] == s.setup.hero.to_u64() && p.ghost[1] == R_WHET
+    let t = Sim {}
+    start_run(mut t, setup_for(p, 6u64, false))
+    assert t.setup.ghost.relic == R_WHET.to_u8()
+    t.ghost_down = true
+    let _ = bank(mut p, t)
+    assert p.ghost[0] == 255u64
+}
 test "a damaged save is refused" {
     let t = save_text(new_progress())
     let bad = std.text.replace(t, "life 0 ", "life 9 ")
@@ -31,8 +55,8 @@ test "every quest can be reached and opens something real" {
     }
     assert open.heroes == 255u64
     assert open.weapons == 8191u64
-    assert open.passives == 16777215u64
-    assert open.relics == 8796093022207u64
+    assert open.passives == ALL_PASSIVES
+    assert open.relics == ALL_RELICS
 }
 test "finishing a run pays out once" {
     let p = new_progress()

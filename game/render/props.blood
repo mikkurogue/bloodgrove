@@ -65,7 +65,7 @@ fn draw_prop(mut f: Frame, o: Prop, y: f32, realm: u8, far: bool) {
 }
 
 fn site_color(a: Site) -> Rgb {
-    match a.k { 0 => rgb(0.35, 0.8, 1.0), 1 => rgb(1.0, 0.8, 0.3), 2 => rgb(1.0, 0.16, 0.12), 3 => rgb(0.8, 0.6, 1.0), 4 => rgb(0.9, 0.08, 0.3), 5 => rgb(1.0, 0.65, 0.25), _ => rgb(0.8, 0.7, 0.5) }
+    match a.k { 0 => rgb(0.35, 0.8, 1.0), 1 => rgb(1.0, 0.8, 0.3), 2 => rgb(1.0, 0.16, 0.12), 3 => rgb(0.8, 0.6, 1.0), 4 => rgb(0.9, 0.08, 0.3), 5 => rgb(1.0, 0.65, 0.25), 8 => rgb(1.0, 0.5, 0.2), _ => rgb(0.8, 0.7, 0.5) }
 }
 
 fn draw_site(mut f: Frame, s: Sim, a: Site, i: u64, t: f32) {
@@ -89,14 +89,11 @@ fn draw_site(mut f: Frame, s: Sim, a: Site, i: u64, t: f32) {
             if !a.done { f.decal(a.x, a.z, 3.4, 0.0, col, 0.8, 6.0, a.t, 0.0, 1.0); f.pillar(c.add(v3(0.0, 3.0, 0.0)), 22.0, 0.35, col, 0.3) }
         }
         1 => {
-            let wood = rgb(0.46, 0.27, 0.14)
-            f.obox(b.at(c, 0.0, 0.34, 0.0), b, 0.42, 0.34, 0.62, wood, 0.0, 0.0)
-            for k in 0..3 { f.obox(b.at(c, 0.0, 0.36, (k.to_f32() - 1.0) * 0.5), b, 0.44, 0.37, 0.05, IRON.mul(0.85), 0.0, 1.0) }
-            let lb = b.tilt(-a.t * 1.9)
-            let hinge = b.at(c, -0.42, 0.7, 0.0)
-            f.obox(lb.at(hinge, 0.42, 0.13, 0.0), lb, 0.44, 0.13, 0.64, wood.mul(1.12), 0.0, 0.0)
-            f.obox(lb.at(hinge, 0.42, 0.17, 0.0), lb, 0.46, 0.11, 0.09, GOLD, 0.0, 1.0)
-            if !a.done { f.glyph(0u64, b.at(c, 0.46, 0.45, 0.0), b.sd, v3(0.0, 1.0, 0.0), 0.36, 0.02, GOLD, 2.0); f.pillar(c.add(v3(0.0, 0.7, 0.0)), 14.0, 0.3, col, 0.42 + 0.1 * pulse); f.light(c.add(v3(0.0, 1.2, 0.0)), 5.0, col, 1.3) }
+            f.part(P_CHEST, c, b, 1.12, 0.0)
+            f.part(P_CHEST_LID, b.at(c, -0.47, 0.7, 0.0), b.tilt(-a.t * 1.9), 1.12, 0.0)
+            // An open chest shines. A locked one only glints.
+            let free = a.v != 0u8
+            if !a.done { f.pillar(c.add(v3(0.0, 0.7, 0.0)), 14.0, 0.3, if free { col } else { rgb(0.75, 0.82, 1.0) }, (if free { 0.42 } else { 0.2 }) + 0.1 * pulse); f.light(c.add(v3(0.0, 1.2, 0.0)), 5.0, col, 1.3) }
             else if a.t < 1.0 || a.glow > 0.0 { f.orb(c.add(v3(0.0, 0.9, 0.0)), 1.6 * (1.0 - a.t * 0.5), col, 0.8) }
         }
         2 => {
@@ -130,22 +127,21 @@ fn draw_site(mut f: Frame, s: Sim, a: Site, i: u64, t: f32) {
             for k in 0..6 { let z = (k.to_f32() - 2.5) * 0.52; f.obox(b.tilt(0.25).at(b.at(c, 0.0, 2.36, z), 0.0, 0.0, 0.0), b.tilt(0.25), 1.25, 0.035, 0.26, if k % 2u64 == 0u64 { rgb(0.68, 0.14, 0.12) } else { rgb(0.88, 0.82, 0.7) }, 0.0, 0.0) }
             f.obox(b.at(c, 0.85, 0.5, 0.0), b, 0.35, 0.5, 1.2, rgb(0.42, 0.27, 0.15), 0.0, 0.0)
             for k in 0..3 { f.shape(M_GEM, b.at(c, 0.85, 1.22, (k.to_f32() - 1.0) * 0.6), basis(t + k.to_f32()), 0.13, 0.2, 0.13, [rgb(1.0, 0.4, 0.3), rgb(0.4, 0.9, 1.0), rgb(0.9, 0.8, 0.3)][k], MAT_ICE) }
-            let m = b.at(c, 0.1, 0.0, 0.0)
-            f.tube(m, m.add(v3(0.0, 1.15, 0.0)), 0.42, 0.22, rgb(0.26, 0.24, 0.34), 0.0, 0.0, 0.0)
-            f.ball(m.add(v3(0.0, 1.35, 0.0)), 0.2, DARK, 0.0, 0.0)
-            f.tube(m.add(v3(0.0, 1.46, 0.0)), m.add(v3(0.0, 1.5, 0.0)), 0.62, 0.58, rgb(0.24, 0.22, 0.3), 0.0, 0.0, 0.0)
-            f.spike(m.add(v3(0.0, 1.5, 0.0)), b.at(m, -0.25, 2.1, 0.0), 0.28, rgb(0.24, 0.22, 0.3), 0.0, 0.0, 0.0)
-            f.eye(b.at(m, 0.18, 1.36, 0.0), 0.05, rgb(1.0, 0.8, 0.3))
+            f.part(P_TRADER, b.at(c, 0.05, 0.0, 0.0), b.tilt(0.03 * sin(t * 1.3)), 1.0, 0.0)
             let lamp = b.at(c, 0.95, 1.95, 1.3)
             f.glowball(lamp, 0.13, rgb(1.0, 0.65, 0.25), 2.6)
             f.light(lamp, 8.0, rgb(1.0, 0.6, 0.25), 2.4)
             f.pillar(c.add(v3(0.0, 2.6, 0.0)), 14.0, 0.25, col, 0.22)
         }
+        8 => {
+            f.part(P_ANVIL, c, b, 1.25, 0.0)
+            f.part(P_HAMMER, b.at(c, -0.1, 1.42, 0.55), b.roll(1.5).spin(0.3), 1.1, 0.0)
+            for k in 0..6 { let q = k.to_f32() * TAU / 6.0; f.rock(b.at(c, cos(q) * 1.5, 0.05, sin(q) * 1.5), basis(q), 0.4, 0.3, 0.36, stone.mul(0.8), q, 0.0) }
+            if !a.done { f.light(c.add(v3(0.0, 1.8, 0.0)), 7.0, col, 1.8); f.decal(a.x, a.z, 2.8, 0.0, col, 0.7, 6.0, a.t, 0.0, 1.0); f.pillar(c.add(v3(0.0, 1.4, 0.0)), 16.0, 0.3, col, 0.28) }
+        }
         6 => if !a.done {
             let u = rgb(0.6, 0.36, 0.22).mix(rgb(0.45, 0.42, 0.4), hash01(i))
-            f.ell(c.add(v3(0.0, 0.36, 0.0)), b, 0.3, 0.36, 0.3, u, 0.0, 0.0)
-            f.tube(c.add(v3(0.0, 0.62, 0.0)), c.add(v3(0.0, 0.82, 0.0)), 0.17, 0.21, u.mul(0.9), 0.0, 0.0, 0.0)
-            f.tube(c.add(v3(0.0, 0.42, 0.0)), c.add(v3(0.0, 0.47, 0.0)), 0.31, 0.3, u.mul(1.5), 0.0, 0.0, 0.0)
+            f.painted(P_URN, c, b, 1.0, u.mul(1.5), 0.0)
         }
         _ => {
             // Loose earth and a crooked stick. That is all the help there is.

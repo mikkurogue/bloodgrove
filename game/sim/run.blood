@@ -8,6 +8,9 @@ pub fn start_run(mut s: Sim, setup: Setup) {
     for _ in 0..WEAPONS { s.weapons.push(0u32); s.evolved.push(false); s.over.push(0u32); s.cd.push(0.6) }
     for _ in 0..PASSIVES { s.passives.push(0u32) }
     for _ in 0..RELICS { s.relics.push(0u32) }
+    s.banishes = 1u32 + 2u32 * setup.hall[HALL_PLANK].to_u32()
+    s.bomb += setup.hall[HALL_KEG].to_u32()
+    s.due_chests = setup.hall[HALL_CHEST].to_u32()
     for _ in 0..BLESSINGS { s.bless.push(0u32) }
     for _ in 0..SRC_COUNT { s.dealt.push(0.0) }
     for _ in 0..FOES { s.slain.push(0u32) }
@@ -21,7 +24,7 @@ pub fn start_run(mut s: Sim, setup: Setup) {
     s.order.push(w)
     refresh(mut s)
     s.hp = s.st.maxhp
-    s.revives = if setup.hero == H_GRAVE { 1u32 } else { 0u32 }
+    s.revives = (if setup.hero == H_GRAVE { 1u32 } else { 0u32 }) + setup.hall[HALL_HEAD].to_u32()
     enter_realm(mut s, setup.realm)
     // Skipping a realm skips its levels too, so they are owed.
     s.due_levels = setup.realm.to_u32() * 7u32
@@ -116,9 +119,14 @@ fn build_world(mut s: Sim) {
         let (x, z) = flat_spot(mut s, 16.0, WORLD_R - 10.0, 2.0)
         s.sites.push(Site { x, z, k: SITE_STONE, v: b, rot: rnd(mut s, 0.0, TAU) })
     }
-    for _ in 0..4 { add_chest(mut s) }
-    let (cx, cz) = flat_spot(mut s, 26.0, WORLD_R - 12.0, 2.5)
-    s.sites.push(Site { x: cx, z: cz, k: SITE_CURSE, rot: rnd(mut s, 0.0, TAU) })
+    // The first two chests of a realm are open to anybody. The rest want paying.
+    for k in 0..7 { add_chest(mut s); if k < 2 { s.sites[s.sites.len() - 1u64].v = 1u8 } }
+    for _ in 0..2 {
+        let (cx, cz) = flat_spot(mut s, 26.0, WORLD_R - 12.0, 2.5)
+        s.sites.push(Site { x: cx, z: cz, k: SITE_CURSE, rot: rnd(mut s, 0.0, TAU) })
+    }
+    let (ax, az) = flat_spot(mut s, 24.0, WORLD_R - 14.0, 2.5)
+    s.sites.push(Site { x: ax, z: az, k: SITE_ANVIL, rot: angle_to(ax, az, 0.0, 0.0) })
     let (tx, tz) = flat_spot(mut s, 24.0, WORLD_R - 14.0, 2.5)
     s.sites.push(Site { x: tx, z: tz, k: SITE_TRADER, rot: angle_to(tx, tz, 0.0, 0.0) })
     for _ in 0..2 {
@@ -205,27 +213,43 @@ pub fn collide(mut s: Sim, x: f32, z: f32, r: f32) -> (f32, f32, bool) {
 
 // ---- cards --------------------------------------------------------------------------------------
 
-pub fn weapon_cap(s: Sim, w: u64) -> u32 { WEAPON_MAX + s.over[w] }
 pub fn can_evolve(s: Sim, w: u64) -> bool { s.weapons[w] >= WEAPON_MAX && !s.evolved[w] && s.passives[WEAPON[w].key] > 0u32 }
 fn unlocked(mask: u64, id: u64) -> bool { (mask >> id) & 1u64 == 1u64 }
 
 fn card_weight(s: Sim, c: Card, fine: bool) -> u64 {
+    if (s.banned.any { b => b.k == c.k && b.id == c.id }) { return 0u64 }
     if c.k == CARD_WEAPON {
         let lvl = s.weapons[c.id]
-        if lvl >= WEAPON_MAX { return 0u64 }
         if lvl > 0u32 { return 15u64 }
-        if s.order.len() >= WEAPON_SLOTS || !unlocked(s.setup.weapons, c.id) { return 0u64 }
+        if s.order.len() >= s.st.slots || !unlocked(s.setup.weapons, c.id) { return 0u64 }
         return if s.order.len() < 2u64 { 14u64 } else { 8u64 }
     }
     let lvl = s.passives[c.id]
     if lvl >= PASSIVE[c.id].max { return 0u64 }
     let owned = s.passives.count { p => p > 0u32 }
-    if lvl == 0u32 && (owned >= PASSIVE_SLOTS || !unlocked(s.setup.passives, c.id)) { return 0u64 }
+    if lvl == 0u32 && (owned >= s.st.gifts || !unlocked(s.setup.passives, c.id)) { return 0u64 }
     let tier = PASSIVE[c.id].tier.to_u64()
     let w = if fine { 5u64 + 4u64 * tier } else { 10u64 - 3u64 * tier }
     // The key to a weapon already carried is worth showing more often.
     let key = s.order.any { o => WEAPON[o].key == c.id && !s.evolved[o] }
     if lvl > 0u32 { w * 2u64 } else if key { w * 2u64 } else { w }
+}
+
+/// How finely a card was made. Luck works on every step, and works hardest on the last one.
+fn roll_fine(mut s: Sim, fine: bool) -> u8 {
+    let k = 1.0 + s.st.luck + (if fine { 1.0 } else { 0.0 })
+    let p = rnd(mut s, 0.0, 1.0)
+    let runic = fmin(0.004 * k * k, 0.12)
+    let epic = runic + fmin(0.025 * k, 0.2)
+    let rare = epic + fmin(0.085 * k, 0.3)
+    if p < runic { 4u8 } else if p < epic { 3u8 } else if p < rare { 2u8 } else if p < rare + 0.25 { 1u8 } else { 0u8 }
+}
+/// The levels a card really adds. A few gifts have an end.
+pub fn card_gain(s: Sim, c: Card) -> u32 {
+    let n = FINE_GAIN[c.q.to_u64()]
+    if c.k != CARD_PASSIVE { return n }
+    let left = PASSIVE[c.id].max - s.passives[c.id]
+    if n > left { left } else { n }
 }
 
 pub fn roll_cards(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
@@ -238,7 +262,7 @@ pub fn roll_cards(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
         for i in 0..WEAPONS + PASSIVES {
             let c = if i < WEAPONS { Card { k: CARD_WEAPON, id: i } } else { Card { k: CARD_PASSIVE, id: i - WEAPONS } }
             let w = card_weight(s, c, fine)
-            if w == 0u64 || out.contains(c) { continue }
+            if w == 0u64 || (out.any { o => o.k == c.k && o.id == c.id }) { continue }
             pool.push(c)
             weigh.push(w)
             total += w
@@ -251,7 +275,7 @@ pub fn roll_cards(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
         }
         let p = s.rng.below(total)
         for i in 0..pool.len() {
-            if p < weigh[i] { out.push(pool[i]); break }
+            if p < weigh[i] { let q = roll_fine(mut s, fine); out.push(Card { q, ..pool[i] }); break }
             p -= weigh[i]
         }
     }
@@ -264,9 +288,9 @@ pub fn roll_relics(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
         let total: u64 = 0u64
         let weigh: Vec<u64> = []
         for r in 0..RELICS {
-            let free = s.relics[r] == 0u32 && !(r == R_MIMIR && s.st.cards >= 5u64) && unlocked(s.setup.relics, r) && !out.contains(Card { k: CARD_RELIC, id: r })
+            let free = (s.relics[r] == 0u32 || !single(r)) && !(s.banned.any { b => b.k == CARD_RELIC && b.id == r }) && !(r == R_MIMIR && s.st.cards >= 5u64) && unlocked(s.setup.relics, r) && !out.contains(Card { k: CARD_RELIC, id: r })
             let t = RELIC[r].tier.to_u64()
-            let w = if !free { 0u64 } else if fine { 4u64 + 4u64 * t } else { 10u64 - 3u64 * t }
+            let w = if !free { 0u64 } else { ((if fine { 40.0 + 40.0 * t.to_f32() } else { 100.0 - 32.0 * t.to_f32() }) * (1.0 + 0.5 * s.st.luck * t.to_f32())).to_u64() + 1u64 }
             weigh.push(w)
             total += w
         }
@@ -281,6 +305,20 @@ pub fn roll_relics(mut s: Sim, n: u64, fine: bool) -> Vec<Card> {
     out
 }
 
+/// Up to four of the relics already carried, one of which gets a twin.
+fn anvil_cards(mut s: Sim) -> Vec<Card> {
+    let have: Vec<u64> = []
+    for r in s.relic_order { if !single(r) { have.push(r) } }
+    let out: Vec<Card> = []
+    while out.len() < 4u64 && have.len() > 0u64 {
+        let i = s.rng.below(have.len())
+        out.push(Card { k: CARD_RELIC, id: have[i] })
+        have[i] = have[have.len() - 1u64]
+        have.truncate(have.len() - 1u64)
+    }
+    out
+}
+
 fn deal(mut s: Sim, why: u8) {
     s.why = why
     let fine = s.luck
@@ -289,6 +327,7 @@ fn deal(mut s: Sim, why: u8) {
         5 => roll_cards(mut s, 3u64, true)
         3 => roll_relics(mut s, 1u64, true)
         4 => roll_relics(mut s, 3u64, false)
+        6 => anvil_cards(mut s)
         _ => roll_relics(mut s, 3u64, fine)
     }
     s.luck = false
@@ -317,9 +356,9 @@ fn take_card(mut s: Sim, c: Card) {
     match c.k {
         0 => {
             if s.weapons[c.id] == 0u32 { s.order.push(c.id) }
-            s.weapons[c.id] = s.weapons[c.id] + 1u32
+            s.weapons[c.id] = s.weapons[c.id] + card_gain(s, c)
         }
-        1 => s.passives[c.id] = s.passives[c.id] + 1u32
+        1 => s.passives[c.id] = s.passives[c.id] + card_gain(s, c)
         2 => {
             s.evolved[c.id] = true
             s.evolutions += 1u32
@@ -337,6 +376,7 @@ fn take_card(mut s: Sim, c: Card) {
             _ => s.bomb += 1u32
         }
     }
+    if c.q == 4u8 { s.runics += 1u32 }
     refresh(mut s)
     if c.k == CARD_GOD { s.hp = s.st.maxhp }
 }
@@ -345,9 +385,21 @@ fn take_card(mut s: Sim, c: Card) {
 fn answer(mut s: Sim, pick: u8) {
     if pick == PICK_NONE { return }
     if pick == PICK_REROLL {
-        if s.rerolls == 0u32 || s.why == WHY_GOD || s.why == WHY_CURSE { return }
+        if s.rerolls == 0u32 || s.why == WHY_GOD || s.why == WHY_CURSE || s.why == WHY_ANVIL { return }
         s.rerolls -= 1u32
         s.luck = has(s, R_KNUCKLE)
+        let why = s.why
+        deal(mut s, why)
+        emit(mut s, Ev { k: EV_PICK, a: 1u8 })
+        return
+    }
+    if pick >= PICK_BANISH && pick < PICK_BANISH + 8u8 {
+        let j = (pick - PICK_BANISH).to_u64()
+        if s.banishes == 0u32 || j >= s.cards.len() || (s.why != WHY_LEVEL && s.why != WHY_GIFT && s.why != WHY_CHEST) { return }
+        let c = s.cards[j]
+        if c.k != CARD_WEAPON && c.k != CARD_PASSIVE && c.k != CARD_RELIC { return }
+        s.banishes -= 1u32
+        s.banned.push(Card { q: 0u8, ..c })
         let why = s.why
         deal(mut s, why)
         emit(mut s, Ev { k: EV_PICK, a: 1u8 })
@@ -386,7 +438,7 @@ fn answer(mut s: Sim, pick: u8) {
 // ---- experience, health, silver ---------------------------------------------------------------------
 
 pub fn gain_xp(mut s: Sim, v: f32) {
-    s.xp += v * s.st.xp
+    s.xp += v * s.st.xp * (if s.moon > 0.0 { 1.5 } else { 1.0 })
     while s.xp >= s.xp_next {
         s.xp -= s.xp_next
         s.level += 1u32
@@ -401,10 +453,18 @@ pub fn heal(mut s: Sim, n: f32) {
     let real = fmin(n, room)
     s.hp += real
     s.healed += real
-    if has(s, R_FAFNIR) { s.skin = fmin(s.skin + n - real, s.st.maxhp * 0.5) }
+    if has(s, R_FAFNIR) { s.skin = fmin(s.skin + n - real, s.st.maxhp * fmin(0.5 * relic_n(s, R_FAFNIR), 2.0)) }
     if n >= 1.0 && (real > 0.0 || has(s, R_FAFNIR)) { emit(mut s, Ev { k: EV_HEAL, x: s.px, y: s.py, z: s.pz, w: n }) }
 }
-pub fn gain_silver(mut s: Sim, n: u32) { s.silver += n; s.silver_all += n }
+pub fn gain_silver(mut s: Sim, n: u32) {
+    let v = n.to_f32() * s.st.silver * (if s.moon > 0.0 { 1.5 } else { 1.0 }) + s.change
+    let whole = v.to_u32()
+    s.change = v - whole.to_f32()
+    s.silver += whole
+    s.silver_all += whole
+}
+/// What the next locked chest wants.
+pub fn chest_price(s: Sim) -> u32 { let n = s.paid.to_f32(); (12.0 + 9.0 * n + 1.8 * n * n).to_u32() }
 
 pub fn drop_at(mut s: Sim, x: f32, z: f32, k: u8, val: u32) {
     if s.drops.len() >= MAX_DROPS {
@@ -434,7 +494,7 @@ fn update_drops(mut s: Sim) {
                 match d.k {
                     0 => { gain_xp(mut s, d.val.to_f32()); emit(mut s, Ev { k: EV_XP, x: d.x, z: d.z, w: d.val.to_f32() }) }
                     1 => { gain_silver(mut s, d.val); emit(mut s, Ev { k: EV_SILVER, x: d.x, z: d.z, w: d.val.to_f32() }) }
-                    2 => heal(mut s, d.val.to_f32() * (if has(s, R_GOATBELL) { 2.0 } else { 1.0 }))
+                    2 => heal(mut s, d.val.to_f32() * (1.0 + relic_n(s, R_GOATBELL)))
                     _ => { for j in 0..s.drops.len() { if s.drops[j].k == DR_XP { s.drops[j].pull = true; s.drops[j].age = 1.0 } } }
                 }
             }
