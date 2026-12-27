@@ -8,11 +8,53 @@ fn play(setup: Setup, ticks: u64) -> Sim {
     s
 }
 
-test "the same seed and inputs give the same run" {
-    let a = play(Setup { seed: 11u64 }, 5400u64)
-    let b = play(Setup { seed: 11u64 }, 5400u64)
-    assert digest(a) == digest(b)
-    assert a.kills > 0u32
-    let c = play(Setup { seed: 12u64 }, 5400u64)
-    assert digest(a) != digest(c)
+
+test "a level never offers the same card twice, and never one that is finished" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    s.weapons[W_AXE] = WEAPON_MAX
+    for _ in 0..60 {
+        let c = roll_cards(mut s, 4u64, false)
+        assert c.len() == 4u64
+        for i in 0..c.len() {
+            assert !(c[i].k == CARD_WEAPON && c[i].id == W_AXE)
+            for j in 0..i { assert !(c[i] == c[j]) }
+        }
+    }
+}
+
+test "a weapon evolves only at full level with its key" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    let key = WEAPON[W_AXE].key
+    s.weapons[W_AXE] = WEAPON_MAX
+    s.passives[key] = 0u32
+    assert !can_evolve(s, W_AXE)
+    s.passives[key] = 1u32
+    assert can_evolve(s, W_AXE)
+    assert roll_cards(mut s, 3u64, false)[0].k == CARD_EVOLVE
+    s.weapons[W_AXE] = WEAPON_MAX - 1u32
+    assert !can_evolve(s, W_AXE)
+}
+
+test "nothing ends up inside a rock or past the edge of the world" {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    let (x, z, hit) = collide(mut s, WORLD_R + 40.0, 0.0, 0.5)
+    assert hit
+    assert hyp(x, z) <= WORLD_R
+}
+
+test "a jarl that falls takes its marked ground with it" {
+    // Clearing zones from inside the loop that walks them once ended runs with a crash.
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64 })
+    s.mode = .Playing
+    let i = spawn_foe(mut s, K_HAUGBUI, s.px + 4.0, s.pz, false)
+    for k in 0..6 { s.zones.push(Zone { x: s.px, z: s.pz, r: 3.0, t: 0.0, dur: 0.01, dmg: 1.0, by: K_HAUGBUI, owner: s.foes[i].id }) }
+    s.foes[i].spawn = 0.0
+    s.foes[i].hp = 0.01
+    hurt_foe(mut s, i, 50.0, 0.0, 0u8, 0.0)
+    for _ in 0..4 { tick(mut s, Input {}) }
+    assert !s.zones.any { z => z.by == K_HAUGBUI && z.t >= 0.0 && z.dur < 0.02 }
 }

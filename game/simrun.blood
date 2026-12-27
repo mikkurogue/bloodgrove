@@ -1,22 +1,111 @@
 namespace bloodgame
 
+// Hundreds of unattended runs at once, to see what is too strong, too weak or too cruel.
+
+@derive(Copy)
+pub struct Trial { hero: u8, seed: u64, first: u8, limit: f32, new: bool }
 /// What one unattended run came to.
 @derive(Copy)
-pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, dps: [f32; 21], weapons: [u32; 13], relics: u64, won: bool }
+pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64 }
 
-pub fn run_one(hero: u8, seed: u64, limit: f32) -> Outcome {
+pub fn run_one(t: Trial) -> Outcome {
     let s = Sim {}
     let b = Bot {}
-    start_run(mut s, Setup { seed, hero })
+    let set = if t.new { Setup { hero: t.hero, seed: t.seed, first: t.first, ..setup_for(new_progress(), t.seed, false) } } else { Setup { seed: t.seed, hero: t.hero, first: t.first } }
+    start_run(mut s, set)
     let jarl: f32 = 0.0
-    while s.mode != .Dead && s.mode != .Won && s.time < limit {
+    let held: [f32; 13] = [0.0; 13]
+    while s.mode != .Dead && s.mode != .Won && s.time < t.limit {
         let i = bot_think(s, mut b)
         tick(mut s, i)
         if jarl == 0.0 && s.jarls > 0u32 { jarl = s.time }
+        for w in s.order { held[w] = held[w] + DT }
     }
-    let o = Outcome { hero, god: s.god_of, seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, dps: [0.0; 21], weapons: [0u32; 13], relics: 0u64, won: s.mode == .Won }
-    for k in 0..21 { o.dps[k] = s.dealt[k] }
+    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s) }
+    for k in 0..21 { o.dealt[k] = s.dealt[k] }
     for k in 0..13 { o.weapons[k] = s.weapons[k] }
     for r in s.relic_order { o.relics += 1u64 << r }
+    for k in 0..PASSIVES { if s.passives[k] > 0u32 { o.passives += 1u64 << k } }
     o
+}
+
+fn pad_to(s: str, n: u64) -> str { let o = s.clone(); while o.len() < n { o.push(" ") }; o }
+fn table(title: str, rows: Vec<(str, Vec<f32>)>, all: f32) needs { std.sys.Stdio } {
+    say("\n${pad_to(title, 24u64)} runs   mean   median  vs all")
+    for r in rows {
+        let (name, v) = r.clone()
+        if v.len() == 0u64 { say("${pad_to(name, 24u64)}    0"); continue }
+        let sum: f32 = 0.0
+        for x in v { sum += x }
+        let mean = sum / v.len().to_f32()
+        v.sort_by { a, b => a.to_u64().cmp(b.to_u64()) }
+        say("${pad_to(name, 24u64)} ${pad_to("${v.len()}", 6u64)} ${pad_to("${mean.to_u64()}", 6u64)} ${pad_to("${v[v.len() / 2u64].to_u64()}", 7u64)} ${(mean / all * 100.0).to_u64()}%")
+    }
+}
+
+/// --sim N [--limit SECS] [--new] [--hero K] [--first W]: seconds lived is the score.
+fn run_sim(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
+    let n = arg_n(args, "--sim", 200u64)
+    let limit = arg_n(args, "--limit", 2700u64).to_f32()
+    let only = arg_n(args, "--hero", 99u64)
+    let spread = flag(args, "--weapons")
+    let jobs: Vec<Trial> = []
+    for i in 0..n { jobs.push(Trial { hero: if only < HEROES { only.to_u8() } else { (i % HEROES).to_u8() }, seed: 1000u64 + i, first: if spread { ((i / HEROES) % WEAPONS).to_u8() } else { arg_n(args, "--first", 255u64).to_u8() }, limit, new: flag(args, "--new") }) }
+    let t0 = std.perf.now_ns()
+    let out = std.tasks.par_map_dynamic(jobs.view_of(), 1u64, run_one)
+    let secs: f32 = 0.0
+    for o in out { secs += o.time }
+    let all = secs / n.to_f32()
+    say("$n runs, ${(secs / 3600.0).to_u64()} hours of play in ${(std.perf.now_ns() - t0) / 1000000000u64} s")
+    let times: Vec<f32> = []
+    for o in out { times.push(o.time) }
+    times.sort_by { a, b => a.to_u64().cmp(b.to_u64()) }
+    say("lived: p10 ${times[n / 10u64].to_u64()}  p50 ${times[n / 2u64].to_u64()}  p90 ${times[n * 9u64 / 10u64].to_u64()}  mean ${all.to_u64()}")
+    say("saw a first jarl fall ${out.count { o => o.felled > 0u32 } * 100u64 / n}%, left the grove ${out.count { o => o.realm > 0u8 } * 100u64 / n}%, reached Muspelheim ${out.count { o => o.realm > 1u8 } * 100u64 / n}%, Helheim ${out.count { o => o.realm > 2u8 } * 100u64 / n}%, won ${out.count { o => o.won } * 100u64 / n}%, saw Ragnarok ${out.count { o => o.wave > 0u32 } * 100u64 / n}%")
+    let lv: u64 = 0u64
+    let ev: u64 = 0u64
+    let ki: u64 = 0u64
+    let si: u64 = 0u64
+    for o in out { lv += o.level.to_u64(); ev += o.evolved.to_u64(); ki += o.kills.to_u64(); si += o.silver }
+    say("on average level ${lv / n}, ${ev * 10u64 / n} tenths of an evolution, ${ki / n} slain, ${si / n} silver")
+    let rows: Vec<(str, Vec<f32>)> = []
+    for h in 0..HEROES { let v: Vec<f32> = []; for o in out { if o.hero.to_u64() == h { v.push(o.time) } }; rows.push((HERO[h].name.clone(), v)) }
+    table("hero", rows, all)
+    rows.clear()
+    for g in 0..GODS { let v: Vec<f32> = []; for o in out { if o.god.to_u64() == g { v.push(o.time) } }; rows.push((GOD[g].name.clone(), v)) }
+    table("god", rows, all)
+    rows.clear()
+    for w in 0..WEAPONS { let v: Vec<f32> = []; for o in out { if o.weapons[w] > 0u32 { v.push(o.time) } }; rows.push((WEAPON[w].name.clone(), v)) }
+    table("carried", rows, all)
+    if spread { rows.clear(); for w in 0..WEAPONS { let v: Vec<f32> = []; for i in 0..n { if jobs[i].first.to_u64() == w { v.push(out[i].time) } }; rows.push((WEAPON[w].name.clone(), v)) }; table("started with", rows, all) }
+    say("\ndamage per second while carried")
+    for w in 0..WEAPONS { let d: f32 = 0.0; let t: f32 = 0.0; for o in out { d += o.dealt[w]; t += o.held[w] }; say("${pad_to(WEAPON[w].name, 24u64)} ${(d / fmax(t, 1.0)).to_u64()}") }
+    rows.clear()
+    for r in 0..RELICS { let v: Vec<f32> = []; for o in out { if bit(o.relics, r) { v.push(o.time) } }; rows.push((RELIC[r].name.clone(), v)) }
+    table("relic", rows, all)
+    rows.clear()
+    for r in 0..PASSIVES { let v: Vec<f32> = []; for o in out { if bit(o.passives, r) { v.push(o.time) } }; rows.push((PASSIVE[r].name.clone(), v)) }
+    table("gift", rows, all)
+    say("\nkilled by")
+    for k in 0..256 { let c = out.count { o => o.by.to_u64() == k && !o.won && o.time < limit }; if c > 0u64 { say("${pad_to(cause_name(k.to_u8()), 24u64)} ${c}") } }
+}
+
+/// Plays a run and answers its fingerprint.
+fn replay(t: Trial) -> u64 {
+    let s = Sim {}
+    let b = Bot {}
+    start_run(mut s, Setup { hero: t.hero, seed: t.seed })
+    while s.mode != .Dead && s.mode != .Won && s.time < t.limit { let i = bot_think(s, mut b); tick(mut s, i) }
+    digest(s)
+}
+/// --verify N: plays N runs twice, on whichever cores are free, and fails unless every pair ends the same.
+fn run_verify(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks, std.sys.Process } {
+    let n = arg_n(args, "--verify", 8u64)
+    let jobs: Vec<Trial> = []
+    for i in 0..n * 2u64 { let k = i % n; jobs.push(Trial { hero: (k % HEROES).to_u8(), seed: 500u64 + k, first: 255u8, limit: arg_n(args, "--limit", 600u64).to_f32(), new: false }) }
+    let out = std.tasks.par_map_dynamic(jobs.view_of(), 1u64, replay)
+    let bad: u64 = 0u64
+    for k in 0..n { if out[k] != out[k + n] { bad += 1u64 } }
+    say("$n runs played twice, $bad differed, first fingerprint ${out[0]}")
+    if bad > 0u64 { std.sys.Process.exit(1u8) }
 }

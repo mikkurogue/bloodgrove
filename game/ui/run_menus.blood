@@ -147,7 +147,7 @@ fn end_ui(mut a: App) {
     a.u.fill(0.0, 0.0, a.u.w, h, ink(0.02, 0.022, 0.03, 0.72), ink(0.02, 0.022, 0.03, 0.88))
     a.u.text(F_HEAD, 84.0, 96.0, 128.0, if won { "Over the last bridge" } else { "The hunt is over" }, if won { GOLD_C } else { BONE_C })
     a.u.fill(96.0, 152.0, 150.0, 4.0, RED_C, RED_C)
-    let who = HERO[s0.hero.to_u64()].name.clone()
+    let who = if a.name != "" { a.name.clone() } else { HERO[s0.hero.to_u64()].name.clone() }
     let how = if won { "$who walked out of Helheim with the door still swinging." } else if a.s.mode == .Playing || a.s.mode == .Cards { "$who went home. The hill will remember." } else { "$who was killed by ${cause_name(a.s.last_by)} in ${REALM[a.s.realm.to_u64()].name}." }
     a.u.text(F_TEXT, 29.0, 98.0, 196.0, how, BONE_C.dim(0.85))
     let top: f32 = 236.0

@@ -37,11 +37,11 @@ pub const FOE: [FoeDef; 24] = [
     FoeDef { name: "Corpse Raven", note: "Circles, screams once, then dives in a straight line. Step aside.", hp: 11.0, r: 0.6, speed: 4.6, dmg: 8.0, xp: 2u32, mass: 0.6, tall: 2.4 }
     FoeDef { name: "Troll", note: "Raises the club, then lowers it. Two draugr live inside. Nobody knows why.", hp: 78.0, r: 1.05, speed: 2.7, dmg: 18.0, xp: 5u32, mass: 4.0, tall: 2.6 }
     FoeDef { name: "Wolf", note: "Runs in packs, crouches, then leaps where you were going.", hp: 17.0, r: 0.72, speed: 6.4, dmg: 10.0, xp: 2u32, mass: 1.0, tall: 1.3 }
-    FoeDef { name: "Stone Jotun", note: "A hill that took it personally. Slams, and throws the bits.", hp: 420.0, r: 1.7, speed: 2.7, dmg: 24.0, xp: 30u32, mass: 14.0, tall: 4.0 }
+    FoeDef { name: "Stone Jotun", note: "A hill that took it personally. Slams, and throws the bits.", hp: 420.0, r: 1.7, speed: 2.7, dmg: 20.0, xp: 30u32, mass: 14.0, tall: 4.0 }
     FoeDef { name: "Shieldbearer", note: "Blocks what comes from the front. Stands in walls. Go around, or over.", hp: 34.0, r: 0.68, speed: 3.1, dmg: 11.0, xp: 3u32, mass: 2.4, tall: 1.7 }
     FoeDef { name: "Bone Archer", note: "Draws a pale line at you, waits a breath, then shoots along it.", hp: 13.0, r: 0.58, speed: 3.6, dmg: 12.0, xp: 3u32, mass: 0.8, tall: 1.7 }
     FoeDef { name: "Volva", note: "Sings the fallen back up. Kill her first. Everyone always does it last.", hp: 46.0, r: 0.62, speed: 3.0, dmg: 8.0, xp: 8u32, mass: 1.2, tall: 1.9 }
-    FoeDef { name: "Lindworm Whelp", note: "Swims under the grass. The ground bulges before it bites.", hp: 38.0, r: 0.75, speed: 7.2, dmg: 15.0, xp: 4u32, mass: 2.0, tall: 2.2 }
+    FoeDef { name: "Lindworm Whelp", note: "Swims under the grass. The ground bulges before it bites.", hp: 38.0, r: 0.75, speed: 7.2, dmg: 12.0, xp: 4u32, mass: 2.0, tall: 2.2 }
     FoeDef { name: "Nisse", note: "Steals your crystals and runs. Drops all of them, and more, if you are quick.", hp: 40.0, r: 0.45, speed: 8.4, dmg: 0.0, xp: 4u32, mass: 0.6, tall: 1.0 }
     FoeDef { name: "Rimling", note: "Small, round, cheerful. Bursts into frost at your feet.", hp: 12.0, r: 0.5, speed: 6.0, dmg: 14.0, xp: 2u32, mass: 0.5, tall: 1.1 }
     FoeDef { name: "Ice Hound", note: "A wolf that breathes winter. Leaves the ground slick.", hp: 44.0, r: 0.85, speed: 6.0, dmg: 13.0, xp: 4u32, mass: 1.6, tall: 1.5 }

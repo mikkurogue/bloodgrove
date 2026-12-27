@@ -20,7 +20,8 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64) {
     f.glowball(c.add(v3(0.0, 0.3, 0.0)), 0.24, rgb(1.0, 0.45, 0.12), 2.6)
     f.light(c.add(v3(0.0, 1.5, 0.0)), 16.0, rgb(1.0, 0.52, 0.2), 5.0 + 0.6 * sin(t * 11.0) + 0.4 * sin(t * 17.0))
     f.decal(0.0, 0.0, 2.6, 0.0, rgb(1.2, 0.4, 0.1), 0.35, 5.0, 0.0, 0.0, 1.0)
-    draw_ship(mut f, v3(-7.6, ground_h(s, -7.6, -4.0) + 0.1, -4.0), basis(0.75).roll(0.1), t)
+    // The hero camera swings round the fire, and on that side it would stand inside the hull.
+    if hyp(v.eye.x + 7.6, v.eye.z + 4.0) > 6.8 { draw_ship(mut f, v3(-7.6, ground_h(s, -7.6, -4.0) + 0.1, -4.0), basis(0.75).roll(0.1), t) }
     for h in 0..HEROES {
         let (x, z, face) = seat(h)
         let have = bit(p.heroes, h)

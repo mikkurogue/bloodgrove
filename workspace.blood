@@ -1,5 +1,4 @@
-/// Game plus a vendored copy of Blood's `ui` packages (v0.0.23). Vendored as workspace members because
-/// v0.0.23 compiles fetched packages' C with `-fno-gnu-inline-asm`, which breaks `ui`'s Linux host.
+/// The game, its native engine, and the tool that bakes its sound.
 Workspace {
-    members: ["pkg/abi", "pkg/ui", "pkg/ui/authority", "pkg/ui/doc", "pkg/ui/handoff", "pkg/ui/render_plan", "pkg/ui/tokens", "pkg/ui/app", "pkg/engine", "pkg/sound", "game"]
+    members: ["pkg/engine", "pkg/sound", "game"]
 }

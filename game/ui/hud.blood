@@ -92,6 +92,9 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         if rx > bx + 500.0 { rx = bx; ry -= 38.0 }
     }
 
+    // Choosing is easier with the build in view and the rest out of the way.
+    if s.mode == .Cards { return }
+
     // The clock, and what it is counting toward.
     let mid = u.w * 0.5
     let left = if s.ragnarok { s.rt } else { fmax(RAGNAROK_AT - s.rt, 0.0) }
@@ -123,7 +126,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
     let _ = u.type_at(F_HEAD, 26.0, u.w - 40.0 - u.width(F_HEAD, 26.0, sn), ty + 32.0, sn, ink(0.85, 0.87, 0.92, 1.0), 2.0)
     let _ = u.type_at(F_BOLD, 17.0, u.w - 48.0 - u.width(F_HEAD, 26.0, sn) - u.width(F_BOLD, 17.0, "SILVER"), ty + 31.0, "SILVER", BONE_C.dim(0.7), 1.5)
     if s.combo > 24u32 {
-        let k = clamp(s.combo_t / 2.0, 0.0, 1.0)
+        let k = clamp(s.combo_t / 1.5, 0.0, 1.0)
         let cs = "${s.combo}"
         let size = 44.0 + fmin(s.combo.to_f32() * 0.03, 26.0)
         let _ = u.type_at(F_HEAD, size, u.w - 40.0 - u.width(F_HEAD, size, cs), ty + 104.0, cs, GOLD_C.mix(RED_C, clamp(s.combo.to_f32() / 800.0, 0.0, 1.0)).dim(0.4 + 0.6 * k), 2.4)

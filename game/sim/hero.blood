@@ -255,7 +255,7 @@ pub fn hurt_hero(mut s: Sim, dmg0: f32, by: u8) {
     if s.safe > 0.0 || s.mode != .Playing || s.god { return }
     if s.ward_up {
         s.ward_up = false
-        s.ward_t = if is_hero(s, H_SHIELD) { 9.0 - 1.5 * passive(s, P_WARD) } else { 16.0 - 3.0 * s.st.ward }
+        s.ward_t = if is_hero(s, H_SHIELD) { 10.0 - 1.5 * passive(s, P_WARD) } else { 16.0 - 3.0 * s.st.ward }
         s.safe = 0.7
         emit(mut s, Ev { k: EV_WARD, x: s.px, y: s.py, z: s.pz })
         if is_hero(s, H_SHIELD) { blast(mut s, s.px, s.pz, 6.0, 40.0 * power(s), SRC_THORNS, 20.0, 1u8) }

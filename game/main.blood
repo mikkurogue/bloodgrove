@@ -1,7 +1,7 @@
 namespace bloodgame
 
-pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs } {
-    provide { engine.Engine } {
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Fs, std.sys.Process } {
+    provide { engine.Engine, std.tasks.Tasks = std.tasks.PoolTasks } {
         let args = std.os.args()
         run_app(args.view_of())
     }

@@ -100,6 +100,9 @@ pub fn fill_frame(mut o: Vec<f32>, v: View, s: Sim, f: Frame, e: Env, w: f32, h:
 fn Frame.veil(f: Frame, x: f32, z: f32, r: f32, top: f32, s: Sim, hero_y: f32) -> f32 {
     let sx = s.px - f.cam.eye.x
     let sz = s.pz - f.cam.eye.z
+    // Leaves and branches never press against the lens.
+    let lens = hyp(x - f.cam.eye.x, z - f.cam.eye.z) - r * 2.6 - 0.8
+    if lens < 2.4 && top > f.cam.eye.y - 2.5 { return clamp(lens / 2.4, 0.08, 1.0) }
     let sl = fmax(hyp(sx, sz), 0.1)
     let al = ((x - f.cam.eye.x) * sx + (z - f.cam.eye.z) * sz) / sl
     let near = std.f32.abs((x - f.cam.eye.x) * sz - (z - f.cam.eye.z) * sx) / sl - r

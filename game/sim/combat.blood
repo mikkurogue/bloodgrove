@@ -108,7 +108,7 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
     s.kills += 1u32
     s.slain[k] = s.slain[k] + 1u32
     s.combo += 1u32
-    s.combo_t = 2.6
+    s.combo_t = 1.5
     s.best_combo = if s.combo > s.best_combo { s.combo } else { s.best_combo }
     s.charge += (if s.god_of == GOD_THOR { 2.0 } else { 1.0 }) * (if f.champion || is_big(f.k) { 0.08 } else { 0.007 })
     if s.st.hunger > 0.0 { s.hunger += 0.0004 * s.st.hunger }
@@ -143,7 +143,7 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
         else { spread_fire(mut s, f) }
     }
     if f.chill_t > 0.0 && has(s, R_TOE) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.4, dmg: 18.0 * pw + f.maxhp * 0.1, src: SRC_RELIC, force: 5.0, look: 3u8, t: 0.09 }) }
-    if is_hero(s, H_SEER) && chance(mut s, 0.06) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.8, dmg: 40.0 * pw, src: W_BOLT.to_u8(), force: 5.0, look: 6u8, t: 0.12 }) }
+    if is_hero(s, H_SEER) && chance(mut s, 0.09) { s.booms.push(Boom { x: f.x, z: f.z, r: 2.8, dmg: 40.0 * pw, src: W_BOLT.to_u8(), force: 5.0, look: 6u8, t: 0.12 }) }
     if has(s, R_BONEMEAL) && chance(mut s, 0.125) { for j in 0..7 { let a = j.to_f32() * TAU / 7.0 + ang; s.shots.push(Shot { x: f.x, y: 0.9, z: f.z, vx: cos(a) * 19.0, vz: sin(a) * 19.0, dmg: 14.0 * pw, pierce: 2u32, life: 0.5, max: 0.5, src: SRC_RELIC, k: S_BONE }) } }
     if has(s, R_GLOVES) && force > 8.0 { s.booms.push(Boom { x: f.x + cos(ang) * 2.0, z: f.z + sin(ang) * 2.0, r: 1.7, dmg: 14.0 * pw, src: SRC_RELIC, force: 8.0, look: 1u8, t: 0.07 }) }
     if is_boss(f.k) { boss_fell(mut s, f) }

@@ -95,7 +95,7 @@ fn ground_albedo(p: vec2<f32>, n: vec3<f32>, h: f32, m: vec4<f32>, facet: f32) -
   let cover = F.gcol3.a * smoothstep(0.74, 0.9, n.y + (big - 0.5) * 0.35) * smoothstep(0.25, 0.5, big + F.gcol3.a * 0.5);
   c = mix(c, F.gcol4.rgb * (0.94 + 0.1 * facet), cover);
   c = mix(c, vec3(0.86, 0.93, 1.0) * 0.8, m.a * 0.75);
-  c = mix(c, vec3(0.028, 0.022, 0.02), m.g * 0.88);
+  c = mix(c, c * 0.3 + vec3(0.02, 0.016, 0.014), m.g * 0.8);
   let bl = smoothstep(0.2, 0.42, m.r + (vnoise(p * 3.1) - 0.5) * 0.3 + (small - 0.5) * 0.12);
   c = mix(c, vec3(0.085, 0.003, 0.005) * (0.7 + 0.6 * small), bl * 0.88);
   return c;

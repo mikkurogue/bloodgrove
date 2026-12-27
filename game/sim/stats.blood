@@ -26,7 +26,7 @@ pub fn refresh(mut s: Sim) {
     if has(s, R_YMIRTOOTH) { t.speed *= 0.92 }
     t.maxhp = HERO[h].hp + 18.0 * passive(s, P_TROLL) + 20.0 * blessed(s, 3u64) + (if god == GOD_FREYJA { 35.0 } else { 0.0 })
     if has(s, R_MEAD) { t.maxhp += 25.0 * s.realm.to_f32() }
-    if god == GOD_ODIN { t.maxhp *= 0.8 }
+    if god == GOD_ODIN { t.maxhp *= 0.9 }
     t.regen = 0.25 * passive(s, P_TROLL)
     t.armor = HERO[h].armor + 4.0 * passive(s, P_MAIL) - (if has(s, R_HAND) { 6.0 } else { 0.0 })
     t.magnet = 3.8 * (1.0 + 0.4 * passive(s, P_MAGNET))
@@ -73,12 +73,12 @@ pub fn on_beat(s: Sim) -> bool { s.tick % 120u64 >= 90u64 && s.tick % 120u64 < 1
 pub fn foe_health(s: Sim) -> f32 {
     let m = s.time / 60.0
     let base = 1.0 + 0.32 * m + 0.045 * m * m
-    let doom = if s.ragnarok { std.f32.pow(1.12, s.wave.to_f32()) } else { 1.0 }
+    let doom = if s.ragnarok { std.f32.pow(1.3, s.wave.to_f32()) } else { 1.0 }
     base * doom * s.curse * (1.0 + 0.3 * s.setup.heat.to_f32()) * (if has(s, R_DOLL) { 1.25 } else { 1.0 })
 }
-pub fn foe_damage(s: Sim) -> f32 { (1.0 + 0.055 * s.time / 60.0) * (1.0 + 0.12 * s.setup.heat.to_f32()) * (if s.ragnarok { 1.0 + 0.07 * s.wave.to_f32() } else { 1.0 }) }
+pub fn foe_damage(s: Sim) -> f32 { (1.0 + 0.055 * s.time / 60.0) * (1.0 + 0.12 * s.setup.heat.to_f32()) * (if s.ragnarok { 1.0 + 0.16 * s.wave.to_f32() } else { 1.0 }) }
 pub fn foe_speed(s: Sim) -> f32 {
-    fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.08 } else { 1.0 })
+    fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.05 } else { 1.0 })
 }
 pub fn xp_for(level: u32) -> f32 {
     let l = level.to_f32()

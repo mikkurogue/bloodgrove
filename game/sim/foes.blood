@@ -402,9 +402,11 @@ fn update_threats(mut s: Sim) {
         let z = s.zones[i]
         if z.dur < 0.0 { continue }
         z.t += DT * slow
+        // Written back first: landing a blow can cancel zones, this one included.
+        s.zones[i].t = z.t
         if z.shape == Z_WAVE {
             let r = z.r * fmin(z.t / z.dur, 1.0)
-            if !z.hit && z.t > 0.0 && std.f32.abs(hyp(s.px - z.x, s.pz - z.z) - r) < 0.7 && s.py < 0.7 { z.hit = true; hurt_hero(mut s, z.dmg, z.by) }
+            if !z.hit && z.t > 0.0 && std.f32.abs(hyp(s.px - z.x, s.pz - z.z) - r) < 0.7 && s.py < 0.7 { s.zones[i].hit = true; hurt_hero(mut s, z.dmg, z.by) }
         } else if z.t >= z.dur && z.dmg > 0.0 {
             let inside = match z.shape {
                 0 => dist2(s.px, s.pz, z.x, z.z) < sq(z.r + 0.2)
@@ -424,7 +426,6 @@ fn update_threats(mut s: Sim) {
                 pool(mut s, z.x + ox, z.z + oz, if z.shape == Z_WEDGE { 2.2 } else { z.r * 0.8 }, 3.6, z.after, 9.0 * foe_damage(s), true)
             }
         }
-        s.zones[i] = z
     }
     s.zones.retain { z => z.dur > 0.0 && z.t < z.dur }
 

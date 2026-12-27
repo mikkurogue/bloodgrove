@@ -1,0 +1,24 @@
+BLOODGROVE
+
+The dead have the hill. You have an axe.
+
+Start bloodgrove.exe on Windows, or ./bloodgrove on Linux. Keep the files next to it where they are.
+
+Your weapons swing on their own. You move, jump, slide and choose.
+
+                    Mouse and keyboard      Controller
+Move                W A S D                 Left stick
+Look                Mouse                   Right stick
+Jump                Space                   A
+Slide and surf      Ctrl or left mouse      Left trigger or B
+Dash                Shift or right mouse    X or right bumper
+Thunder             E or F                  Right trigger or Y
+Pause               Esc or P                Start
+
+Hold jump to keep hopping without losing speed. Slide down a hill to surf your shield.
+Every control can be changed under Settings.
+
+Needs a graphics card with Direct3D 12 or Vulkan.
+
+Saves live in %APPDATA%\bloodgrove on Windows and ~/.local/share/bloodgrove on Linux.
+If something goes wrong, bloodgrove.log in that folder says what.

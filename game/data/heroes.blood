@@ -14,13 +14,13 @@ pub struct HeroDef { name: str, title: str, trait_name: str, trait_desc: str, st
 
 pub const HERO: [HeroDef; 8] = [
     HeroDef { name: "Hallbjorn", title: "THE BERSERKER", trait_name: "Red Mist", trait_desc: "+1% damage for every 1% of health missing. Kills heal a little while under half health.", story: "Bit through his shield at nineteen. Never bought another.", weapon: W_AXE, hp: 110.0, speed: 1.0, armor: 0.0 }
-    HeroDef { name: "Sigrid", title: "THE SHIELDMAIDEN", trait_name: "Hold the Line", trait_desc: "Carries a ward that regrows every 9 seconds. When it breaks, everything near you is thrown back.", story: "Has outlived four jarls, two sieges and one very stubborn goat.", weapon: W_SPEAR, hp: 120.0, speed: 0.96, armor: 3.0 }
-    HeroDef { name: "Yrsa", title: "THE SEER", trait_name: "Already Seen It", trait_desc: "One more card at every level. Kills have a 6% chance to call lightning where they fell.", story: "Knows exactly how this ends. Came anyway.", weapon: W_BOLT, hp: 85.0, speed: 1.0, armor: 0.0 }
-    HeroDef { name: "Orm", title: "THE SKALD", trait_name: "On the Beat", trait_desc: "Every fourth drumbeat your blows deal triple. Jump on a beat to keep all your speed and gain more.", story: "Thirty-one verses about this fight already. It has not started.", weapon: W_NOVA, hp: 95.0, speed: 1.03, armor: 0.0 }
+    HeroDef { name: "Sigrid", title: "THE SHIELDMAIDEN", trait_name: "Hold the Line", trait_desc: "Carries a ward that regrows every 10 seconds. When it breaks, everything near you is thrown back.", story: "Has outlived four jarls, two sieges and one very stubborn goat.", weapon: W_SPEAR, hp: 120.0, speed: 0.96, armor: 3.0 }
+    HeroDef { name: "Yrsa", title: "THE SEER", trait_name: "Already Seen It", trait_desc: "One more card at every level. Kills have a 9% chance to call lightning where they fell.", story: "Knows exactly how this ends. Came anyway.", weapon: W_BOLT, hp: 100.0, speed: 1.0, armor: 0.0 }
+    HeroDef { name: "Orm", title: "THE SKALD", trait_name: "On the Beat", trait_desc: "Every fourth drumbeat your blows deal triple. Jump on a beat to keep all your speed and gain more.", story: "Thirty-one verses about this fight already. It has not started.", weapon: W_NOVA, hp: 115.0, speed: 1.03, armor: 0.0 }
     HeroDef { name: "Ragna", title: "THE SMITH", trait_name: "Folded Steel", trait_desc: "Every 120 kills she tempers one weapon a level past its limit, up to three times each.", story: "Fixed a god's hammer once. Was not thanked.", weapon: W_HAMMER, hp: 115.0, speed: 0.95, armor: 2.0 }
     HeroDef { name: "Ulf", title: "THE WOLFCOAT", trait_name: "Run Them Down", trait_desc: "Damage grows with your speed. Sliding and shield surfing tear through whatever is in the way.", story: "The coat is wolf. The rest is a matter of opinion.", weapon: W_WOLVES, hp: 95.0, speed: 1.1, armor: 0.0 }
     HeroDef { name: "Asta", title: "THE GRAVEWALKER", trait_name: "Not Today", trait_desc: "Dies once per realm and gets up again at half health. The dying hurts everyone else more.", story: "Hel sent her back with a note. The note said no.", weapon: W_CIRCLE, hp: 80.0, speed: 1.0, armor: 0.0 }
-    HeroDef { name: "Gullinkambi", title: "THE ROOSTER", trait_name: "Wake the Dead", trait_desc: "Three jumps in the air and a slow glide. Crows every 20 seconds, and everything that hears it freezes.", story: "It is written that he will crow to begin Ragnarok. He is early.", weapon: W_SNARE, hp: 70.0, speed: 1.12, armor: 0.0 }
+    HeroDef { name: "Gullinkambi", title: "THE ROOSTER", trait_name: "Wake the Dead", trait_desc: "Three jumps in the air and a slow glide. Crows every 20 seconds, and everything that hears it freezes.", story: "It is written that he will crow to begin Ragnarok. He is early.", weapon: W_SNARE, hp: 88.0, speed: 1.12, armor: 0.0 }
 ]
 
 /// Seven patrons. One is chosen at the start of a run and bends all of it.
@@ -37,10 +37,10 @@ pub const GOD_NONE: u8 = 255u8
 pub struct GodDef { name: str, title: str, desc: str, rune: u64 }
 
 pub const GOD: [GodDef; 7] = [
-    GodDef { name: "Odin", title: "THE ALLFATHER", desc: "+1 projectile for every weapon and +15% experience, for a fifth of your health", rune: 3u64 }
+    GodDef { name: "Odin", title: "THE ALLFATHER", desc: "+1 projectile for every weapon and +15% experience, for a tenth of your health", rune: 3u64 }
     GodDef { name: "Thor", title: "THE THUNDERER", desc: "Start with 3 thunder strikes, charge them twice as fast. Lightning and hammers deal +40%", rune: 2u64 }
     GodDef { name: "Freyja", title: "LADY OF THE VANIR", desc: "+35 health and a chalice of blood that heals you from the start", rune: 0u64 }
-    GodDef { name: "Loki", title: "THE TRICKSTER", desc: "+1 card at every level and +3 rerolls. Foes are 8% quicker, and he finds that funny", rune: 13u64 }
+    GodDef { name: "Loki", title: "THE TRICKSTER", desc: "+1 card at every level and +3 rerolls. Foes are 5% quicker, and he finds that funny", rune: 13u64 }
     GodDef { name: "Tyr", title: "THE ONE-HANDED", desc: "+14% critical chance and +50% critical damage", rune: 16u64 }
     GodDef { name: "Skadi", title: "HUNTRESS OF WINTER", desc: "Every blow chills, and you run 12% faster", rune: 10u64 }
     GodDef { name: "Hel", title: "QUEEN OF THE DEAD", desc: "Foes under 8% health are hers at once, and every kill feeds your strength", rune: 8u64 }

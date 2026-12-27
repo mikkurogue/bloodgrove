@@ -38,7 +38,7 @@ pub fn wake_guardian(mut s: Sim) {
 pub fn boss_fell(mut s: Sim, f: Foe) {
     s.bosses += 1u32
     emit(mut s, Ev { k: EV_BOSS, a: f.k, x: f.x, z: f.z, v: 2.0 })
-    s.zones.retain { z => z.by != f.k }
+    for z in mut s.zones { if z.by == f.k { z.t = -9.0; z.dur = -10.0 } }
     for _ in 0..(if f.rank == 1u8 { 6u64 } else { 14u64 }) { drop_at(mut s, f.x + rnd(mut s, -2.0, 2.0), f.z + rnd(mut s, -2.0, 2.0), DR_SILVER, 3u32) }
     drop_at(mut s, f.x, f.z, DR_FOOD, 50u32)
     s.due_chests += 1u32
