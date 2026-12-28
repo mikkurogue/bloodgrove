@@ -47,6 +47,8 @@
 - The same seed gives the same run, and CI has seen Windows and Linux end on the same fingerprint. Another compiler version may round differently, so the daily hunt is only sure to match between people on the same build.
 - The exe gets its icon and windowed flag after linking (`tools/brand.ps1`), because Blood 0.0.25 has no setting for either.
 - `models.pack` is committed (12 MB) so that nobody needs Blender to build the game.
+- Light must not pile up: ground fire is painted on instead of added, a storm shows one full strike and flashes the screen once in 1.5 seconds, and trails fade near the lens.
+- Whatever fades near the camera does so in dots. The ambient shading skips those dots (`depth.wgsl`), or it blackens what is behind them.
 - Camera shake takes the strongest shock and never adds them up, and spell light is capped, so a full build stays readable.
 
 ## Measurements
