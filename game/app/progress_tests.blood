@@ -77,3 +77,20 @@ test "the longship never sells on credit" {
     assert buy_hall(mut p, HALL_REROLL)
     assert p.silver == 0u64 && p.halls[HALL_REROLL] == 1u64
 }
+test "the crew has to be earned, fits on the ship, and is remembered" {
+    let p = new_progress()
+    for i in 0..CREW { take_oar(mut p, i) }
+    assert p.crew == 0u64
+    p.tales = (1u64 << 35u64) - 1u64
+    p.voyages = 1u64
+    p.wardens = 3u64
+    p.yard[Y_SPEAR] = 5u64
+    for i in 0..CREW { take_oar(mut p, i) }
+    assert ones(p.crew) == SEATS
+    p.crew = 0u64
+    take_oar(mut p, 10u64)
+    assert fitted(p)[Y_SPEAR] == 9u8
+    if parse_save(save_text(p)) is .Some(q) { assert q.crew == p.crew } else { assert false }
+    take_oar(mut p, 10u64)
+    assert p.crew == 0u64 && fitted(p)[Y_SPEAR] == 5u8
+}

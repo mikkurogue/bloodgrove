@@ -7,7 +7,7 @@
 - Simulation at a fixed 60 ticks with interpolated drawing, separate from rendering and input.
 - Content: 8 heroes, 13 weapons with an evolution each, 32 gifts, 63 relics, 7 gods, 4 realms, 18 kinds of foe, 6 bosses, altars, trader, locked chests, anvil, urns, 238 boasts, 25 longship upgrades in seven ranks you can see on the ship, hero mastery to 50, a twelve notch difficulty horn, daily hunt.
 - The voyage, a second game inside the first (`game/voyage`). You steer the longship yourself over real waves: speed, turning, jumps off the crests, clean landings that chain, a surge, ramming, a crew that throws spears. Five seas, each with seven islands, raiders and serpents, a warden, a race, fishing, wrecks, whirlpools and a raven that finds the nearest thing worth finding. The longer you stay the angrier the sea gets, and the better it pays. Sail home to keep it all; sink and most of it goes down.
-- 35 rune stones, each with a true myth and the old text it comes from, and a riddle game that asks about them. 30 treasures with five ranks each that can be worn in every hunt, 10 fish, and a hoard to walk past them in. Eight shipyard upgrades with five ranks.
+- 35 rune stones, each with a true myth and the old text it comes from, and a riddle game that asks about them. 30 treasures with five ranks each that can be worn in every hunt, 10 fish, and a hoard to walk past them in. Eight shipyard upgrades with five ranks, and a crew of twelve people from the sagas who join because of what you have done; three fit on the ship.
 - Skill in the hunt: a dash as the blow lands is a perfect dodge (time slows, the dash comes back, the next blows bite), dropping out of the air is a slam that grows with the fall, and both feed a fame meter with eight ranks that fades when you play it safe or repeat yourself.
 - Twelve oaths, chosen before a hunt, that take something away and pay for it.
 - Boasts tell you when they are nearly true, sit on shelves, and hand out titles.
@@ -25,7 +25,6 @@
 
 - Hidden caves. A mound with a door is scenery.
 - Online co-op, out of scope from the start.
-- Hiring and naming a crew for the ship. The oars row themselves.
 - Daily bounties. The daily hunt already gives a reason to come back tomorrow, and a list of chores is not a reason to play.
 - Swimming. If she sinks, the voyage is over.
 - Letting stream chat vote on cards. It needs a network connection in the engine and an account to test it with.

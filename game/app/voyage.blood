@@ -28,9 +28,8 @@ fn App.pick_sea(mut a: App, n: u64) { a.sea_at = n; a.q = Sea { n }; build_isles
 pub fn App.cast_off(mut a: App, n: u64) {
     if wisdom(a.p) < SEA[n].wise { return }
     a.seed = std.rand.splitmix_mix(a.seed + 1u64)
-    let yard: [u8; 8] = [0u8; 8]
-    for i in 0..YARDS { yard[i] = a.p.yard[i].to_u8() }
-    launch(mut a.s, mut a.q, n, a.seed, setup_for(a.p, a.seed, false), yard, a.p.tales, a.p.known, a.p.finds)
+    a.crewed = crew_all(a.p)
+    launch(mut a.s, mut a.q, n, a.seed, setup_for(a.p, a.seed, false), fitted(a.p), a.p.tales, a.p.known, a.p.finds)
     for i in 0..a.q.isles.len() { if bit(a.p.isles, a.q.isles[i].id) { a.q.isles[i].seen = true } }
     a.sea_at = n
     a.v = View {}

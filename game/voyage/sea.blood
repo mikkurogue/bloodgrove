@@ -924,7 +924,7 @@ fn Sea.act(mut q: Sea, mut s: Sim) {
             for o in q.isles { if o.done && (o.read || bit(q.tales, o.id)) { continue }; let d = dist2(o.x, o.z, q.x, q.z); if d < best { best = d; q.raven_to = Pt { x: o.x, z: o.z } } }
             q.raven = Pt { x: q.x, z: q.z }
             q.raven_t = 11.0
-            q.raven_cd = 22.0 - 2.5 * q.yard[Y_NEST].to_f32()
+            q.raven_cd = fmax(22.0 - 2.5 * q.yard[Y_NEST].to_f32(), 3.0)
             q.say(SeaEv { k: SE_RAVEN, x: q.x, y: q.y, z: q.z })
         }
         _ => {}
@@ -1030,4 +1030,4 @@ fn Sea.fish_step(mut q: Sea, inp: Input) {
     }
 }
 /// Silver that makes it back: all of it from the jetty, a share of it from the bottom.
-pub fn Sea.saved(q: Sea) -> u64 { (q.hold * (if q.kept > 0.0 { 1.0 } else { 0.3 + 0.09 * q.yard[Y_HOLD].to_f32() })).to_u64() }
+pub fn Sea.saved(q: Sea) -> u64 { (q.hold * (if q.kept > 0.0 { 1.0 } else { fmin(0.3 + 0.09 * q.yard[Y_HOLD].to_f32(), 0.9) })).to_u64() }

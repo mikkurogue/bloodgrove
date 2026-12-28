@@ -11,7 +11,7 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 - `out/bloodgrove --bench 5 --stress 500 --warp 30 --god`: frame and tick times at 2560x1440.
 - `out/bloodgrove --shot x.png`: a picture of any state, offscreen. Combine with `--seed --warp SECS --phase NAME --realm --hero --give 0,1,100,200 --showcase 0..31 --rich --quality --yaw --pitch --turn DEG --dist --w --h`. `--showcase` frames the creature (0 to 23 foes, 24 to 31 heroes) and there `--dist` counts tenths of its height; `--wide` keeps the normal camera. `--burst N --every K` writes a run of pictures, and `tools/sheet.py` tiles them.
 - `blender -b --factory-startup --python-exit-code 3 --python tools/models.py -- [regex | i/n | -]`: carves the parts whose name matches (or shard i of n, which does not pack; `-` packs what is cached), then writes `pkg/engine/models.pack` and `game/render/parts.blood`. Everything takes about five minutes in six shards. Only needed after a change to the models.
-- At sea: `--sea 0..4` starts a voyage, with `--at off|isle|stone|tale|quiz|find|fish|race|warden|edge|home|sunk`, `--isle N`, `--find N`, `--wrath 0..9`. In a hunt `--fame 0..8` and `--oaths MASK`. Screens: `--phase chart|yard|hoard|tales|catch|oaths|boasts` and the older ones.
+- At sea: `--sea 0..4` starts a voyage, with `--at off|isle|stone|tale|quiz|find|fish|race|warden|edge|home|sunk`, `--isle N`, `--find N`, `--wrath 0..9`. In a hunt `--fame 0..8` and `--oaths MASK`. Screens: `--phase chart|yard|crew|hoard|tales|catch|oaths|boasts` and the older ones.
 - `out/bloodgrove --film x.bgra --listen x.wav --secs N`: the bot plays and picture and sound are written in step, 30 frames a second, with the seconds worth cutting to printed. `tools/shorts.json` holds the scripts, `tools/voices.py` speaks them and `tools/shorts.py film|cut` makes the clips.
 - For filming: `--clean` hides the interface, `--ship N` sets every longship upgrade to level N, `--phase at --site K` stands next to a chest, trader or anvil, `--phase moon` and `--phase ghost` stage those moments, `--orbit DEG` turns the camera.
 - Live flags: `--autopilot --trace --save DIR/ --windowed --novsync --mute --no-input --exit-after SECS --loop --name`.
@@ -23,7 +23,7 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 - `pkg/sound`: the score and every effect as code. Runs at build time and writes `sound.pack`.
 - `game/data`: tables. New content starts here.
 - `game/sim`: the rules, 60 ticks a second. Nothing here may read the clock, the screen or the save, and all chance goes through `s.rng`. It tells the outside world what happened through `s.events`.
-- `game/voyage`: the sea. `sea.blood` holds its rules under the same law as `game/sim` (it borrows a `Sim` for the hero and the ground), `lore.blood` the myths, treasures and upgrades, `sea_view.blood` the look, `sea_ui.blood` and `port_ui.blood` the screens.
+- `game/voyage`: the sea. `sea.blood` holds its rules under the same law as `game/sim` (it borrows a `Sim` for the hero and the ground), `lore.blood` the myths, treasures and upgrades, `crew.blood` who comes along, `sea_view.blood` the look, `sea_ui.blood` and `port_ui.blood` the screens.
 - `game/render`: turns a `Sim` into instances, lights, decals and particles. `view.blood` holds everything that moves only for show.
 - `game/ui`: immediate mode screens. `game/app`: saves, settings, input, the loop, the mixer.
 

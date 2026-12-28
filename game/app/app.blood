@@ -35,6 +35,8 @@ pub struct App {
     screen: u64 = SC_TITLE
     /// No interface at all, for filming.
     clean: bool = false
+    /// Who would already come along before this voyage.
+    crewed: u64 = 0u64
     /// Where settings go back to.
     from: u64 = SC_TITLE
     tab: u64 = 0u64

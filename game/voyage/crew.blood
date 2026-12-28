@@ -1,0 +1,122 @@
+namespace bloodgame
+
+// The crew. Everyone on this list is in the sagas or the Book of Settlements, and did what it says.
+// They come along because of what you have done, and three of them fit on the ship at a time.
+
+pub const CREW: u64 = 12u64
+pub const SEATS: u64 = 3u64
+const CR_VOYAGES: u8 = 0u8
+const CR_ISLES: u8 = 1u8
+const CR_TALES: u8 = 2u8
+const CR_FINDS: u8 = 3u8
+const CR_KM: u8 = 4u8
+const CR_RACES: u8 = 5u8
+const CR_SUNK: u8 = 6u8
+const CR_KNOWN: u8 = 7u8
+const CR_WARDENS: u8 = 8u8
+const CR_FISH: u8 = 9u8
+
+/// What somebody is good at counts as ranks of the shipyard's own work, on top of what is fitted.
+pub struct CrewDef { name: str, src: str, story: str, a: u64, na: u8, b: u64 = 99u64, nb: u8 = 0u8, by: u8, need: u64 }
+pub const CREWS: [CrewDef; 12] = [
+    CrewDef { name: "Naddod", src: "Book of Settlements", story: "Sailed for the Faroes, missed, and found Iceland. Climbed a hill, saw no smoke, and went home.", a: Y_NEST, na: 1u8, b: Y_SAIL, nb: 1u8, by: CR_VOYAGES, need: 1u64 }
+    CrewDef { name: "Floki of the Ravens", src: "Book of Settlements", story: "Took three ravens to sea. The third flew straight ahead, and he followed it to Iceland.", a: Y_NEST, na: 3u8, by: CR_TALES, need: 7u64 }
+    CrewDef { name: "Ingolf Arnarson", src: "Book of Settlements", story: "Threw the pillars of his high seat overboard and swore to live where they landed. Finding them took three years.", a: Y_HOLD, na: 2u8, by: CR_ISLES, need: 10u64 }
+    CrewDef { name: "Aud the Deep-Minded", src: "Laxdaela Saga", story: "Had a ship built in secret in a Scottish forest and sailed her whole household out from under a war.", a: Y_HOLD, na: 2u8, b: Y_HULL, nb: 1u8, by: CR_FINDS, need: 8u64 }
+    CrewDef { name: "Erik the Red", src: "Saga of Erik the Red", story: "Thrown out of Norway, then out of Iceland. Called the next place Greenland, because people like a good name.", a: Y_RAM, na: 2u8, b: Y_SPEAR, nb: 1u8, by: CR_SUNK, need: 40u64 }
+    CrewDef { name: "Bjarni Herjolfsson", src: "Saga of the Greenlanders", story: "Blown past America on his way to see his father. Did not go ashore. People never let him forget it.", a: Y_SAIL, na: 2u8, by: CR_RACES, need: 3u64 }
+    CrewDef { name: "Gunnbjorn", src: "Book of Settlements", story: "Driven off course, he saw skerries in the far west. A lifetime later that turned out to be Greenland.", a: Y_KEEL, na: 2u8, b: Y_NEST, nb: 1u8, by: CR_KM, need: 40u64 }
+    CrewDef { name: "Grettir the Strong", src: "Saga of Grettir", story: "Swam a winter fjord to fetch fire for his friends. Fought a dead man once, and was afraid of the dark ever after.", a: Y_OARS, na: 2u8, b: Y_HULL, nb: 2u8, by: CR_FISH, need: 5u64 }
+    CrewDef { name: "Egil Skallagrimsson", src: "Egil's Saga", story: "Killed his first man at six, over a ball game. Saved his own neck in York with a poem he wrote overnight.", a: Y_SPEAR, na: 2u8, b: Y_RAM, nb: 2u8, by: CR_KNOWN, need: 12u64 }
+    CrewDef { name: "Gudrid the Far-Traveller", src: "Saga of the Greenlanders", story: "Had a son in America five hundred years before Columbus. When she was old she went to Rome, mostly on foot.", a: Y_HULL, na: 3u8, by: CR_TALES, need: 20u64 }
+    CrewDef { name: "Freydis Eiriksdottir", src: "Saga of Erik the Red", story: "The men ran. She was pregnant, picked up a dead man's sword and turned around. Then the others ran.", a: Y_SPEAR, na: 4u8, by: CR_WARDENS, need: 2u64 }
+    CrewDef { name: "Leif Eiriksson", src: "Saga of the Greenlanders", story: "Bought the ship from Bjarni and went to look. Found grapes, or said he did.", a: Y_SAIL, na: 3u8, b: Y_OARS, nb: 2u8, by: CR_TALES, need: 35u64 }
+]
+
+/// How far along somebody is towards coming with you, and what it takes.
+pub fn crew_have(p: Progress, i: u64) -> u64 {
+    match CREWS[i].by {
+        CR_VOYAGES => p.voyages
+        CR_ISLES => ones(p.isles)
+        CR_TALES => ones(p.tales)
+        CR_FINDS => p.finds.count { n => n > 0u64 }
+        CR_KM => p.sailed / 1000u64
+        CR_RACES => p.races.count { t => t > 0u64 }
+        CR_SUNK => p.sunk
+        CR_KNOWN => ones(p.known)
+        CR_WARDENS => ones(p.wardens)
+        _ => p.fish.count { g => g > 0u64 }
+    }
+}
+pub fn crew_ready(p: Progress, i: u64) -> bool { crew_have(p, i) >= CREWS[i].need }
+/// Everyone who would come, one bit each.
+pub fn crew_all(p: Progress) -> u64 { let m: u64 = 0u64; for i in 0..CREW { if crew_ready(p, i) { m = m | (1u64 << i) } }; m }
+fn crew_ask(i: u64) -> str {
+    let n = CREWS[i].need
+    match CREWS[i].by {
+        CR_VOYAGES => "Come home from a voyage"
+        CR_ISLES => "Sight $n isles"
+        CR_TALES => "Read $n stones"
+        CR_FINDS => "Bring home $n different treasures"
+        CR_KM => "Sail $n kilometres"
+        CR_RACES => "Finish the race in $n seas"
+        CR_SUNK => "Send $n ships and serpents down"
+        CR_KNOWN => "Answer $n riddles"
+        CR_WARDENS => "Tame $n wardens"
+        _ => "Catch $n kinds of fish"
+    }
+}
+/// Puts somebody at an oar or lets them off. The last to sit down gives up the seat when it is full.
+pub fn take_oar(mut p: Progress, i: u64) {
+    if bit(p.crew, i) { p.crew = p.crew & ~(1u64 << i); return }
+    if crew_ready(p, i) && ones(p.crew) < SEATS { p.crew = p.crew | (1u64 << i) }
+}
+/// The ship as she sails: what the yard fitted and what the crew brings.
+pub fn fitted(p: Progress) -> [u8; 8] {
+    let y: [u8; 8] = [0u8; 8]
+    for i in 0..YARDS { y[i] = p.yard[i].to_u8() }
+    for i in 0..CREW {
+        if !bit(p.crew, i) || !crew_ready(p, i) { continue }
+        let c = CREWS[i]
+        y[c.a] = y[c.a] + c.na
+        if c.b < YARDS { y[c.b] = y[c.b] + c.nb }
+    }
+    // Past nine ranks the rules at sea run out of room.
+    for i in 0..YARDS { if y[i] > 9u8 { y[i] = 9u8 } }
+    y
+}
+fn crew_gift(i: u64) -> str {
+    let c = CREWS[i]
+    let a = "${YARD[c.a].name} +${c.na}"
+    if c.b >= YARDS { return a }
+    "$a, ${YARD[c.b].name} +${c.nb}"
+}
+
+fn crew_ui(mut a: App) {
+    let gap: f32 = 16.0
+    let cw = (a.u.w - 192.0 - 3.0 * gap) / 4.0
+    let ch: f32 = 190.0
+    for i in 0..CREW {
+        let x = 96.0 + (i % 4u64).to_f32() * (cw + gap)
+        let y = 292.0 + (i / 4u64).to_f32() * (ch + gap)
+        let ready = crew_ready(a.p, i)
+        let sat = bit(a.p.crew, i)
+        let (on, hit) = a.u.spot(540u64 + i, x, y, cw, ch)
+        a.u.edge(x, y, cw, ch, 4.0, if on { ink(0.13, 0.12, 0.13, 0.97) } else { PLATE }, if sat { GOLD_C } else if on { BONE_C } else { EDGE }, if sat { 2.2 } else { 1.4 })
+        a.u.text(F_HEAD, 28.0, x + 20.0, y + 38.0, CREWS[i].name, if ready { BONE_C } else { DIM_C.dim(0.8) })
+        if ready {
+            let _ = a.u.wrap(F_TEXT, 19.0, x + 20.0, y + 66.0, cw - 40.0, CREWS[i].story, BONE_C.dim(0.82), false)
+            a.u.text(F_TEXT, 17.0, x + 20.0, y + ch - 42.0, CREWS[i].src, DIM_C.dim(0.8))
+            a.u.text(F_BOLD, 20.0, x + 20.0, y + ch - 17.0, crew_gift(i), GOLD_C)
+            if sat { a.u.right(F_BOLD, 18.0, x + cw - 18.0, y + ch - 42.0, "Aboard", GOLD_C) }
+        } else {
+            let have = crew_have(a.p, i)
+            a.u.text(F_TEXT, 21.0, x + 20.0, y + 74.0, crew_ask(i), DIM_C)
+            a.u.fill(x + 20.0, y + ch - 34.0, cw - 40.0, 6.0, BONE_C.dim(0.14), BONE_C.dim(0.14))
+            let k = (cw - 40.0) * fmin(have.to_f32() / CREWS[i].need.to_f32(), 1.0)
+            a.u.fill(x + 20.0, y + ch - 34.0, k, 6.0, BONE_C.dim(0.7), BONE_C.dim(0.7))
+            a.u.right(F_BOLD, 19.0, x + cw - 20.0, y + ch - 46.0, "$have / ${CREWS[i].need}", DIM_C)
+        }
+        if hit { let was = a.p.crew; take_oar(mut a.p, i); if a.p.crew != was { a.dirty = true; a.say = SFX_BUY } }
+    }
+}

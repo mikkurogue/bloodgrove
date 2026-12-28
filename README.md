@@ -12,7 +12,7 @@ Your weapons swing on their own. You run, hop, surf downhill on your shield, cho
 
 Eight heroes, thirteen weapons that all evolve and never stop levelling, thirty two gifts, sixty three relics that stack, seven gods, four realms, eighteen kinds of foe, six guardians and jarls, a longship with thirty three upgrades and two hundred and thirty eight boasts to make true. If you die, your ghost waits for you in the next run.
 
-Then take the longship out. Five seas, sea monsters, races, thirty treasures to dig up, and thirty five rune stones that each tell a real Norse myth and say which old book it comes from. Every model, animation, sound and note of music is made in code.
+Then take the longship out. Five seas, sea monsters, races, thirty treasures to dig up, twelve people from the sagas to crew her, and thirty five rune stones that each tell a real Norse myth and say which old book it comes from. Every model, animation, sound and note of music is made in code.
 
 ## Play it
 

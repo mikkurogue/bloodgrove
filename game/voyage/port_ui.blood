@@ -7,8 +7,8 @@ fn chart_ui(mut a: App) {
     a.u.header("Set sail", "Seven stones in every sea. Read one and it is yours for good. $w of 70 wisdom so far.")
     a.u.right(F_HEAD, 46.0, a.u.w - 96.0, 122.0, "${a.p.silver}", ink(0.85, 0.87, 0.92, 1.0))
     a.u.right(F_BOLD, 20.0, a.u.w - 96.0, 150.0, "SILVER", DIM_C)
-    a.tabs(["The chart", "The shipyard"], 214.0)
-    if a.tab == 1u64 { yard_ui(mut a) } else {
+    a.tabs(["The chart", "The shipyard", "The crew"], 214.0)
+    if a.tab == 1u64 { yard_ui(mut a) } else if a.tab == 2u64 { crew_ui(mut a) } else {
         for i in 0..SEAS {
             let open = w >= SEA[i].wise
             let y = 300.0 + i.to_f32() * 118.0
@@ -51,7 +51,7 @@ fn chart_ui(mut a: App) {
         if a.p.races[i] > 0u64 { let t = a.p.races[i].to_f32() / 1000.0; a.u.right(F_BOLD, 22.0, x + cw - 26.0, 344.0, "Hugi's race, ${clock2(t)}", [DIM_C, ink(0.75, 0.5, 0.3, 1.0), ink(0.8, 0.82, 0.88, 1.0), GOLD_C][race_medal(i, t)]) }
         if open { a.u.text(F_TEXT, 21.0, x + 26.0, 300.0 + ch - 24.0, if bit(a.p.wardens, i) { "${SEA[i].warden} knows you now" } else { "Something here has not been met" }, DIM_C) }
     }
-    let x = a.u.hint(96.0, if a.u.pad { "A" } else { "Enter" }, if a.tab == 1u64 { "Buy" } else { "Cast off" })
+    let x = a.u.hint(96.0, if a.u.pad { "A" } else { "Enter" }, if a.tab == 1u64 { "Buy" } else if a.tab == 2u64 { "Bring along, ${ones(a.p.crew)} of 3 seats taken" } else { "Cast off" })
     let _ = a.u.hint(x, if a.u.pad { "B" } else { "Esc" }, "Back")
     if a.back { a.go(SC_TITLE) }
 }
@@ -226,7 +226,8 @@ fn home_ui(mut a: App) {
     a.u.plate(x2, top, w2, ph, PLATE, EDGE)
     a.u.text(F_HEAD, 34.0, x2 + 28.0, top + 54.0, "Brought home", GOLD_C)
     let y = top + 100.0
-    if a.landed.len() == 0u64 { a.u.text(F_TEXT, 24.0, x2 + 28.0, y, "Nothing but the smell.", DIM_C) }
+    if a.landed.len() == 0u64 && crew_all(a.p) == a.crewed { a.u.text(F_TEXT, 24.0, x2 + 28.0, y, "Nothing but the smell.", DIM_C) }
+    for i in 0..CREW { if crew_ready(a.p, i) && !bit(a.crewed, i) && y < top + ph - 70.0 { a.u.text(F_BOLD, 26.0, x2 + 28.0, y, CREWS[i].name, BONE_C); a.u.right(F_BOLD, 20.0, x2 + w2 - 26.0, y, "Crew", GOLD_C); a.u.text(F_TEXT, 21.0, x2 + 28.0, y + 27.0, "Wants to come along next time", DIM_C); y += 68.0 } }
     for id in a.landed { if y > top + ph - 70.0 { break }; a.u.text(F_BOLD, 26.0, x2 + 28.0, y, FIND[id].name, BONE_C); a.u.right(F_BOLD, 20.0, x2 + w2 - 26.0, y, if a.p.finds[id] == 1u64 { "New" } else { "Rank ${a.p.finds[id]}" }, GOLD_C); a.u.text(F_TEXT, 21.0, x2 + 28.0, y + 27.0, find_line(id, a.p.finds[id]), DIM_C); y += 68.0 }
     let x3 = x2 + w2 + 26.0
     a.u.plate(x3, top, w2, ph, PLATE, EDGE)

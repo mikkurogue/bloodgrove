@@ -85,6 +85,8 @@ pub struct Progress {
     finds: Vec<u64> = []
     worn: Vec<u64> = []
     yard: Vec<u64> = []
+    /// Who is at the oars, one bit each.
+    crew: u64 = 0u64
     /// Heaviest of each fish in grams, fastest race in each sea in milliseconds.
     fish: Vec<u64> = []
     races: Vec<u64> = []
@@ -340,6 +342,7 @@ pub fn save_text(p: Progress) -> str {
     line(mut o, "finds", p.finds.view_of())
     line(mut o, "worn", p.worn.view_of())
     line(mut o, "yard", p.yard.view_of())
+    line(mut o, "crew", [p.crew])
     line(mut o, "fish", p.fish.view_of())
     line(mut o, "races", p.races.view_of())
     for r in p.board { line(mut o, "score", [r.hero, r.time, r.kills, r.level, r.realm, r.wave, r.god, r.won, r.daily]) }
@@ -417,6 +420,7 @@ pub fn parse_save(text: str) -> Option<Progress> {
         else if w[0] == "finds" { fill(mut p.finds, v); for i in 0..FINDS { if p.finds[i] > FIND_MAX { p.finds[i] = FIND_MAX } } }
         else if w[0] == "worn" { for i in v { if i < FINDS && p.worn.len() < 3u64 && !p.worn.contains(i) { p.worn.push(i) } } }
         else if w[0] == "yard" { fill(mut p.yard, v); for i in 0..YARDS { if p.yard[i] > YARD[i].max.to_u64() { p.yard[i] = YARD[i].max.to_u64() } } }
+        else if w[0] == "crew" && n >= 1u64 { for i in 0..CREW { if bit(v[0], i) && ones(p.crew) < SEATS { p.crew = p.crew | (1u64 << i) } } }
         else if w[0] == "fish" { fill(mut p.fish, v) }
         else if w[0] == "races" { fill(mut p.races, v) }
         else if w[0] == "ghost" && n == 4u64 && v[1] < RELICS && v[2] < 60000u64 && v[3] < REALMS && (v[0] < HEROES || v[0] == 255u64) { p.ghost = v }

@@ -88,6 +88,7 @@ fn App.phase(mut a: App, name: str) {
         "hall" => { a.harbour(); a.go(SC_HALL) }
         "chart" => { a.harbour(); a.go(SC_CHART) }
         "yard" => { a.harbour(); a.go(SC_CHART); a.tab = 1u64; a.u.focus = 520u64 }
+        "crew" => { a.harbour(); a.go(SC_CHART); a.tab = 2u64; a.u.focus = 540u64 }
         "hoard" => { a.harbour(); a.go(SC_HOARD) }
         "tales" => { a.harbour(); a.go(SC_HOARD); a.tab = 1u64; a.u.focus = 700u64 }
         "catch" => { a.harbour(); a.go(SC_HOARD); a.tab = 2u64; a.u.focus = 800u64 }
@@ -157,6 +158,9 @@ fn rich_progress() -> Progress {
     p.wardens = 3u64
     for i in 0..21 { p.finds[i] = 1u64 + (i * 7u64) % 5u64 }
     p.worn = [5u64, 10u64, 16u64]
+    p.sailed = 31000u64
+    p.sunk = 44u64
+    p.crew = 2u64 + 256u64 + 1024u64
     for i in 0..6 { p.fish[i] = (FISH[i].big * 700.0).to_u64() }
     p.races = [16800u64, 20100u64, 25500u64, 0u64, 0u64]
     for i in 0..YARDS { p.yard[i] = i % 4u64 }
