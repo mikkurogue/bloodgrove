@@ -73,6 +73,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
     }
     if arg(args, "--site") is .Some(_) { a.tab = arg_n(args, "--site", 0u64) }
     if arg(args, "--ship") is .Some(_) { let r = arg_n(args, "--ship", 0u64); for h in 0..HALLS { a.p.halls[h] = fmin(HALL[h].max.to_f32(), r.to_f32()).to_u64() } }
+    if flag(args, "--sea") { a.sea_phase(args) }
     if flag(args, "--phase") { a.phase(arg(args, "--phase") ?? "") }
 }
 pub fn trace_line(s: Sim) -> str { "t=${s.time.to_u64()} realm=${s.realm} kills=${s.kills} lvl=${s.level} hp=${s.hp.to_u64()} foes=${s.foes.len()} jarls=${s.jarls} evo=${s.evolutions} dealt=${s.dealt_all.to_u64()} wave=${s.wave} digest=${digest(s)}" }
@@ -83,6 +84,11 @@ fn App.phase(mut a: App, name: str) {
         "title" => a.harbour()
         "heroes" => { a.harbour(); a.go(SC_HEROES) }
         "hall" => { a.harbour(); a.go(SC_HALL) }
+        "chart" => { a.harbour(); a.go(SC_CHART) }
+        "yard" => { a.harbour(); a.go(SC_CHART); a.tab = 1u64; a.u.focus = 520u64 }
+        "hoard" => { a.harbour(); a.go(SC_HOARD) }
+        "tales" => { a.harbour(); a.go(SC_HOARD); a.tab = 1u64; a.u.focus = 700u64 }
+        "catch" => { a.harbour(); a.go(SC_HOARD); a.tab = 2u64; a.u.focus = 800u64 }
         "boasts" => { a.harbour(); a.go(SC_BOASTS) }
         "codex" => { a.harbour(); a.go(SC_CODEX) }
         "settings" => { a.harbour(); a.go(SC_SET) }
@@ -104,8 +110,53 @@ fn App.phase(mut a: App, name: str) {
         _ => {}
     }
 }
+/// --sea N [--at what] [--warp SECS]: a voyage, already under way or already ashore.
+fn App.sea_phase(mut a: App, args: [str]) needs { engine.Engine } {
+    let n = arg_n(args, "--sea", 0u64) % SEAS
+    let at = arg(args, "--at") ?? ""
+    a.p.known = a.p.known | ((1u64 << 34u64) - 1u64)
+    a.p.tales = a.p.known
+    a.seed = arg_n(args, "--seed", 1u64)
+    a.cast_off(n)
+    if !flag(args, "--rich") { a.p.known = 0u64; a.p.tales = 0u64; a.q.tales = 0u64; a.q.known = 0u64 }
+    a.v.banners.clear()
+    a.q.level = arg_n(args, "--wrath", 0u64)
+    let i = arg_n(args, "--isle", 0u64) % ISLES
+    let o = a.q.isles[i]
+    match at {
+        "warden" => { a.q.x = a.q.den.x - 26.0; a.q.z = a.q.den.z; a.q.face = 0.0 }
+        "race" => { let g = a.q.gates[0]; let h = a.q.gates[1]; a.q.face = atan2(h.z - g.z, h.x - g.x); a.q.x = g.x - cos(a.q.face) * 16.0; a.q.z = g.z - sin(a.q.face) * 16.0 }
+        "off" => { a.q.x = o.x - (o.r + 40.0); a.q.z = o.z; a.q.face = 0.2 }
+        "isle" | "tale" | "stone" | "secret" => { let b = atan2(o.sz - o.z, o.sx - o.x); a.q.x = o.x + cos(b) * (o.r * 1.2 + 6.0); a.q.z = o.z + sin(b) * (o.r * 1.2 + 6.0); a.q.v = 0.0; a.q.near = NR_LAND; a.q.near_i = i; a.q.act(mut a.s); if at != "isle" { a.s.px = if at == "secret" { o.dx + 3.0 } else { o.sx + 2.0 }; a.s.pz = if at == "secret" { o.dz + 1.0 } else { o.sz + 1.0 } }; if at == "tale" { a.q.near = NR_STONE; a.q.act(mut a.s) } }
+        "quiz" => { a.q.on = 6u64; a.q.tales = 127u64; a.q.begin_quiz() }
+        "find" => a.q.give(arg_n(args, "--find", 0u64) % FINDS)
+        "fish" => { a.q.near = NR_FISH; a.q.near_i = 0u64; a.q.act(mut a.s) }
+        "edge" => { a.q.x = SEA_R - 24.0; a.q.z = 0.0; a.q.face = 1.2 }
+        "home" => { a.q.haul = [0u64, 7u64]; a.q.hold = 320.0; a.q.kept = 1.0; a.q.far = 3400.0; a.dock(); a.end_t = 2.0 }
+        "sunk" => { a.q.hp = 1.0; a.q.hurt(9.0, 0u64) }
+        _ => {}
+    }
+    mirror_if(mut a.s, a.q)
+    for _ in 0..arg_n(args, "--warp", 0u64) * TICKS { a.sea_tick(sea_bot(a.q, a.s)); if a.q.talk != TK_NONE { a.q.talk = TK_NONE }; a.v.parts.clear(); a.v.chunks.clear() }
+    for _ in 0..60 { a.v.aboard = a.q.mode != SM_ASHORE; a.v.update(a.s, DT, 1.0) }
+    if a.q.mode != SM_ASHORE { a.v.yaw = a.q.face } else { a.v.yaw = atan2(a.q.isles[a.q.on].z - a.s.pz, a.q.isles[a.q.on].x - a.s.px) }
+    for _ in 0..60 { a.v.update(a.s, DT, 1.0) }
+    a.v.intro = 0.0
+}
+fn mirror_if(mut s: Sim, q: Sea) { if q.mode != SM_ASHORE { mirror(mut s, q) } }
+
 fn rich_progress() -> Progress {
     let p = new_progress()
+    p.voyages = 14u64
+    p.tales = (1u64 << 24u64) - 1u64
+    p.known = 65535u64
+    p.isles = (1u64 << 27u64) - 1u64
+    p.wardens = 3u64
+    for i in 0..21 { p.finds[i] = 1u64 + (i * 7u64) % 5u64 }
+    p.worn = [5u64, 10u64, 16u64]
+    for i in 0..6 { p.fish[i] = (FISH[i].big * 700.0).to_u64() }
+    p.races = [16800u64, 20100u64, 25500u64, 0u64, 0u64]
+    for i in 0..YARDS { p.yard[i] = i % 4u64 }
     for q in 0..62 { p.have[q] = QUEST[q].need; quest_reward(mut p, q) }
     for q in 62..QUESTS { p.have[q] = QUEST[q].need * hash01(q) * 0.9 }
     p.silver = 1240u64
@@ -158,14 +209,14 @@ fn run_shot(args: [str], path: str) needs { std.sys.Stdio, engine.Engine } {
     }
     if arg(args, "--focus") is .Some(_) { a.u.focus = arg_n(args, "--focus", 0u64) }
     if a.screen == SC_HEROES && arg(args, "--hero") is .Some(_) { a.p.hero = arg_n(args, "--hero", 0u64) % HEROES; a.u.focus = 200u64 + a.p.hero }
-    if !a.ashore() { a.v.t = 6.0; a.hub_camera(0.0) }
+    if !a.ashore() && !a.at_sea() { a.v.t = 6.0; a.hub_camera(0.0) }
     let n = arg_n(args, "--burst", 1u64)
     let every = arg_n(args, "--every", 4u64)
     // Two quiet frames first, so layouts that depend on focus have settled.
     let r0 = a.draw(w.to_f32(), h.to_f32())
     for i in 0..n {
         if i > 0u64 || n > 1u64 {
-            for _ in 0..every { if a.screen == SC_PLAY { let inp = bot_think(a.s, mut a.b); a.v.t += DT; a.step(inp); a.v.update(a.s, DT, 1.0); if a.s.mode == .Cards { a.card_t += DT } } else { a.v.t += DT; a.end_t += DT } }
+            for _ in 0..every { if a.screen == SC_PLAY { let inp = bot_think(a.s, mut a.b); a.v.t += DT; a.step(inp); a.v.update(a.s, DT, 1.0); if a.s.mode == .Cards { a.card_t += DT } } else if a.screen == SC_SEA { a.v.t += DT; a.u.t += DT; let inp = sea_bot(a.q, a.s); a.sea_tick(inp); a.v.sea_air(a.s, a.q, DT); a.v.yaw += turn(a.v.yaw, a.q.face) * 0.012; a.v.update(a.s, DT, 1.0) } else { a.v.t += DT; a.end_t += DT } }
         }
         let r1 = a.draw(w.to_f32(), h.to_f32())
         if r0 != 0i32 || r1 != 0i32 { say("frame $r1: ${engine_error()}") }
@@ -297,7 +348,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     engine.Engine.quality(q.msaa, q.shadow, q.scale, if set.vsync { 1u32 } else { 0u32 })
     if set.mode == 2u64 { engine.Engine.window(2u32, size[0], size[1]) }
     a.harbour()
-    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero", "--seed", "--first", "--heat", "--daily", "--all", "--showcase"].any { k => flag(args, k) }
+    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero", "--seed", "--first", "--heat", "--daily", "--all", "--showcase", "--sea"].any { k => flag(args, k) }
     if a.bot || asked { a.prepare(args) }
     a.hub_camera(0.0)
     let until = arg_n(args, "--exit-after", 0u64).to_f32()
@@ -326,9 +377,9 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
         a.u.nx = if a.bind == 0u64 { a.pad.nx } else { 0.0 }
         a.u.ny = if a.bind == 0u64 { a.pad.ny } else { 0.0 }
         a.u.pad = a.pad.pad
-        if a.screen == SC_SET { a.key_names() }
+        if a.screen == SC_SET || a.screen == SC_SEA { a.key_names() }
         a.update(dt)
-        let want = a.screen == SC_PLAY && a.s.mode != .Cards && a.pad.focus && !a.bot
+        let want = ((a.screen == SC_PLAY && a.s.mode != .Cards) || (a.screen == SC_SEA && !a.hove && a.q.talk != TK_QUIZ)) && a.pad.focus && !a.bot
         if want != locked { locked = want; engine.Engine.mouse_lock(if want { 1u32 } else { 0u32 }) }
         if a.window {
             a.window = false
@@ -347,10 +398,10 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
             }
         } else { engine.Engine.sleep(20000000u64) }
         a.snd.menu(a.say)
-        a.snd.update(a.s, if !a.ashore() { 0u64 } else if a.screen == SC_PLAY && a.s.mode != .Cards { 1u64 } else { 2u64 }, a.cam, a.p.set, a.pad.focus, dt)
+        a.snd.update(a.s, if !a.ashore() && !a.at_sea() { 0u64 } else if a.screen == SC_SEA || a.screen == SC_PLAY && a.s.mode != .Cards { 1u64 } else { 2u64 }, a.cam, a.p.set, a.pad.focus, dt)
         if a.v.rumble_lo + a.v.rumble_hi > 0.0 { if a.p.set.rumble && a.pad.pad { engine.Engine.rumble(a.v.rumble_lo, a.v.rumble_hi, 140u32) }; a.v.rumble_lo = 0.0; a.v.rumble_hi = 0.0 }
         // Unlocks are written the moment they matter and never in the middle of a fight's frame budget twice.
-        if a.dirty && (a.screen != SC_PLAY || a.s.mode == .Cards) { a.dirty = false; if !store_progress(a.dir, a.p) { a.note = "The save could not be written. Check that the disk is not full." } }
+        if a.dirty && ((a.screen != SC_PLAY && a.screen != SC_SEA) || a.s.mode == .Cards || a.q.talk == TK_TALE) { a.dirty = false; if !store_progress(a.dir, a.p) { a.note = "The save could not be written. Check that the disk is not full." } }
         if flag(args, "--trace") && frame % 120u64 == 0u64 { say("${a.fps.to_u64()} fps on ${shown[3].to_u64()} Hz, gpu ${ms(engine.Engine.gpu_ns())} ms, ${trace_line(a.s)}") }
         let cap = CAPS[a.p.set.cap]
         if cap > 0u64 { let spent = engine.Engine.now() - now; let whole = 1000000000u64 / cap; if spent < whole { engine.Engine.sleep(whole - spent) } }

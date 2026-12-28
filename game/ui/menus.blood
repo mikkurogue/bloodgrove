@@ -14,16 +14,18 @@ fn title_ui(mut a: App) {
     let rn = [11u64, 19u64, 22u64, 22u64, 23u64, 6u64, 4u64, 22u64, 7u64, 18u64]
     for i in 0..10 { a.u.rune(rn[i], x + 14.0 + i.to_f32() * 46.0, 286.0, 22.0, 2.4, RED_C) }
     a.u.text(F_TEXT, 27.0, x, 344.0, "The dead have the hill. You have an axe.", DIM_C)
-    let list = ["Hunt", "Daily hunt", "The longship", "Boasts", "Codex", "Settings", "Leave"]
-    for i in 0..7 {
-        if a.u.entry(100u64 + i, x - 24.0, 392.0 + i.to_f32() * 66.0, 470.0, list[i], 42.0) {
+    let list = ["Hunt", "Set sail", "Daily hunt", "The longship", "The hoard", "Boasts", "Codex", "Settings", "Leave"]
+    for i in 0..9 {
+        if a.u.entry(100u64 + i, x - 24.0, 376.0 + i.to_f32() * 58.0, 470.0, list[i], 37.0) {
             match i {
                 0 => a.go(SC_HEROES)
-                1 => { a.daily = true; a.start() }
-                2 => a.go(SC_HALL)
-                3 => a.go(SC_BOASTS)
-                4 => a.go(SC_CODEX)
-                5 => a.go(SC_SET)
+                1 => a.go(SC_CHART)
+                2 => { a.daily = true; a.start() }
+                3 => a.go(SC_HALL)
+                4 => a.go(SC_HOARD)
+                5 => a.go(SC_BOASTS)
+                6 => a.go(SC_CODEX)
+                7 => a.go(SC_SET)
                 _ => a.quit = true
             }
         }
@@ -31,9 +33,11 @@ fn title_ui(mut a: App) {
     let day = daily_seed(a.day)
     let who = HERO[day % HEROES].name.clone()
     let note = match a.u.focus {
-        101 => "Everyone gets the same hunt today, with $who. Everything is unlocked for it."
-        102 => "${a.p.silver} silver to spend on new choices."
-        103 => "${a.p.done.count { q => q != 0u64 }} of ${QUESTS} done."
+        101 => if a.p.voyages == 0u64 { "The ship floats. Five seas, thirty-five carved stones, and something asleep in each." } else { "${a.p.voyages} voyages, ${wisdom(a.p)} of 70 wisdom." }
+        102 => "Everyone gets the same hunt today, with $who. Everything is unlocked for it."
+        103 => "${a.p.silver} silver to spend on new choices."
+        104 => "${a.p.finds.count { n => n > 0u64 }} of 30 treasures found. Wear three into a hunt."
+        105 => "${a.p.done.count { q => q != 0u64 }} of ${QUESTS} done."
         _ => if a.p.runs > 0u64 { "${a.p.runs} hunts, ${big_n(a.p.kills.to_f32())} slain, ${a.p.wins} bridges crossed." } else { "" }
     }
     a.u.text(F_TEXT, 23.0, x, h - 92.0, note, DIM_C)

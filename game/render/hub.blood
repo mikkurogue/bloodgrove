@@ -26,7 +26,7 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64, all: bo
     let (r, _) = ship_rank(p)
     // The hero camera swings round the fire, and on that side it would stand inside the hull.
     if hyp(v.eye.x + SHIP_X, v.eye.z + SHIP_Z) > 7.0 {
-        draw_ship(mut f, v3(-SHIP_X, ground_h(s, -SHIP_X, -SHIP_Z) - 0.05, -SHIP_Z), basis(-0.35).roll(0.07), t, r)
+        draw_ship(mut f, v3(-SHIP_X, ground_h(s, -SHIP_X, -SHIP_Z) - 0.05, -SHIP_Z), basis(-0.35).roll(0.07), t, r, 0u8, 0.0)
         // Moonlight on her near side, so she reads against the trees.
         f.light(v3(-SHIP_X + 4.0, g + 5.5, -SHIP_Z + 5.0), 15.0, rgb(0.75, 0.85, 1.0), 3.2)
     }
@@ -44,7 +44,8 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64, all: bo
     }
 }
 /// The ship grows with every rank she earns: a bare boat, then shields, a dragon, lanterns, gold, a second sail's worth of pennants.
-fn draw_ship(mut f: Frame, p: V3, b0: Basis, t: f32, rank: u64) {
+/// `flag` is whose she is: 0 ours, 1 the draugr's, 2 Naglfar. `pull` is how hard they row and how full the sail stands.
+fn draw_ship(mut f: Frame, p: V3, b0: Basis, t: f32, rank: u64, flag: u8, pull: f32) {
     let wood = rgb(0.4, 0.26, 0.16)
     let big = 0.7 + 0.075 * rank.to_f32()
     let b = Basis { fw: b0.fw.scale(big), up: b0.up.scale(big), sd: b0.sd.scale(big) }
@@ -62,7 +63,7 @@ fn draw_ship(mut f: Frame, p: V3, b0: Basis, t: f32, rank: u64) {
             f.painted(P_SHIELD, c, Basis { fw: b.fw, up: out, sd: b.up.scale(-sg) }, 0.72, if rank >= 4u64 && i % 2u64 == 1u64 { rgb(0.95, 0.72, 0.28) } else if i % 2u64 == 0u64 { rgb(0.8, 0.16, 0.12) } else { rgb(0.9, 0.84, 0.7) }, 0.0)
         }
         // Oars, run out once there is a crew to pull them.
-        if rank >= 1u64 { for i in 0..rank + 2u64 { let x = (i.to_f32() - (rank + 1u64).to_f32() * 0.5) * 0.95; f.tube(b.at(p, x, 1.0, 0.7 * sg), b.at(p, x - 0.5, 0.05, 3.1 * sg), 0.045 * big, 0.04 * big, wood.mul(1.3), 0.0, 0.0, 0.0); f.obox(b.at(p, x - 0.52, -0.02, 3.2 * sg), b.roll(-0.37 * sg), 0.12, 0.03, 0.36, wood.mul(1.2), 0.0, 0.0) } }
+        if rank >= 1u64 { for i in 0..rank + 2u64 { let x = (i.to_f32() - (rank + 1u64).to_f32() * 0.5) * 0.95; let sw = 0.55 * sin(t * 4.2) * clamp(pull, 0.0, 1.0); let dip = 0.3 * cos(t * 4.2) * clamp(pull, 0.0, 1.0); f.tube(b.at(p, x, 1.0, 0.7 * sg), b.at(p, x - 0.5 + sw, 0.05 + dip, 3.1 * sg), 0.045 * big, 0.04 * big, wood.mul(1.3), 0.0, 0.0, 0.0); f.obox(b.at(p, x - 0.52 + sw, -0.02 + dip, 3.2 * sg), b.roll(-0.37 * sg), 0.12, 0.03, 0.36, wood.mul(1.2), 0.0, 0.0) } }
         if rank >= 3u64 { let l = b.at(p, (if side == 0u64 { 4.3 } else { -4.3 }), 2.5, 0.0); f.tube(b.at(l, 0.0, -1.0, 0.0), b.at(l, 0.0, 0.35, 0.0), 0.05, 0.04, IRON, 0.0, 0.0, 0.0); f.glowball(l, 0.14 * big, rgb(1.0, 0.62, 0.24), 2.4); if side == 0u64 { f.light(l, 9.0, rgb(1.0, 0.6, 0.25), 2.2) } }
     }
     // Loot, stacked amidships. It has to go somewhere.
@@ -81,10 +82,11 @@ fn draw_ship(mut f: Frame, p: V3, b0: Basis, t: f32, rank: u64) {
         f.cloth(7u64, 2u64, rgb(0.95, 0.7, 0.24), rgb(0.72, 0.12, 0.1), 1u64, 0.0)
     }
     if rank >= 6u64 { for k in 0..5 { f.glyph(k, b.at(p, -2.4 + 1.2 * k.to_f32(), 0.75, 1.47), b.fw, b.up, 0.34, 0.03, rgb(0.4, 0.9, 1.0), 2.2) } }
-    // The sail, half furled and restless.
+    // The sail, half furled and restless. Pulled up onto the beach she carries none.
+    if pull < 0.0 { return }
     f.vw.clear()
-    for r in 0..6 { for c in 0..9 { let u = c.to_f32() / 8.0 * 2.0 - 1.0; let w = r.to_f32() / 5.0; let belly = sin(w * PI) * (0.7 + 0.14 * sin(t * 1.3 + u * 2.0)) * (1.0 - u * u * 0.6); f.vw.push(b.at(p, 0.3 + belly, 6.15 - w * 3.3 + 0.1 * sin(t * 2.0 + u * 3.0) * w, u * (2.6 - 0.25 * w))) } }
-    f.cloth(9u64, 6u64, if rank == 0u64 { rgb(0.72, 0.66, 0.54) } else if rank >= 6u64 { rgb(0.16, 0.13, 0.2) } else { rgb(0.74, 0.14, 0.11) }, if rank >= 4u64 { rgb(0.95, 0.72, 0.3) } else { rgb(0.88, 0.82, 0.7) }, 99u64, 0.0)
+    for r in 0..6 { for c in 0..9 { let u = c.to_f32() / 8.0 * 2.0 - 1.0; let w = r.to_f32() / 5.0; let belly = sin(w * PI) * (0.7 + 0.75 * pull + 0.14 * sin(t * 1.3 + u * 2.0)) * (1.0 - u * u * 0.6); f.vw.push(b.at(p, 0.3 + belly, 6.15 - w * 3.3 + 0.1 * sin(t * 2.0 + u * 3.0) * w, u * (2.6 - 0.25 * w))) } }
+    f.cloth(9u64, 6u64, if flag == 1u8 { rgb(0.13, 0.2, 0.17) } else if flag == 2u8 { rgb(0.52, 0.49, 0.36) } else if rank == 0u64 { rgb(0.72, 0.66, 0.54) } else if rank >= 6u64 { rgb(0.16, 0.13, 0.2) } else { rgb(0.74, 0.14, 0.11) }, if rank >= 4u64 { rgb(0.95, 0.72, 0.3) } else { rgb(0.88, 0.82, 0.7) }, 99u64, 0.0)
     for k in 0..2 { let z: f32 = if k == 0u64 { 2.6 } else { -2.6 }; f.tube(b.at(p, 0.2, 6.2, z), b.at(p, -3.4, 1.4, z * 0.42), 0.02, 0.02, rope, 0.0, 0.0, 0.0) }
     f.tube(top, b.at(p, 4.9, 2.6, 0.0), 0.02, 0.02, rope, 0.0, 0.0, 0.0)
     f.tube(top, b.at(p, -4.9, 2.4, 0.0), 0.02, 0.02, rope, 0.0, 0.0, 0.0)

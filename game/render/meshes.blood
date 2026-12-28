@@ -107,26 +107,51 @@ fn load(slot: u64, m: Mesh) -> bool needs { engine.Engine } { engine.Engine.mesh
 
 pub fn load_meshes() -> bool needs { engine.Engine } {
     load(M_CHUNK, m_rock(4u64, 0.4, 7u64, 5u64)) && load(M_SPHERE, m_sphere(18u64, 30u64)) && load(M_SPHERE_LO, m_sphere(9u64, 16u64)) && load(M_TUBE, m_tube(24u64, 1.0)) && load(M_TUBE_LO, m_tube(12u64, 1.0)) && load(M_BOX, m_box())
-        && load(M_CONE, m_tube(18u64, 0.0)) && load(M_GEM, m_gem()) && engine.Engine.models(M_PARTS.to_i32()) == (MODELS * 3u64).to_i32()
+        && load(M_CONE, m_tube(18u64, 0.0)) && load(M_GEM, m_gem()) && load(M_SEA, m_sea()) && engine.Engine.models(M_PARTS.to_i32()) == (MODELS * 3u64).to_i32()
 }
 
 /// Sends the realm's ground to the engine, triangle for triangle what the simulation walks on.
 pub fn load_terrain(s: Sim) -> bool needs { engine.Engine } {
+    let n = s.hn
+    let half = (n - 1u64).to_f32() * HS * 0.5
     let m = Mesh {}
-    for iz in 0..HN { for ix in 0..HN {
-        let x = ix.to_f32() * HS - HW
-        let z = iz.to_f32() * HS - HW
-        let l = s.hgrid[iz * HN + (if ix > 0u64 { ix - 1u64 } else { ix })]
-        let r = s.hgrid[iz * HN + (if ix + 1u64 < HN { ix + 1u64 } else { ix })]
-        let u = s.hgrid[(if iz > 0u64 { iz - 1u64 } else { iz }) * HN + ix]
-        let d = s.hgrid[(if iz + 1u64 < HN { iz + 1u64 } else { iz }) * HN + ix]
-        let _ = m.at(v3(x, s.hgrid[iz * HN + ix], z), v3(l - r, 2.0 * HS, u - d).norm(), hash01(iz * 911u64 + ix * 37u64))
+    for iz in 0..n { for ix in 0..n {
+        let x = ix.to_f32() * HS - half
+        let z = iz.to_f32() * HS - half
+        let l = s.hgrid[iz * n + (if ix > 0u64 { ix - 1u64 } else { ix })]
+        let r = s.hgrid[iz * n + (if ix + 1u64 < n { ix + 1u64 } else { ix })]
+        let u = s.hgrid[(if iz > 0u64 { iz - 1u64 } else { iz }) * n + ix]
+        let d = s.hgrid[(if iz + 1u64 < n { iz + 1u64 } else { iz }) * n + ix]
+        let _ = m.at(v3(x, s.hgrid[iz * n + ix], z), v3(l - r, 2.0 * HS, u - d).norm(), hash01(iz * 911u64 + ix * 37u64))
     } }
-    for iz in 0..HN - 1u64 { for ix in 0..HN - 1u64 {
-        let a = (iz * HN + ix).to_u32()
-        let n = HN.to_u32()
-        for q in [a, a + n + 1u32, a + 1u32, a, a + n, a + n + 1u32] { m.i.push(q) }
+    for iz in 0..n - 1u64 { for ix in 0..n - 1u64 {
+        let a = (iz * n + ix).to_u32()
+        let w = n.to_u32()
+        for q in [a, a + w + 1u32, a + 1u32, a, a + w, a + w + 1u32] { m.i.push(q) }
     } }
-    engine.Engine.heights(s.hgrid.view_of(), HN.to_u32())
-    load(M_TERRAIN, m)
+    engine.Engine.heights(s.hgrid.view_of(), n.to_u32())
+    // The sea floor is a bigger mesh and keeps a place of its own, so neither ever has to move.
+    load(if s.swell > 0.0 { M_SEABED } else { M_TERRAIN }, m)
+}
+
+/// The sea: rings of corners around the ship, close together near her and a mile apart at the horizon.
+fn m_sea() -> Mesh {
+    let m = Mesh {}
+    let segs: u64 = 200u64
+    let rings: u64 = 150u64
+    let _ = m.at(v3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), 1.0)
+    let r: f32 = 0.7
+    for _ in 0..rings {
+        for k in 0..segs { let a = k.to_f32() / segs.to_f32() * TAU; let _ = m.at(v3(cos(a) * r, 0.0, sin(a) * r), v3(0.0, 1.0, 0.0), 1.0) }
+        r += fmax(0.7, r * 0.043)
+    }
+    let n = segs.to_u32()
+    for k in 0..segs { let i = k.to_u32(); for q in [0u32, 1u32 + (i + 1u32) % n, 1u32 + i] { m.i.push(q) } }
+    for q in 0..rings - 1u64 { for k in 0..segs {
+        let i = k.to_u32()
+        let a = 1u32 + q.to_u32() * n + i
+        let b = 1u32 + q.to_u32() * n + (i + 1u32) % n
+        for e in [a, b, a + n, b, b + n, a + n] { m.i.push(e) }
+    } }
+    m
 }

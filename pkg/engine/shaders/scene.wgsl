@@ -21,6 +21,7 @@ fn inst_pos(i: Inst, lp0: vec3<f32>) -> vec3<f32> {
     w.x += (F.wind.x * (0.7 + 0.5 * sin(ph)) + 0.35 * sin(ph * 2.3 + w.y)) * k;
     w.z += (F.wind.y * (0.7 + 0.5 * sin(ph)) + 0.35 * cos(ph * 2.1 + w.y)) * k;
   }
+  if (i.par.w == 6.0) { w.y = wave(w.xz, height(w.xz)).x; }
   return w;
 }
 @vertex fn vs_inst(@location(0) p: vec3<f32>, @location(1) n: vec3<f32>, @location(2) aux: vec2<f32>, @builtin(instance_index) ii: u32) -> VO {
@@ -71,7 +72,54 @@ fn sculpted(v: VO, m: i32, sn: vec3<f32>, grain: f32, eyev: vec3<f32>) -> vec3<f
   let hit = clamp(v.par.y, 0.0, 1.0);
   return c + (vec3(0.5, 0.42, 0.34) * pow(max(1.0 - abs(dot(s.n, eyev)), 0.0), 2.0) + c * 0.35) * hit;
 }
+// The sea. Opaque, but it works out the bottom for itself, so the shallows are clear and the deep is not.
+fn water(wp: vec3<f32>) -> vec3<f32> {
+  let p = wp.xz; let t = F.shockp[4].w; let ev = F.eye.xyz - wp; let dist = length(ev); let v = ev / dist;
+  let g = height(p); let w = wave(p, g); let depth = max(w.x - g, 0.0);
+  let near = 1.0 / (1.0 + dist * 0.022);
+  let q1 = p * 0.55 + vec2(t * 0.55, t * 0.3); let q2 = p * 1.7 - vec2(t * 0.4, t * 0.9); let e = 0.12;
+  let r1 = vec2(vnoise(q1 + vec2(e, 0.0)) - vnoise(q1 - vec2(e, 0.0)), vnoise(q1 + vec2(0.0, e)) - vnoise(q1 - vec2(0.0, e))) / (2.0 * e);
+  let r2 = vec2(vnoise(q2 + vec2(e, 0.0)) - vnoise(q2 - vec2(e, 0.0)), vnoise(q2 + vec2(0.0, e)) - vnoise(q2 - vec2(0.0, e))) / (2.0 * e);
+  let n = normalize(vec3(-w.y - (r1.x * 0.13 + r2.x * 0.1) * near, 1.0, -w.z - (r1.y * 0.13 + r2.y * 0.1) * near));
+  let sh = shadow_at(wp, vec3(0.0, 1.0, 0.0));
+  let sun = F.suncol.rgb * F.sun.w; let l = max(dot(n, F.sun.xyz), 0.0);
+  let lit = F.amb_up.rgb + sun * (0.25 + 0.4 * l) * mix(0.35, 1.0, sh);
+  let deepc = vec3(F.shockp[3].zw, F.shockp[4].z);
+  let crest = smoothstep(0.1, 1.5, w.x / max(F.shockp[0].z, 0.1));
+  // Light comes through the tops of the waves when the sun is behind them.
+  let through = pow(max(dot(-v, F.sun.xyz), 0.0), 2.0) * 0.7 + 0.25;
+  var body = deepc * lit * (1.6 + 1.6 * vnoise(p * 0.03)) + deepc * vec3(0.9, 1.5, 1.25) * sun * crest * through * 1.5;
+  let caustic = pow(vnoise(p * 1.1 + vec2(t * 0.5, sin(t * 0.4))) * vnoise(p * 1.4 - vec2(t * 0.35, t * 0.2)) * 2.2, 2.0);
+  let sand = vec3(0.3, 0.26, 0.18) * lit * (0.75 + 0.7 * caustic * sh);
+  body = mix(mix(sand, sand * vec3(0.3, 0.95, 0.9), clamp(depth * 0.45, 0.0, 1.0)), body, 1.0 - exp(-max(depth - 0.15, 0.0) * 0.42));
+  let fr = 0.03 + 0.97 * pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 4.5);
+  var r = reflect(-v, n); r.y = abs(r.y) + 0.03;
+  let sky = mix(sky_color(normalize(r)), F.skyhor.rgb, F.skyhor.a * 0.35);
+  var c = mix(body, min(sky, vec3(1.1)), min(fr, 0.72));
+  let h = normalize(F.sun.xyz + v); let nh = max(dot(n, h), 0.0);
+  c += sun * sh * (pow(nh, 420.0) * 1.5 + pow(nh, 70.0) * 0.06);
+  c += point_lights(wp, n, 0.5) * (0.05 + deepc * 2.0);
+  // Foam: along the shore, on the crests, behind the ship and round the whirlpools. Drawn as torn lace, never as fog.
+  let lace = vnoise(p * 0.9 + r1 * 0.2) * 0.55 + vnoise(p * 2.3 - vec2(t * 0.25, 0.0)) * 0.3 + vnoise(p * 5.1 + vec2(0.0, t * 0.3)) * 0.15;
+  var f = smoothstep(1.0, 0.0, depth / (0.75 + 0.35 * sin(t * 0.9 + p.x * 0.12 + p.y * 0.09))) * 0.8;
+  f = max(f, smoothstep(1.3, 0.8, depth) * smoothstep(0.75, 1.0, sin(depth * 5.0 + t * 1.6)) * 0.62);
+  f = max(f, smoothstep(0.85, 1.5, w.x / max(F.shockp[0].z, 0.1)) * smoothstep(0.48, 0.72, vnoise(p * 0.12 + t * 0.05)) * 0.55 * near);
+  for (var k = 0; k < 15; k++) {
+    let a = F.bend[k]; let b = F.bend[k + 1]; if (b.w <= 0.0) { break; }
+    let ab = b.xz - a.xz; let u = clamp(dot(p - a.xz, ab) / max(dot(ab, ab), 0.01), 0.0, 1.0); let d = distance(p, a.xz + ab * u);
+    let wd = mix(a.w, b.w, u); let age = (f32(k) + u) / 13.0; let s = mix(a.y, b.y, u);
+    f = max(f, (smoothstep(wd * 0.35, 0.0, abs(d - wd)) * 0.75 + smoothstep(wd * 0.8, 0.0, d) * 0.48 * (1.0 - age)) * (1.0 - age * age) * s);
+  }
+  for (var i = 0; i < i32(F.shockp[0].w); i++) {
+    let d = p - F.shockp[i + 1].zw; let m = length(d);
+    if (m < 18.0) { let arm = sin(atan2(d.y, d.x) * 3.0 + m * 0.75 + t * 3.2 + 6.0 / (m * 0.2 + 0.6)); f = max(f, smoothstep(0.1, 0.95, arm) * smoothstep(18.0, 9.0, m) * 0.85); c *= mix(0.25, 1.0, smoothstep(0.0, 6.0, m)); }
+  }
+  let foam = smoothstep(1.0 - f, 1.0 - f + 0.16, lace + 0.12) * step(0.02, f);
+  c = mix(c, vec3(0.78, 0.84, 0.86) * (F.amb_up.rgb * 1.3 + sun * 0.42 * mix(0.4, 1.0, sh) * (0.5 + 0.6 * l)), foam * 0.92);
+  return c;
+}
 @fragment fn fs_inst(v: VO) -> @location(0) vec4<f32> {
+  if (v.par.w == 6.0) { return vec4(fog_apply(water(v.wp), v.wp), 1.0); }
   let gr = GRAIN[clamp(i32(v.par.w + 0.5) - 10, 0, 7)];
   let near = clamp(1.4 - distance(F.eye.xyz, v.wp) / 20.0, 0.0, 1.0);
   var grain = 0.5;
@@ -163,6 +211,7 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
   var h = F.gcol1.a * (0.45 + 0.75 * r2.y) * (0.6 + 0.8 * clump) * fade * (1.0 - m.b * 0.8) * (1.0 - m.g);
   if (h < 0.03) { return o; }
   let y0 = height(p);
+  if (at_sea() && y0 < 1.15 + 0.3 * r2.y) { return o; }
   let t = f32(vi / 2u) / 3.0; let sd = select(-1.0, 1.0, (vi & 1u) == 1u);
   let ang = r.x * 6.283; let ax = vec2(cos(ang), sin(ang));
   // Always turn a little toward the camera so blades never vanish edge on.
@@ -240,7 +289,7 @@ struct DO { @builtin(position) pos: vec4<f32>, @location(0) q: vec2<f32>, @locat
   let w = d.xy + vec2(q.x * co - q.y * s, q.x * s + q.y * co) * d.z;
   var o: DO; o.q = q; o.col = decals[ii * 3u + 1u]; o.par = decals[ii * 3u + 2u];
   let up = 0.06 + 0.02 * d.z * 0.3 + f32(ii % 8u) * 0.004;
-  o.wp = vec3(w.x, height(w) + up, w.y); o.pos = V.vp * vec4(o.wp, 1.0);
+  o.wp = vec3(w.x, top(w) + up, w.y); o.pos = V.vp * vec4(o.wp, 1.0);
   return o;
 }
 fn seg(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 { let pa = p - a; let ba = b - a; let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
@@ -296,7 +345,7 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
   let cs = parts[i * 4u + 2u]; let g = parts[i * 4u + 3u]; let t = age / v.w; let kind = i32(g.z);
   let c = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0))[vi];
   var w = part_at(i, age); var size = cs.w; var a = 1.0;
-  let gy = height(w.xz); let landed = w.y < gy + 0.03;
+  let gy = top(w.xz); let landed = w.y < gy + 0.03;
   var ax = F.right.xyz; var ay = F.up.xyz; var len = 1.0;
   if (kind == 0) { // spark: stretched along its flight
     let w2 = part_at(i, max(age - 0.035, 0.0)); let dir = w - w2; let l = length(dir);
@@ -342,7 +391,7 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
   if (age < 0.0 || age >= v.w || v.w <= 0.0) { return o; }
   let cs = parts[i * 4u + 2u]; let g = parts[i * 4u + 3u];
   // Find roughly when it meets the ground, then let it rest there.
-  var ta = age; var w = part_at(i, age); let gy = height(w.xz);
+  var ta = age; var w = part_at(i, age); let gy = top(w.xz);
   var rest = 0.0;
   if (w.y < gy + cs.w * 0.4) { w.y = gy + cs.w * 0.4; rest = 1.0; }
   let spin = (g.w - 0.5) * 24.0 * select(age, min(age, 0.8), rest > 0.5);
@@ -369,7 +418,7 @@ fn part_at(i: u32, age: f32) -> vec3<f32> {
   if (kind == 2) { ay = normalize(vel); ax = normalize(cross(ay, F.eye.xyz - p)); len = 34.0; }
   let wp = p + ax * c.x * size + ay * c.y * size * len;
   o.q = c; o.wp = wp; o.pos = V.vp * vec4(wp, 1.0); o.k = vec2(F.weather.x, h.x);
-  var a = smoothstep(0.6, 3.5, dot(p - F.eye.xyz, F.fwd.xyz)) * step(height(p.xz), p.y);
+  var a = smoothstep(0.6, 3.5, dot(p - F.eye.xyz, F.fwd.xyz)) * step(top(p.xz), p.y);
   if (kind == 3 || kind == 5) { a *= 0.4 + 0.6 * sin(t * (2.0 + h.y * 4.0) + h.x * 30.0); }
   o.col = vec4(1.0, 1.0, 1.0, a);
   return o;

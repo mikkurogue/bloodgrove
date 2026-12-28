@@ -84,7 +84,7 @@ fn settings_ui(mut a: App) {
     if a.tab == 2u64 { a.binds_ui(x, y + 14.0, w) }
     let hx = a.u.hint(96.0, if a.u.pad { "Left / Right" } else { "Arrows or click" }, "Change")
     let _ = a.u.hint(hx, if a.u.pad { "B" } else { "Esc" }, "Back")
-    if a.back { a.dirty = true; let to = a.from; a.from = SC_TITLE; a.go(if to == SC_PAUSE { SC_PAUSE } else { SC_TITLE }) }
+    if a.back { a.dirty = true; let to = a.from; a.from = SC_TITLE; a.go(if to == SC_PAUSE || to == SC_SEA { to } else { SC_TITLE }) }
 }
 
 fn App.binds_ui(mut a: App, x: f32, y0: f32, w: f32) {

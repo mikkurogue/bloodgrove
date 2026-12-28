@@ -1,0 +1,305 @@
+namespace bloodgame
+
+// What the sea remembers. Every tale is told the way the old books tell it, in fewer words, with the book named
+// so anybody can go and read the rest. The treasures come out of the same books.
+
+pub const TALES: u64 = 35u64
+pub struct Tale { title: str, src: str, text: str, ask: str, yes: str, no1: str, no2: str, mark: u8 }
+
+// What stands on the isle beside the stone.
+pub const MK_RING: u8 = 0u8
+pub const MK_TREE: u8 = 1u8
+pub const MK_WRECK: u8 = 2u8
+pub const MK_HAMMER: u8 = 3u8
+pub const MK_SPEAR: u8 = 4u8
+pub const MK_BONES: u8 = 5u8
+pub const MK_WELL: u8 = 6u8
+pub const MK_WOLF: u8 = 7u8
+pub const MK_FORGE: u8 = 8u8
+pub const MK_RAVENS: u8 = 9u8
+pub const MK_FIRE: u8 = 10u8
+pub const MK_KETTLE: u8 = 11u8
+
+pub const TALE: [Tale; 35] = [
+    // The Skerries: how it began.
+    Tale { title: "The Giant Who Became Everything", src: "Gylfaginning, Prose Edda", mark: MK_BONES
+        text: "Before the world there was Ymir, and he was enormous. Odin and his brothers Vili and Ve killed him and built with what they had. His blood is the sea you are floating on. His bones are the mountains, his teeth the gravel, his skull the sky. The clouds are his brains. That explains the weather."
+        ask: "What did the gods use for a sky?", yes: "The skull of Ymir", no1: "The cloak of Odin", no2: "A very large shield" }
+    Tale { title: "The Cow Who Licked a God Out of the Ice", src: "Gylfaginning, Prose Edda", mark: MK_WELL
+        text: "The second living thing was a cow, Audhumla. She fed Ymir on four rivers of milk and fed herself by licking salty stones of rime. On the first evening a man's hair came out of the ice. On the second, his head. On the third, all of him. That was Buri, grandfather of Odin. Nobody has thanked the cow."
+        ask: "How did Buri, grandfather of Odin, arrive?", yes: "A cow licked him out of the ice", no1: "He was carved from an ash", no2: "He fell out of the sky" }
+    Tale { title: "Two Trees on a Beach", src: "Voluspa, Poetic Edda", mark: MK_TREE
+        text: "Three gods were walking along a shore like this one and found two trees with no fate in them. Odin gave them breath. Another gave them wits, and the last gave them warmth and good colour. The man was called Ask, which is Ash. The woman was Embla, which may be Elm. All of us are driftwood that got lucky."
+        ask: "What were the first two people made from?", yes: "Trees found on a shore", no1: "Clay and spit", no2: "The eyebrows of a giant" }
+    Tale { title: "The Rudest Squirrel in the World", src: "Grimnismal, Poetic Edda", mark: MK_TREE
+        text: "The ash Yggdrasil holds up the nine worlds. An eagle sits at the top. The dragon Nidhogg gnaws at the roots. Between them runs a squirrel, Ratatoskr, up and down all day, carrying each one's words to the other. They are never kind words. The tree suffers more than people know."
+        ask: "What does the squirrel Ratatoskr carry?", yes: "Words between an eagle and a dragon", no1: "Acorns for Ragnarok", no2: "The keys of Valhalla" }
+    Tale { title: "The Price of a Drink", src: "Voluspa and Gylfaginning", mark: MK_WELL
+        text: "Under one root of the great ash is a well with wisdom in it, and Mimir keeps it. Odin asked for a single drink. Mimir named a price, and Odin paid it, and left one of his eyes at the bottom. It is still there. He has never said whether it was worth it, and he never stops asking questions."
+        ask: "What did Odin pay for one drink from Mimir's well?", yes: "One of his eyes", no1: "His best horse", no2: "Nine gold rings" }
+    Tale { title: "Nine Nights Hanging", src: "Havamal, Poetic Edda", mark: MK_SPEAR
+        text: "Odin says it himself: I hung on that windy tree nine whole nights, wounded with a spear, given to Odin, myself to myself. Nobody brought him bread or a horn to drink. He looked down, he took up the runes, screaming he took them, and he fell. Every letter you have ever carved was bought that way."
+        ask: "How long did Odin hang to win the runes?", yes: "Nine nights", no1: "Three winters", no2: "One long afternoon" }
+    Tale { title: "The Guest Who Asked Too Much", src: "The Saga of Hervor and Heidrek", mark: MK_RAVENS
+        text: "King Heidrek boasted that he could answer any riddle. A stranger called Gestumblindi took him up on it, and the king answered them all, until this one: what did Odin whisper in Baldr's ear before he was laid on the pyre? Only one person could know that. The king drew his sword. Odin turned into a hawk and left."
+        ask: "Who was the riddling stranger Gestumblindi?", yes: "Odin in disguise", no1: "Loki on a bet", no2: "A blind bishop" }
+
+    // Aegir's Deep: the sea itself.
+    Tale { title: "Thor Goes Fishing", src: "Hymiskvida and Gylfaginning", mark: MK_WRECK
+        text: "Thor rowed out with the giant Hymir and used the head of an ox for bait. Something took it. He pulled so hard that his feet went through the bottom of the boat, and the Midgard Serpent looked up over the rail at him. Thor raised the hammer. Hymir, who had seen enough, cut the line."
+        ask: "What did Thor use for bait?", yes: "The head of an ox", no1: "A golden herring", no2: "The boots of Hymir" }
+    Tale { title: "The Best Party at the Bottom of the Sea", src: "Lokasenna and Skaldskaparmal", mark: MK_KETTLE
+        text: "Aegir, who is the sea, brews for the gods in a kettle Thor stole from a giant. The hall is lit with shining gold instead of fire, and the ale carries itself to the table. Loki came uninvited, insulted every god in the room one at a time, in verse, and only stopped when Thor arrived."
+        ask: "What lights the hall of Aegir?", yes: "Shining gold", no1: "Whale oil", no2: "Captured lightning" }
+    Tale { title: "Carry Some Gold in Your Pocket", src: "Skaldskaparmal; Saga of Frithjof", mark: MK_WRECK
+        text: "Ran is married to the sea and owns a net. Whoever drowns has been caught in it and goes to sit in her hall. When Frithjof thought his ship was lost he cut up a gold ring and gave every man a piece, so that nobody would arrive at Ran's table with empty hands. Then they rowed, and lived, and kept the gold."
+        ask: "What does Ran catch in her net?", yes: "The drowned", no1: "Whales", no2: "The moon" }
+    Tale { title: "The Nine Daughters", src: "Skaldskaparmal, Prose Edda", mark: MK_RING
+        text: "Aegir and Ran have nine daughters, and they are the waves. One is Himinglaeva, the clear one you can see the sky through. One is Blodughadda, bloody hair, for the red foam after a fight. One is Kolga, who is just cold. A sailor who says he knows them all by name is either lying or wet."
+        ask: "Who are the nine daughters of Aegir and Ran?", yes: "The waves", no1: "The Valkyries", no2: "The winds" }
+    Tale { title: "The Bride Who Chose by Feet", src: "Gylfaginning, Prose Edda", mark: MK_RING
+        text: "The gods owed Skadi a husband, and let her choose, but only by looking at their feet. She picked the prettiest pair, sure they were Baldr's. They were Njord's, god of the sea, who washes a lot. He could not sleep for the wolves in her mountains. She could not sleep for the gulls at his harbour. It did not last."
+        ask: "What could Skadi see when she chose a husband?", yes: "Only the feet", no1: "Only the hands", no2: "Only the boats" }
+    Tale { title: "A Ship for Your Pocket", src: "Gylfaginning and Skaldskaparmal", mark: MK_FORGE
+        text: "The dwarfs called the sons of Ivaldi built Skidbladnir for Freyr. It has room for every god with their armour on. It finds a fair wind the moment the sail goes up. And when nobody needs it, it folds together like a cloth and goes in a pouch. The dwarfs have never explained, and they enjoy being asked."
+        ask: "What is odd about the ship Skidbladnir?", yes: "It folds up like a cloth", no1: "It is made of nails", no2: "It can only sail north" }
+    Tale { title: "The Isle That Was Not One", src: "The Saga of Arrow-Odd", mark: MK_BONES
+        text: "Two monsters live in the Greenland Sea. Lyngbakr is a whale so big that heather grows on it. Men have gone ashore there and lit a fire, and then it dived. The other is Hafgufa, who holds her mouth open so wide that her jaws stand up like two rocks, and ships sail in between them. Count your islands twice."
+        ask: "What was the island covered in heather?", yes: "A whale", no1: "A sleeping giant", no2: "The roof of Aegir" }
+
+    // The Rime Sea: gods and giants.
+    Tale { title: "The Bride Had a Good Appetite", src: "Thrymskvida, Poetic Edda", mark: MK_HAMMER
+        text: "A giant stole Thor's hammer and wanted Freyja for it. She said no so hard her necklace broke. So they put Thor in the bridal veil. At the feast the bride ate an ox, eight salmon and all the sweets, and drank three casks of mead. She has been too excited to eat, said Loki, the bridesmaid. Then they brought out the hammer."
+        ask: "How did Thor get his hammer back?", yes: "Dressed as the bride", no1: "In a drinking contest", no2: "He made a new one" }
+    Tale { title: "The Mason and the Mare", src: "Gylfaginning, Prose Edda", mark: MK_RING
+        text: "A builder offered to wall in Asgard in one winter, for the sun, the moon and Freyja. His horse did most of the work and he was going to make it. The gods told Loki to fix this. Loki turned into a mare and led the horse off into the woods. Some time later Loki came home with a grey foal that had eight legs."
+        ask: "Who is the mother of the eight legged horse Sleipnir?", yes: "Loki", no1: "Freyja", no2: "A river" }
+    Tale { title: "A Night in a Glove", src: "Gylfaginning, Prose Edda", mark: MK_HAMMER
+        text: "Thor and his friends slept in a strange hall with five long rooms off to one side. All night the ground shook. In the morning they found a giant asleep outside, snoring. The hall was his glove. Thor hit him on the head with the hammer, three times, with all his strength. The giant woke and asked if a leaf had fallen on him."
+        ask: "What was the strange hall Thor slept in?", yes: "The glove of a giant", no1: "A hollow whale", no2: "An empty barrow" }
+    Tale { title: "The Cat That Would Not Be Lifted", src: "Gylfaginning, Prose Edda", mark: MK_KETTLE
+        text: "In the hall of Utgarda-Loki, Thor failed to empty a drinking horn, failed to lift a cat, and lost at wrestling to an old woman. Next day he was told the truth. The horn had its tip in the ocean, and he had made the tides. The cat was the Midgard Serpent. The old woman was Old Age, and nobody beats her."
+        ask: "Who was the old woman that Thor could not wrestle down?", yes: "Old Age", no1: "The mother of Loki", no2: "Hel" }
+    Tale { title: "The Apples Go Missing", src: "Haustlong and Skaldskaparmal", mark: MK_TREE
+        text: "Idunn keeps the apples that keep the gods young. The giant Thjazi took her, with help from Loki, and the gods went grey and began to stoop. Loki was told to put it right. He borrowed a coat of falcon feathers, turned Idunn into a nut, and flew home with her in his claws and an eagle close behind."
+        ask: "What happened to the gods without the apples of Idunn?", yes: "They grew old", no1: "They shrank", no2: "They forgot their names" }
+    Tale { title: "The Stone in Thor's Head", src: "Haustlong and Skaldskaparmal", mark: MK_HAMMER
+        text: "The giant Hrungnir had a head of stone, a heart of stone, and a whetstone for a weapon. He threw it. Thor threw the hammer. They met in the air, and Hrungnir fell, but a splinter of the whetstone went into Thor's skull. A wise woman nearly sang it out, until he told her good news and she forgot the words. It is still in there."
+        ask: "What is stuck in the head of Thor?", yes: "A piece of whetstone", no1: "An arrow of mistletoe", no2: "A raven's feather" }
+    Tale { title: "Why Some Poetry Is Bad", src: "Skaldskaparmal, Prose Edda", mark: MK_RAVENS
+        text: "Two dwarfs brewed mead from honey and the blood of the wisest man alive, and whoever drinks it can make poetry. Odin stole it all in three gulps and flew home as an eagle with a giant behind him. He spat it into tubs for the gods. A little went out backwards, in his hurry. That part is free to anyone, and is called the bad poets' share."
+        ask: "How did Odin carry the mead of poetry home?", yes: "In his mouth, as an eagle", no1: "In a barrel, by goat", no2: "In the hull of a ship" }
+
+    // Nastrond: the dead.
+    Tale { title: "The Three Children of Loki", src: "Gylfaginning, Prose Edda", mark: MK_WOLF
+        text: "Loki and the giantess Angrboda had three children, and the gods did not like the look of any of them. The snake they threw into the sea, where it grew until it lay around the whole world with its tail in its mouth. The girl, Hel, they sent down to rule the dead. The wolf they raised at home. That was the mistake."
+        ask: "Which child of Loki lies around the whole world?", yes: "The Midgard Serpent", no1: "Fenrir", no2: "Sleipnir" }
+    Tale { title: "The Ribbon", src: "Gylfaginning, Prose Edda", mark: MK_WOLF
+        text: "No chain held Fenrir. So the dwarfs made a ribbon out of six things: the sound of a cat walking, the beard of a woman, the roots of a mountain, the sinews of a bear, the breath of a fish and the spit of a bird. The wolf smelled a trick and wanted a hand in his mouth as a promise. Only Tyr put one there. He is one handed now."
+        ask: "Which of these is in the ribbon that binds Fenrir?", yes: "The sound of a cat walking", no1: "The hair of Sif", no2: "The laugh of a troll" }
+    Tale { title: "Everything Swore but the Mistletoe", src: "Gylfaginning, Prose Edda", mark: MK_TREE
+        text: "Baldr dreamed he would die, so his mother Frigg made everything there is promise not to hurt him: fire, iron, stones, sickness, snakes. Then the gods threw things at him for fun. She had skipped the mistletoe. It seemed too young to ask. Loki heard that, and put a twig in the hand of Hod, who was blind, and showed him where to aim."
+        ask: "Why did the mistletoe never swear the oath?", yes: "It seemed too young to ask", no1: "It refused", no2: "Loki had hidden it" }
+    Tale { title: "The Ride to Fetch Him Back", src: "Gylfaginning, Prose Edda", mark: MK_RING
+        text: "Hermod rode nine nights through valleys so dark he saw nothing, and over a bridge roofed with gold, and asked Hel to let Baldr go. She said yes, if everything in the world wept for him. And everything did, people and beasts and stones. All but one giantess in a cave, who said Hel could keep what she had. People think it was Loki."
+        ask: "What did Hel ask before she would let Baldr go?", yes: "That everything weep for him", no1: "The eye of Odin", no2: "A new bridge" }
+    Tale { title: "Dinner with Hel", src: "Gylfaginning, Prose Edda", mark: MK_KETTLE
+        text: "Hel is half the colour of flesh and half blue black, and easy to recognise, and not cheerful. Those who die of sickness and old age come to her. Her plate is called Hunger. Her knife is called Famine. The doorstep is Stumbling, the bed is Sickbed, and the curtains are Gleaming Disaster. She did her own decorating."
+        ask: "What is the plate of Hel called?", yes: "Hunger", no1: "Mercy", no2: "Thursday" }
+    Tale { title: "The Hall on Corpse Shore", src: "Voluspa, Poetic Edda", mark: MK_BONES
+        text: "The seeress saw a hall far from the sun, on Nastrond, the shore of corpses. The doors face north. The walls are woven from the spines of snakes, and their poison drips in through the roof. Oath breakers and murderers wade there in heavy streams, and Nidhogg is waiting at the far end. This is that beach. Wipe your feet."
+        ask: "What are the walls of the hall on Nastrond woven from?", yes: "The spines of snakes", no1: "Wet rope", no2: "The hair of the dead" }
+    Tale { title: "Cut Your Nails", src: "Gylfaginning, Prose Edda", mark: MK_WRECK
+        text: "There is a ship called Naglfar, the biggest of all, and it is built from the fingernails and toenails of the dead. When it is finished it will carry the enemies of the gods to the last battle. So trim the nails of anyone you bury. Every pair you leave long is a plank, and we would all like it to take a while."
+        ask: "What is the ship Naglfar built from?", yes: "The nails of the dead", no1: "The oars of the drowned", no2: "Dragon ribs" }
+
+    // The Edge: how it ends.
+    Tale { title: "Three Winters and No Summer", src: "Gylfaginning; Vafthrudnismal", mark: MK_RING
+        text: "It starts with the weather. Fimbulwinter: snow from every side, three winters on end with no summer in between. Before that, three more of nothing but war, when brothers kill each other for greed. Then one wolf swallows the sun, another takes the moon, and the stars go out. So look up now and then. It is all still there."
+        ask: "How many winters make the Fimbulwinter?", yes: "Three, with no summer between", no1: "Nine, one for each world", no2: "One, but a long one" }
+    Tale { title: "The Watchman Who Hears Wool Grow", src: "Gylfaginning, Prose Edda", mark: MK_FIRE
+        text: "Heimdall has nine mothers and sits at the end of the sky by the rainbow bridge. He needs less sleep than a bird. He sees a hundred leagues, by night as well as day, and hears grass growing on the earth and wool growing on sheep. When the giants come he will blow the Gjallarhorn, and every world will hear it."
+        ask: "What can Heimdall hear?", yes: "Wool growing on sheep", no1: "The thoughts of Odin", no2: "Only his nine mothers" }
+    Tale { title: "The Thickest Shoe Ever Made", src: "Gylfaginning, Prose Edda", mark: MK_WOLF
+        text: "At the end Fenrir runs with his jaws open, one against the earth and one against the sky, and swallows Odin. Odin's son Vidar steps on the lower jaw and tears the mouth apart. He can, because of his shoe. It is made of every scrap that shoemakers cut from toe and heel and throw away. So throw them away. It is for a good cause."
+        ask: "What is the shoe of Vidar made from?", yes: "Scraps that shoemakers throw away", no1: "The hide of Fenrir", no2: "Iron from a fallen star" }
+    Tale { title: "Nine Steps", src: "Voluspa and Gylfaginning", mark: MK_HAMMER
+        text: "Thor and the Midgard Serpent have met twice already, once as a cat and once on a fishing line. The third time is the last. Thor kills it. Then he walks away, nine steps, and falls down dead from the poison it breathed on him. He would call that winning. Nobody is left who would argue."
+        ask: "How far does Thor get after he kills the Serpent?", yes: "Nine steps", no1: "Home to Asgard", no2: "As far as the sea" }
+    Tale { title: "What Freyr Gave Away", src: "Skirnismal and Gylfaginning", mark: MK_FIRE
+        text: "Freyr had a sword that fought by itself. He saw the giantess Gerd across the world, her arms so bright that the sea shone, and he could not eat. He gave the sword to his servant to go and win her. She said yes. So when Surtr comes at the end with a blade brighter than the sun, Freyr meets him without it."
+        ask: "What did Freyr give up to win Gerd?", yes: "A sword that fights by itself", no1: "His ship", no2: "Half his kingdom" }
+    Tale { title: "What Is Left", src: "Voluspa and Vafthrudnismal", mark: MK_TREE
+        text: "The fire goes out. The earth comes up from the sea again, green, and there are waterfalls with an eagle fishing over them. Two people walk out of a wood, Lif and Lifthrasir, who hid there and lived on dew. Baldr comes home. In the grass the gods find the golden pieces of a board game they used to play, before. They sit down."
+        ask: "What do the gods find in the grass afterwards?", yes: "Golden game pieces", no1: "The horn of Heimdall", no2: "The eye of Odin" }
+    Tale { title: "Do You Know Enough Yet?", src: "Voluspa, Poetic Edda", mark: MK_RAVENS
+        text: "All of this was told once by a dead woman. Odin woke a seeress from her grave and she gave him the lot, from the first giant to the last fire, and she did not enjoy it. Between the verses she keeps asking him the same thing: do you know enough yet, or what? Then she sinks. You have read every stone in five seas. Well?"
+        ask: "Who tells Odin how the world will end?", yes: "A seeress he woke from the dead", no1: "The head of a giant", no2: "The squirrel" }
+]
+
+/// The Elder Futhark as it is usually named, with what each name means.
+pub const RUNE_NAME: [str; 24] = ["Fehu", "Uruz", "Thurisaz", "Ansuz", "Raidho", "Kenaz", "Gebo", "Wunjo", "Hagalaz", "Naudiz", "Isaz", "Jera", "Eihwaz", "Perthro", "Algiz", "Sowilo", "Tiwaz", "Berkano", "Ehwaz", "Mannaz", "Laguz", "Ingwaz", "Dagaz", "Othala"]
+pub const RUNE_MEANS: [str; 24] = ["cattle", "the aurochs", "a giant", "a god", "a ride", "a torch", "a gift", "joy", "hail", "need", "ice", "a good year", "the yew", "nobody is sure", "the elk", "the sun", "Tyr", "the birch", "the horse", "man", "water", "Ing", "day", "home"]
+/// Which of those the drawn runes are: the drawing kit has its own order.
+pub const RUNE_ASK: [u64; 12] = [0u64, 2u64, 3u64, 4u64, 6u64, 8u64, 10u64, 15u64, 16u64, 17u64, 20u64, 22u64]
+
+// ---- things worth finding ---------------------------------------------------------------------------
+
+pub const FINDS: u64 = 30u64
+pub const FIND_MAX: u64 = 5u64
+/// What a treasure does in a hunt, per rank.
+pub const T_DMG: u8 = 0u8
+pub const T_CD: u8 = 1u8
+pub const T_AREA: u8 = 2u8
+pub const T_CRIT: u8 = 3u8
+pub const T_CRITX: u8 = 4u8
+pub const T_SPEED: u8 = 5u8
+pub const T_HP: u8 = 6u8
+pub const T_REGEN: u8 = 7u8
+pub const T_ARMOR: u8 = 8u8
+pub const T_MAGNET: u8 = 9u8
+pub const T_XP: u8 = 10u8
+pub const T_LUCK: u8 = 11u8
+pub const T_SILVER: u8 = 12u8
+pub const T_JUMP: u8 = 13u8
+pub const T_TWIN: u8 = 14u8
+pub const T_STORM: u8 = 15u8
+pub const T_THORNS: u8 = 16u8
+pub const T_KNOCK: u8 = 17u8
+pub const T_CHILL: u8 = 18u8
+pub const T_BLEED: u8 = 19u8
+pub const T_BURN: u8 = 20u8
+pub const T_DODGE: u8 = 21u8
+pub const T_SLAM: u8 = 22u8
+pub const T_NONE: u8 = 99u8
+
+pub struct FindDef { name: str, note: str, a: u8, ka: f32, b: u8 = T_NONE, kb: f32 = 0.0, look: u8 }
+pub const FIND: [FindDef; 30] = [
+    FindDef { name: "Gjallarhorn's Mouthpiece", note: "Heimdall blows the horn once, at the end. He will notice this is missing.", a: T_STORM, ka: 0.15, b: T_AREA, kb: 0.03, look: 0u8 }
+    FindDef { name: "The King from the Grass", note: "A gold tafl piece. The gods lose the set and find it again after the world has ended.", a: T_LUCK, ka: 0.08, look: 1u8 }
+    FindDef { name: "Gunnar's Harp", note: "He played it with his toes, tied up in a pit of snakes. All but one fell asleep.", a: T_CHILL, ka: 0.05, b: T_XP, kb: 0.03, look: 2u8 }
+    FindDef { name: "Lock of Sif's Hair", note: "Loki cut it off for a joke. The dwarfs spun new hair from gold, and it grows.", a: T_REGEN, ka: 0.35, look: 3u8 }
+    FindDef { name: "Sunstone", note: "Hold it to a clouded sky and it finds the sun. The sagas mention one, and nobody has proved it.", a: T_CRIT, ka: 0.025, look: 4u8 }
+    FindDef { name: "Tooth of Hafgufa", note: "From the monster whose jaws pass for two rocks in the sea.", a: T_AREA, ka: 0.06, b: T_KNOCK, kb: 0.08, look: 5u8 }
+
+    FindDef { name: "Handle of Hymir's Kettle", note: "The kettle was a mile deep. Thor wore it home as a hat.", a: T_HP, ka: 12.0, look: 6u8 }
+    FindDef { name: "A Corner of Ran's Net", note: "It catches the drowned. Loki once borrowed it to catch a dwarf shaped like a pike.", a: T_MAGNET, ka: 0.15, look: 7u8 }
+    FindDef { name: "Hymir's Cup", note: "Nothing could break it except the head of Hymir. It was tried.", a: T_ARMOR, ka: 0.9, look: 8u8 }
+    FindDef { name: "The Bad Poets' Share", note: "A drop of the mead of poetry. The drop nobody likes to talk about.", a: T_XP, ka: 0.06, look: 9u8 }
+    FindDef { name: "Thor's Bridal Veil", note: "Worn once, to a wedding with no survivors.", a: T_DMG, ka: 0.05, look: 10u8 }
+    FindDef { name: "Gold for Ran", note: "Every sailor should carry some, so as not to arrive with empty hands.", a: T_SILVER, ka: 0.12, look: 11u8 }
+
+    FindDef { name: "Skadi's Ski", note: "She hunts on them in the mountains. She left the husband and kept the skis.", a: T_SPEED, ka: 0.03, look: 12u8 }
+    FindDef { name: "Ull's Shield", note: "The poets call a shield the ship of Ull. Perhaps he slid on it. You would know.", a: T_ARMOR, ka: 0.6, b: T_SLAM, kb: 0.15, look: 13u8 }
+    FindDef { name: "Audhumla's Salt Stone", note: "Licked smooth on one side by the first cow.", a: T_HP, ka: 7.0, b: T_REGEN, kb: 0.15, look: 4u8 }
+    FindDef { name: "Ymir's Eyelash", note: "The gods built the wall around Midgard from them.", a: T_AREA, ka: 0.05, look: 14u8 }
+    FindDef { name: "Hrungnir's Splinter", note: "The rest of this whetstone is still in Thor's head.", a: T_CRITX, ka: 0.14, look: 15u8 }
+    FindDef { name: "Hrimgerd's Heart", note: "A troll wife who argued with sailors until the sun came up and turned her to stone.", a: T_ARMOR, ka: 0.6, b: T_CHILL, kb: 0.04, look: 15u8 }
+
+    FindDef { name: "Hel's Knife", note: "It is called Famine. It goes with a plate called Hunger.", a: T_BLEED, ka: 0.06, b: T_CRIT, kb: 0.01, look: 16u8 }
+    FindDef { name: "Sprig of Mistletoe", note: "Everything in the world swore not to hurt Baldr. This was too young to be asked.", a: T_CRITX, ka: 0.12, b: T_DODGE, kb: 0.1, look: 17u8 }
+    FindDef { name: "Nanna's Linen", note: "Nanna sent it up from Hel as a present for Frigg. The only parcel ever to come out.", a: T_REGEN, ka: 0.3, b: T_HP, kb: 4.0, look: 10u8 }
+    FindDef { name: "Gold from the Gjoll Bridge", note: "The road to Hel crosses a bridge roofed with it. A maiden called Modgud keeps count.", a: T_SILVER, ka: 0.08, b: T_LUCK, kb: 0.04, look: 11u8 }
+    FindDef { name: "Tyr's Other Glove", note: "Never worn. He only needs the one.", a: T_DMG, ka: 0.04, b: T_THORNS, kb: 0.15, look: 18u8 }
+    FindDef { name: "Nail of Naglfar", note: "One less in the hull. You have bought the world an afternoon.", a: T_CD, ka: 0.03, look: 14u8 }
+
+    FindDef { name: "Laevateinn", note: "A blade kept in a chest with nine locks. Its name means something like the twig that hurts.", a: T_DMG, ka: 0.07, look: 19u8 }
+    FindDef { name: "Vidar's Shoe", note: "Sewn from every scrap that shoemakers ever threw away, to stand on the jaw of a wolf.", a: T_SLAM, ka: 0.25, b: T_KNOCK, kb: 0.1, look: 20u8 }
+    FindDef { name: "Ratatoskr's Tooth", note: "It bores through the great ash and through anybody's patience.", a: T_CD, ka: 0.025, b: T_TWIN, kb: 0.02, look: 5u8 }
+    FindDef { name: "White Clay from Urd's Well", note: "The Norns pour it over the great ash every day, so the branches do not rot.", a: T_LUCK, ka: 0.06, b: T_REGEN, kb: 0.15, look: 9u8 }
+    FindDef { name: "Gullfaxi's Bridle", note: "Gold Mane, the horse that raced Sleipnir and nearly won. Thor gave him to his son, who was three days old.", a: T_SPEED, ka: 0.025, b: T_DODGE, kb: 0.1, look: 3u8 }
+    FindDef { name: "Scale of the Midgard Serpent", note: "The rest goes all the way round.", a: T_THORNS, ka: 0.25, b: T_DMG, kb: 0.05, look: 21u8 }
+]
+fn t_line(k: u8, v: f32) -> str {
+    let pc = (v * 100.0 + 0.5).to_u64()
+    let tenth = (v * 10.0 + 0.5).to_u64()
+    match k {
+        T_DMG => "+$pc% damage"
+        T_CD => "$pc% faster weapons"
+        T_AREA => "+$pc% size"
+        T_CRIT => "+$pc% critical chance"
+        T_CRITX => "+$pc% critical damage"
+        T_SPEED => "+$pc% speed"
+        T_HP => "+${v.to_u64()} health"
+        T_REGEN => "+${tenth / 10u64}.${tenth % 10u64} health a second"
+        T_ARMOR => "+${tenth / 10u64}.${tenth % 10u64} armour"
+        T_MAGNET => "+$pc% pickup range"
+        T_XP => "+$pc% experience"
+        T_LUCK => "+$pc% luck"
+        T_SILVER => "+$pc% silver"
+        T_JUMP => "+$pc% jump"
+        T_TWIN => "+$pc% chance to strike twice"
+        T_STORM => "+$pc% thunder"
+        T_THORNS => "$pc% of what hits you goes back"
+        T_KNOCK => "+$pc% knockback"
+        T_CHILL => "$pc% chance to chill"
+        T_BLEED => "$pc% chance to bleed them"
+        T_BURN => "$pc% chance to burn them"
+        T_DODGE => "+$pc% to what a perfect dodge gives"
+        T_SLAM => "+$pc% slam damage"
+        _ => ""
+    }
+}
+/// What a treasure does at a rank, in words.
+pub fn find_line(id: u64, rank: u64) -> str {
+    let r = fmax(rank.to_f32(), 1.0)
+    let a = t_line(FIND[id].a, FIND[id].ka * r)
+    if FIND[id].b == T_NONE { return a }
+    let b = t_line(FIND[id].b, FIND[id].kb * r)
+    "$a, $b"
+}
+
+// ---- the seas ---------------------------------------------------------------------------------------
+
+pub const SEAS: u64 = 5u64
+pub struct SeaDef { name: str, line: str, wise: u64, realm: u8, swell: f32, warden: str, wline: str }
+pub const SEA: [SeaDef; 5] = [
+    SeaDef { name: "The Skerries", line: "Home water. How the world was made, on seven rocks", wise: 0u64, realm: 0u8, swell: 0.8, warden: "Hafgufa", wline: "Those are not two rocks" }
+    SeaDef { name: "Aegir's Deep", line: "The brewer of storms, his wife, and nine wet daughters", wise: 5u64, realm: 0u8, swell: 1.35, warden: "Ran", wline: "She has a net, and a place laid for you" }
+    SeaDef { name: "The Rime Sea", line: "Giants on every shore, and Thor on most of them", wise: 13u64, realm: 1u8, swell: 1.0, warden: "Hrimgerd", wline: "Keep her talking until sunrise" }
+    SeaDef { name: "Nastrond", line: "The shore of corpses. Wipe your feet", wise: 23u64, realm: 3u8, swell: 0.7, warden: "Naglfar", wline: "Somebody did not cut their nails" }
+    SeaDef { name: "The Edge", line: "Past this there is only the Serpent, and how it ends", wise: 34u64, realm: 1u8, swell: 1.55, warden: "Jormungandr", wline: "You have been sailing inside him" }
+]
+pub const ISLE_NAME: [str; 35] = [
+    "Ymirs Knuckle", "Salt Lick", "Driftwood", "Squirrel Rock", "One Eye", "Windy Tree", "The Guest House"
+    "Ox Head", "Ale Kettle", "Ring Skerry", "Nine Sisters", "Pretty Feet", "The Pouch", "Heatherback"
+    "The Altar Isle", "Eight Legs", "The Glove", "Cat Rock", "Apple Holm", "Whetstone", "Bad Verse"
+    "Angrboda", "The Promise", "Twig Island", "Gold Roof", "Stumbling", "Snake Hall", "Long Nails"
+    "No Summer", "Wool and Grass", "Shoemaker", "Nine Steps", "Bright Arms", "Dew Wood", "Enough Yet"
+]
+
+pub const YARDS: u64 = 8u64
+pub const Y_SAIL: u64 = 0u64
+pub const Y_OARS: u64 = 1u64
+pub const Y_HULL: u64 = 2u64
+pub const Y_RAM: u64 = 3u64
+pub const Y_SPEAR: u64 = 4u64
+pub const Y_KEEL: u64 = 5u64
+pub const Y_HOLD: u64 = 6u64
+pub const Y_NEST: u64 = 7u64
+pub const YARD: [HallDef; 8] = [
+    HallDef { name: "Wider Sail", line: "She runs 6% faster", flavour: "Woven by people who had better things to do.", base: 90.0, step: 1.75, max: 5u32, rune: 4u64 }
+    HallDef { name: "More Oars", line: "Turns quicker, and the surge comes back sooner", flavour: "One side always claims to be rowing harder.", base: 90.0, step: 1.75, max: 5u32, rune: 18u64 }
+    HallDef { name: "Oak Strakes", line: "+20 hull", flavour: "Clinker built. Each plank leans on the one below, like a family.", base: 100.0, step: 1.80, max: 5u32, rune: 14u64 }
+    HallDef { name: "Iron Beak", line: "Ramming hurts 40% more, and hurts you less", flavour: "She was always going to hit something.", base: 120.0, step: 1.80, max: 5u32, rune: 1u64 }
+    HallDef { name: "Spear Rack", line: "The crew throws faster and harder", flavour: "They have been told to wait for the order. They have not.", base: 120.0, step: 1.80, max: 5u32, rune: 16u64 }
+    HallDef { name: "Deep Keel", line: "Clean landings give more speed, bad ones cost less", flavour: "She falls like a cat now. A large, wet cat.", base: 110.0, step: 1.75, max: 5u32, rune: 20u64 }
+    HallDef { name: "Bigger Hold", line: "+12% silver at sea, and more of it floats if she sinks", flavour: "Mostly herring. Some of it is not herring.", base: 140.0, step: 1.80, max: 5u32, rune: 0u64 }
+    HallDef { name: "Crow's Nest", line: "Sees further, and the raven rests less", flavour: "The raven objects to the name.", base: 80.0, step: 1.70, max: 5u32, rune: 3u64 }
+]
+pub fn yard_cost(h: u64, have: u64) -> u64 { (YARD[h].base * std.f32.pow(YARD[h].step, have.to_f32()) / 10.0 + 0.5).to_u64() * 10u64 }
+
+pub const FISHES: u64 = 10u64
+pub struct FishDef { name: str, note: str, big: f32 }
+pub const FISH: [FishDef; 10] = [
+    FishDef { name: "Herring", note: "Built the north. Tastes like it.", big: 0.9 }
+    FishDef { name: "Cod", note: "Dried on a rack it lasts for years and can be used as a club.", big: 38.0 }
+    FishDef { name: "Halibut", note: "Both eyes on one side. It has seen enough of the other.", big: 210.0 }
+    FishDef { name: "Wolffish", note: "Bites through shells, boots and arguments.", big: 24.0 }
+    FishDef { name: "Arctic Char", note: "Red below, for luck. Not its luck.", big: 11.0 }
+    FishDef { name: "Salmon", note: "Loki hid from the gods as one. They invented the net to get him. Check its expression.", big: 36.0 }
+    FishDef { name: "Eel", note: "Not a small Midgard Serpent. Probably.", big: 7.0 }
+    FishDef { name: "Pike", note: "The dwarf Andvari lived as one, guarding gold. It will ask for its ring back.", big: 28.0 }
+    FishDef { name: "Greenland Shark", note: "May be four hundred years old. It remembers your great great grandfather's bad seamanship.", big: 1000.0 }
+    FishDef { name: "Something Round", note: "You felt a coil go past. The line came up empty and very warm. Thor would have pulled harder.", big: 99999.0 }
+]

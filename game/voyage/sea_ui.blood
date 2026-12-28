@@ -1,0 +1,308 @@
+namespace bloodgame
+
+// What is written over the sea: the hull, the chart in the corner, and the panels that stop the clock.
+
+fn floaters(mut u: Ui, v: View, c: Cam) {
+    for n in v.nums {
+        let (x, y, ok) = project(u, c, n.p)
+        if !ok { continue }
+        let k = 1.0 - smooth(0.45, 0.8, n.t)
+        let pop = 1.0 + 0.7 * fmax(1.0 - n.t * 9.0, 0.0)
+        match n.k {
+            1 => u.rim(F_BOLD, 34.0 * pop, x, y, big_n(n.val), ink(1.0, 0.84, 0.32, k))
+            2 => u.rim(F_BOLD, 19.0, x, y, big_n(n.val), ink(1.0, 0.58, 0.32, k * 0.85))
+            3 => u.rim(F_BOLD, 26.0 * pop, x, y, "+${big_n(n.val)}", ink(0.55, 0.95, 0.5, k))
+            _ => u.rim(F_BOLD, 22.0 * pop, x, y, big_n(n.val), BONE_C.dim(k * 0.92))
+        }
+    }
+}
+/// One line at a time across the upper third. High and brief, so it never sits on the fight.
+fn banners(mut u: Ui, v: View, top: f32) {
+    if v.banners.len() == 0u64 { return }
+    let mid = u.w * 0.5
+    let b = v.banners[0]
+    let a = smooth(0.0, 0.25, b.t) * (1.0 - smooth(b.dur - 0.5, b.dur, b.t))
+    let c1 = ink(b.col.r, b.col.g, b.col.b, a)
+    if b.big {
+        let y = fmax(u.h * 0.225, top)
+        u.rim(F_HEAD, 56.0 + 10.0 * (1.0 - smooth(0.0, 0.4, b.t)), mid, y, b.text, c1)
+        let lw = 170.0 * smooth(0.1, 0.6, b.t)
+        u.fill(mid - lw, y + 18.0, lw * 2.0, 2.0, c1.dim(0.7), c1.dim(0.7))
+        if b.sub != "" { u.rim(F_TEXT, 28.0, mid, y + 48.0, b.sub, BONE_C.dim(a)) }
+    } else {
+        u.rim(F_BOLD, 31.0, mid, u.h * 0.235, b.text, c1)
+        if b.sub != "" { u.rim(F_TEXT, 22.0, mid, u.h * 0.235 - 34.0, b.sub, BONE_C.dim(a * 0.8)) }
+    }
+}
+
+/// What the button does from here.
+fn near_line(q: Sea) -> str {
+    match q.near {
+        NR_HOME => if q.haul.len() > 0u64 || q.hold > 0.0 { "Tie up and carry it home" } else { "Tie up" }
+        NR_LAND => "Land on ${ISLE_NAME[q.isles[q.near_i].id]}"
+        NR_BOARD => "Push off"
+        NR_STONE => if bit(q.tales, q.isles[q.on].id) { "Read the stone again" } else { "Read the stone" }
+        NR_DIG => if q.dug > 0.0 { "Keep digging" } else { "Dig" }
+        NR_GEST => "Speak to the stranger"
+        NR_FISH => "Drop a line"
+        NR_BEACON => "Light the beacon"
+        NR_RAVEN => "Let the raven go"
+        _ => ""
+    }
+}
+/// What there is to do, in one line, for whoever has lost the thread.
+fn sea_aim(q: Sea, s: Sim) -> str {
+    if q.mode == SM_ASHORE {
+        let o = q.isles[q.on]
+        if !bit(q.tales, o.id) { return "A carved stone stands on this isle. Read it" }
+        if o.done { return "Nothing more here. The ship is waiting" }
+        return match o.k {
+            IK_DIG => { let d = hyp(s.px - o.dx, s.pz - o.dz); if d < 2.7 { "Here. Dig" } else if d < 7.0 { "Hot. The raven thinks so too" } else if d < 13.0 { "Warm" } else { "Something is buried here. You are cold" } }
+            IK_RUNES => "Step on ${RUNE_MEANS[RUNE_ASKED(o, 0u64)]}, then ${RUNE_MEANS[RUNE_ASKED(o, 1u64)]}, then ${RUNE_MEANS[RUNE_ASKED(o, 2u64)]}"
+            IK_NISSE => "The nisse has it. Cut the corner, it never looks where it is going"
+            IK_BEACON => "Climb to the top and light the beacon"
+            _ => "A stranger in a wide hat is waiting for company"
+        }
+    }
+    if q.gate != 99u64 { return "Through the gates. Land clean on the back of a wave to keep your speed" }
+    if q.warden == 1u8 { return if q.n == 0u64 || q.n == 4u64 { "It has to come up to eat. Hit it then" } else { "Ram it, and be elsewhere when the water turns red" } }
+    let left: u64 = 0u64
+    for o in q.isles { if !bit(q.tales, o.id) { left += 1u64 } }
+    if left > 0u64 { return "$left ${if left == 1u64 { "stone" } else { "stones" }} unread in this sea" }
+    if q.warden == 0u8 { return "Every stone is read. Something large is still asleep out here" }
+    "This sea has told you everything. The next one will not"
+}
+fn RUNE_ASKED(o: Isle, k: u64) -> u64 { o.runes[o.order[k].to_u64()].to_u64() }
+
+pub fn sea_hud(mut u: Ui, s: Sim, q: Sea, v: View, c: Cam, p: Progress, key: str, danger: Rgb) {
+    floaters(mut u, v, c)
+    let mid = u.w * 0.5
+    // The one that owns this sea.
+    let top: f32 = 0.0
+    for f in q.foes {
+        if f.k != SF_WARDEN { continue }
+        top = 150.0
+        u.rim(F_HEAD, 36.0, mid, 58.0, SEA[q.n].warden, BONE_C)
+        u.edge(mid - 320.0, 74.0, 640.0, 18.0, 3.0, ink(0.05, 0.03, 0.035, 0.9), EDGE.dim(2.0), 1.4)
+        u.fill(mid - 317.0, 77.0, 634.0 * clamp(f.hp / f.maxhp, 0.0, 1.0), 12.0, RED_C, ink(0.5, 0.08, 0.08, 1.0))
+    }
+    for f in q.foes {
+        if f.k == SF_WARDEN { continue }
+        let (x, y, ok) = project(u, c, v3(f.x, fmax(f.y, 0.0) + (if f.k == SF_SHIP { 7.0 } else { 3.6 }), f.z))
+        if ok && f.hp < f.maxhp { u.box(x - 40.0, y, 80.0, 8.0, 2.0, BLACK_C.dim(0.7)); u.box(x - 39.0, y + 1.0, 78.0 * clamp(f.hp / f.maxhp, 0.0, 1.0), 6.0, 1.0, RED_C) }
+        point_to(mut u, s, c, f.x, f.z, ink(danger.r, danger.g, danger.b, 1.0), 11u64)
+    }
+    if q.gate != 99u64 { point_to(mut u, s, c, q.gates[q.gate].x, q.gates[q.gate].z, GOLD_C, 4u64) }
+
+    // Hull and oars, bottom left.
+    let bx: f32 = 44.0
+    let by = u.h - 92.0
+    let bw: f32 = 380.0
+    let hp = clamp(q.hp / q.maxhp, 0.0, 1.0)
+    u.shade(bx, by, bw, 34.0, 4.0, 14.0, 0.5)
+    u.edge(bx, by, bw, 34.0, 4.0, ink(0.05, 0.03, 0.035, 0.9), if hp < 0.35 { RED_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 9.0)) } else { EDGE.dim(2.0) }, 1.4)
+    u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * hp, 28.0, ink(0.62, 0.4, 0.2, 1.0), ink(0.42, 0.25, 0.12, 1.0))
+    let _ = u.type_at(F_BOLD, 23.0, bx + 14.0, by + 25.0, "Hull ${std.f32.ceil(q.hp).to_u64()}", BONE_C, 1.6)
+    let cd = 5.0 - 0.45 * q.yard[Y_OARS].to_f32()
+    let ready = 1.0 - clamp(q.surge_cd / cd, 0.0, 1.0)
+    u.fill(bx, by + 42.0, bw, 7.0, BLACK_C.dim(0.6), BLACK_C.dim(0.6))
+    u.fill(bx, by + 42.0, bw * ready, 7.0, if ready >= 1.0 { ICE_C } else { DIM_C }, if ready >= 1.0 { ICE_C } else { DIM_C })
+    if q.mode == SM_SAIL {
+        let kn = "${(q.v * 1.1).to_u64()}"
+        let x = u.type_at(F_HEAD, 58.0, bx, by - 16.0, kn, if q.v > 22.0 { GOLD_C } else { BONE_C }, 2.4)
+        let _ = u.type_at(F_BOLD, 20.0, x + 8.0, by - 18.0, "KNOTS", BONE_C.dim(0.7), 1.5)
+        if q.chain > 1u32 {
+            let cs = "${q.chain} clean"
+            let _ = u.type_at(F_HEAD, 36.0, bx + 200.0, by - 18.0, cs, GOLD_C, 2.2)
+            u.fill(bx + 200.0, by - 10.0, 130.0 * q.chain_t / 7.0, 4.0, GOLD_C, GOLD_C)
+        }
+    }
+
+    // Where we are and what for, top left.
+    let _ = u.type_at(F_HEAD, 34.0, 44.0, 62.0, if q.mode == SM_ASHORE { ISLE_NAME[q.isles[q.on].id].clone() } else { SEA[q.n].name.clone() }, BONE_C, 2.2)
+    let _ = u.type_at(F_TEXT, 24.0, 44.0, 94.0, sea_aim(q, s), BONE_C.dim(0.85), 1.6)
+    for i in 0..q.isles.len() {
+        let o = q.isles[i]
+        let x = 55.0 + i.to_f32() * 27.0
+        if o.done { u.ring(x, 120.0, 9.0, 0.0, 1.0, GOLD_C) } else { u.ring(x, 120.0, 9.0, 0.72, 1.0, BONE_C.dim(0.55)) }
+        if bit(q.tales, o.id) { u.ring(x, 120.0, 4.0, 0.0, 1.0, if o.done { BLACK_C } else { BONE_C }) }
+    }
+    if q.gate != 99u64 { u.rim(F_HEAD, 60.0, mid, 74.0, "${(q.race_t * 10.0).to_u64() / 10u64}.${(q.race_t * 10.0).to_u64() % 10u64}", GOLD_C) }
+
+    // The chart, top right.
+    draw_chart(mut u, q, v.yaw, u.w - 150.0, 146.0, 108.0, danger)
+    let ss = "${q.hold.to_u64()}"
+    let _ = u.type_at(F_HEAD, 34.0, u.w - 44.0 - u.width(F_HEAD, 34.0, ss), 306.0, ss, ink(0.88, 0.9, 0.95, 1.0), 2.0)
+    let _ = u.type_at(F_BOLD, 17.0, u.w - 54.0 - u.width(F_HEAD, 34.0, ss) - u.width(F_BOLD, 17.0, "SILVER ABOARD"), 304.0, "SILVER ABOARD", BONE_C.dim(0.7), 1.5)
+    if q.haul.len() > 0u64 { let hs = if q.haul.len() == 1u64 { "1 treasure" } else { "${q.haul.len()} treasures" }; let _ = u.type_at(F_BOLD, 21.0, u.w - 44.0 - u.width(F_BOLD, 21.0, hs), 334.0, hs, GOLD_C, 1.6) }
+    if q.level > 0u64 { let ws = "The sea is ${WRATH[(q.level - 1u64) % 9u64]}, +${q.level * 20u64}%"; let _ = u.type_at(F_TEXT, 20.0, u.w - 44.0 - u.width(F_TEXT, 20.0, ws), if q.haul.len() > 0u64 { 362.0 } else { 334.0 }, ws, RED_C.mix(BONE_C, 0.45), 1.6) }
+
+    // What the button would do.
+    let say = near_line(q)
+    if say != "" && q.talk == TK_NONE && q.mode != SM_SINK && q.mode != SM_HOME {
+        let quiet = q.near == NR_RAVEN
+        let kw = u.width(F_BOLD, 22.0, key) + 22.0
+        let w = kw + u.width(F_BOLD, 25.0, say) + 46.0
+        let x = mid - w * 0.5
+        let y = u.h - 118.0
+        let k: f32 = if quiet { 0.6 } else { 1.0 }
+        u.edge(x, y, w, 50.0, 4.0, PLATE.dim(k), EDGE.dim(2.0 * k), 1.2)
+        u.edge(x + 9.0, y + 9.0, kw, 32.0, 4.0, RED_C.dim(k), EDGE, 1.0)
+        u.text(F_BOLD, 22.0, x + 20.0, y + 33.0, key, BONE_C.dim(k))
+        u.text(F_BOLD, 25.0, x + kw + 24.0, y + 34.0, say, BONE_C.dim(k))
+    }
+    // The first voyage explains itself.
+    if q.mode == SM_SAIL && q.talk == TK_NONE && p.voyages == 0u64 {
+        let line = if q.far < 60.0 { if u.pad { "Point the stick and she comes round. The left trigger presses her down a wave" } else { "WASD to steer where you look. Hold Ctrl to press her down the back of a wave" } }
+            else if q.best_chain < 2u32 && q.far < 700.0 { if u.pad { "A at the top of a wave to fly. Come down on the far side and it is free speed" } else { "Space at the top of a wave to fly. Come down on the far side and it is free speed" } }
+            else if q.foes.len() > 0u64 { if u.pad { "X puts everybody on the oars. Hit them with the pointed end" } else { "Shift puts everybody on the oars. Hit them with the pointed end" } } else { "" }
+        if line != "" { u.rim(F_BOLD, 25.0, mid, u.h - 150.0, line, BONE_C) }
+    }
+    banners(mut u, v, top)
+}
+
+/// An isle as it is on the chart: the same coast the sea floor was raised from.
+fn coast(mut u: Ui, o: Isle, cx: f32, cy: f32, k: f32, turn0: f32, c: Ink) {
+    let co = cos(turn0)
+    let si = sin(turn0)
+    let px: f32 = 0.0
+    let py: f32 = 0.0
+    for i in 0..19 {
+        let a = i.to_f32() * TAU / 18.0
+        let r = o.r * (1.0 + 0.16 * sin(a * 3.0 + o.ph) + 0.09 * sin(a * 5.0 + o.ph * 2.3)) * k
+        let x = cx + (cos(a) * co - sin(a) * si) * r
+        let y = cy + (cos(a) * si + sin(a) * co) * r
+        if i > 0u64 { u.quad([cx, cy, px, py, x, y, cx, cy], c) }
+        px = x
+        py = y
+    }
+}
+fn draw_chart(mut u: Ui, q: Sea, yaw: f32, cx: f32, cy: f32, r: f32, danger: Rgb) {
+    u.ring(cx, cy, r + 3.0, 0.0, 1.0, ink(0.02, 0.05, 0.06, 0.72))
+    u.ring(cx, cy, r + 3.0, 0.97, 1.0, BONE_C.dim(0.35))
+    let span: f32 = 165.0
+    let k = r / span
+    // Up is where the camera looks.
+    let th = -yaw - PI * 0.5
+    let co = cos(th)
+    let si = sin(th)
+    for i in 0..q.isles.len() + 1u64 {
+        let home = i == q.isles.len()
+        let o = if home { Isle { x: 0.0, z: 0.0, r: 17.0, h: 2.4, id: 999u64, k: 0u8, ph: 1.0 } } else { q.isles[i] }
+        if !home && !o.seen { continue }
+        let dx = (o.x - q.x) * k
+        let dz = (o.z - q.z) * k
+        let x = dx * co - dz * si
+        let y = dx * si + dz * co
+        let d = hyp(x, y)
+        let c = if home { RED_C } else if o.done && bit(q.tales, o.id) { ink(0.42, 0.42, 0.36, 1.0) } else { ink(0.86, 0.76, 0.5, 1.0) }
+        if d < r - o.r * k * 1.2 { coast(mut u, o, cx + x, cy + y, k, th, c) } else { let e = (r - 6.0) / fmax(d, 1.0); u.ring(cx + x * e, cy + y * e, 5.0, 0.0, 1.0, c) }
+    }
+    for f in q.foes { let dx = (f.x - q.x) * k; let dz = (f.z - q.z) * k; let x = dx * co - dz * si; let y = dx * si + dz * co; if hyp(x, y) < r - 5.0 { u.ring(cx + x, cy + y, if f.k == SF_WARDEN { 8.0 } else { 5.0 }, 0.0, 1.0, ink(danger.r, danger.g, danger.b, 1.0)) } }
+    if q.gate != 99u64 { let g = q.gates[q.gate]; let dx = (g.x - q.x) * k; let dz = (g.z - q.z) * k; let x = dx * co - dz * si; let y = dx * si + dz * co; if hyp(x, y) < r { u.ring(cx + x, cy + y, 6.0, 0.55, 1.0, GOLD_C) } }
+    let a = q.face + th
+    let fx = cos(a)
+    let fy = sin(a)
+    u.quad([cx + fx * 11.0, cy + fy * 11.0, cx - fx * 7.0 - fy * 6.0, cy - fy * 7.0 + fx * 6.0, cx - fx * 4.0, cy - fy * 4.0, cx - fx * 7.0 + fy * 6.0, cy - fy * 7.0 - fx * 6.0], BONE_C)
+    // The wind, on the rim.
+    let w = q.wind + th
+    let wx = cos(w)
+    let wy = sin(w)
+    u.quad([cx + wx * (r + 16.0), cy + wy * (r + 16.0), cx + wx * (r - 2.0) - wy * 9.0, cy + wy * (r - 2.0) + wx * 9.0, cx + wx * (r + 3.0), cy + wy * (r + 3.0), cx + wx * (r - 2.0) + wy * 9.0, cy + wy * (r - 2.0) - wx * 9.0], ICE_C)
+}
+
+/// The panels. Each answers with whether it was closed.
+fn tale_ui(mut u: Ui, id: u64, rune: Option<Isle>) -> bool {
+    let w = fmin(1060.0, u.w - 160.0)
+    let x = (u.w - w) * 0.5
+    let h: f32 = if rune is .Some(_) { 640.0 } else { 500.0 }
+    let y = (u.h - h) * 0.5 - 10.0
+    u.fill(0.0, 0.0, u.w, u.h, ink(0.01, 0.012, 0.018, 0.5), ink(0.01, 0.012, 0.018, 0.6))
+    u.plate(x, y, w, h, ink(0.075, 0.07, 0.068, 0.97), EDGE.dim(1.6))
+    u.fill(x + 2.0, y + 2.0, 8.0, h - 4.0, RED_C, RED_C)
+    u.text(F_HEAD, 54.0, x + 48.0, y + 78.0, TALE[id].title, BONE_C)
+    u.text(F_BOLD, 21.0, x + 50.0, y + 110.0, TALE[id].src, GOLD_C)
+    let yy = u.wrap(F_TEXT, 29.0, x + 50.0, y + 164.0, w - 100.0, TALE[id].text, BONE_C.dim(0.94), false)
+    if rune is .Some(o) {
+        let ry = fmax(yy + 6.0, y + h - 232.0)
+        u.fill(x + 50.0, ry - 22.0, w - 100.0, 1.5, EDGE.dim(2.0), EDGE.dim(2.0))
+        u.text(F_BOLD, 25.0, x + 50.0, ry + 12.0, "Below, in fresher red. ${first_up(RUNE_MEANS[RUNE_ASKED(o, 0u64)])}, then ${RUNE_MEANS[RUNE_ASKED(o, 1u64)]}, then ${RUNE_MEANS[RUNE_ASKED(o, 2u64)]}.", RED_C.mix(BONE_C, 0.35))
+        let cw = (w - 100.0) / 5.0
+        for k in 0..5 { let r = o.runes[k].to_u64(); let cx = x + 50.0 + cw * (k.to_f32() + 0.5); u.rune(r, cx, ry + 74.0, 58.0, 4.4, BONE_C); u.mid(F_BOLD, 21.0, cx, ry + 136.0, RUNE_NAME[r], GOLD_C); u.mid(F_TEXT, 20.0, cx, ry + 160.0, RUNE_MEANS[r], DIM_C) }
+    }
+    let (_, hit) = u.spot(1u64, x, y, w, h)
+    u.mid(F_TEXT, 22.0, u.w * 0.5, y + h + 40.0, if u.pad { "A to go on" } else { "Space to go on" }, DIM_C)
+    hit
+}
+fn first_up(s: str) -> str { let o = ""; for i in 0..s.len() { let c = s.byte(i); o.push_byte(if i == 0u64 && c >= 97u8 && c <= 122u8 { c - 32u8 } else if c < 128u8 { c } else { 63u8 }) }; o }
+
+fn quiz_ui(mut a: App) {
+    let w: f32 = 900.0
+    let x = (a.u.w - w) * 0.5
+    let y = a.u.h * 0.5 - 270.0
+    a.u.fill(0.0, 0.0, a.u.w, a.u.h, ink(0.01, 0.012, 0.018, 0.45), ink(0.01, 0.012, 0.018, 0.6))
+    a.u.plate(x, y, w, 540.0, ink(0.075, 0.07, 0.068, 0.97), EDGE.dim(1.6))
+    a.u.text(F_HEAD, 46.0, x + 44.0, y + 70.0, "Gestumblindi", BONE_C)
+    let n = a.q.ask.len()
+    if n == 0u64 {
+        let _ = a.u.wrap(F_TEXT, 28.0, x + 46.0, y + 140.0, w - 92.0, "The stranger looks you over with his one eye. You have read nothing yet, he says, and I do not play with beginners. Find a stone. Then find me.", BONE_C.dim(0.9), false)
+        if a.u.button(1u64, x + 44.0, y + 440.0, 300.0, 58.0, "Fair enough", true) { a.q.answer(0u64) }
+        return
+    }
+    let id = a.q.ask[a.q.ask_i]
+    a.u.right(F_BOLD, 22.0, x + w - 44.0, y + 66.0, "${a.q.ask_i + 1u64} of $n, two right wins", DIM_C)
+    a.u.text(F_BOLD, 20.0, x + 46.0, y + 100.0, "A stranger, one eye, very wide hat. He has a question", GOLD_C)
+    let yy = a.u.wrap(F_BOLD, 33.0, x + 46.0, y + 160.0, w - 92.0, TALE[id].ask, BONE_C, false)
+    yy = fmax(yy, y + 216.0)
+    for k in 0..3 {
+        let o = a.q.opts[k]
+        let line = match o { 0 => TALE[id].yes.clone(), 1 => TALE[id].no1.clone(), _ => TALE[id].no2.clone() }
+        let by = yy + k.to_f32() * 70.0
+        let (on, hit) = a.u.spot(1u64 + k, x + 44.0, by, w - 88.0, 58.0)
+        let over = a.q.said != 9u64
+        let col = if over && o == 0u8 { ink(0.12, 0.28, 0.13, 1.0) } else if over && a.q.said == k { ink(0.36, 0.07, 0.07, 1.0) } else if on { ink(0.17, 0.155, 0.15, 1.0) } else { PLATE2 }
+        a.u.edge(x + 44.0, by, w - 88.0, 58.0, 4.0, col, if on { BONE_C } else { EDGE.dim(1.6) }, 1.4)
+        a.u.text(F_BOLD, 26.0, x + 70.0, by + 38.0, line, BONE_C)
+        if (hit || a.pad.struck(30u64 + k)) && a.u.t - a.q_at > 0.25 { a.q_at = a.u.t; if !over { a.say = if o == 0u8 { SFX_BUY } else { SFX_PRESS } }; a.q.answer(k); return }
+    }
+    if a.q.said != 9u64 { a.u.mid(F_TEXT, 25.0, a.u.w * 0.5, y + 508.0, if a.q.opts[a.q.said] == 0u8 { "He nods. He knew that, of course. Press again" } else { "He enjoys that a great deal. Press again" }, DIM_C) }
+}
+
+fn found_ui(mut a: App) -> bool {
+    let id = a.q.talk_id
+    let u = a.u.w
+    let had = if id < a.p.finds.len() { a.p.finds[id] } else { 0u64 }
+    let now = fmin((had + a.q.haul.count { h => h == id }).to_f32(), FIND_MAX.to_f32()).to_u64()
+    a.u.fill(0.0, 0.0, u, a.u.h, ink(0.01, 0.012, 0.018, 0.35), ink(0.01, 0.012, 0.018, 0.5))
+    let y = a.u.h * 0.64
+    a.u.fill(0.0, y - 76.0, u, a.u.h - y + 76.0, ink(0.02, 0.02, 0.028, 0.0), ink(0.02, 0.02, 0.028, 0.92))
+    a.u.mid(F_BOLD, 24.0, u * 0.5, y - 26.0, if had == 0u64 && now == 1u64 { "FOUND" } else { "ANOTHER PIECE OF IT, RANK $now OF 5" }, GOLD_C)
+    a.u.rim(F_HEAD, 66.0, u * 0.5, y + 42.0, FIND[id].name, BONE_C)
+    let _ = a.u.wrap(F_TEXT, 27.0, u * 0.5 - 420.0, y + 92.0, 840.0, FIND[id].note, BONE_C.dim(0.85), true)
+    a.u.mid(F_BOLD, 27.0, u * 0.5, y + 184.0, find_line(id, now), GOLD_C)
+    a.u.mid(F_TEXT, 23.0, u * 0.5, y + 222.0, "Worn from the hoard, it works in every hunt", DIM_C)
+    let (_, hit) = a.u.spot(1u64, 0.0, 0.0, u, a.u.h)
+    a.u.mid(F_TEXT, 22.0, u * 0.5, a.u.h - 34.0, if a.u.pad { "A to stow it" } else { "Space to stow it" }, DIM_C)
+    hit
+}
+
+fn fish_ui(mut u: Ui, q: Sea) {
+    let h: f32 = 460.0
+    let x = u.w * 0.62
+    let y = (u.h - h) * 0.5
+    u.plate(x - 26.0, y - 76.0, 190.0, h + 150.0, PLATE, EDGE.dim(1.6))
+    u.mid(F_HEAD, 28.0, x + 69.0, y - 32.0, "On the line", BONE_C)
+    u.fill(x, y, 64.0, h, ink(0.03, 0.1, 0.13, 0.95), ink(0.01, 0.03, 0.05, 0.95))
+    let on = std.f32.abs(q.bar - q.fish_y) < 0.14
+    let by = y + h * (1.0 - q.bar)
+    u.edge(x + 4.0, fmax(by - h * 0.14, y), 56.0, fmin(h * 0.28, y + h - fmax(by - h * 0.14, y)), 3.0, if on { GOLD_C.dim(0.75) } else { BONE_C.dim(0.35) }, BONE_C.dim(0.8), 1.4)
+    let fy = y + h * (1.0 - q.fish_y)
+    let fx = x + 32.0 + 5.0 * sin(q.t * 9.0)
+    u.quad([fx - 20.0, fy, fx, fy - 10.0, fx + 14.0, fy, fx, fy + 10.0], BONE_C)
+    u.quad([fx + 10.0, fy, fx + 23.0, fy - 9.0, fx + 19.0, fy, fx + 23.0, fy + 9.0], BONE_C)
+    u.fill(x + 96.0, y, 22.0, h, BLACK_C.dim(0.7), BLACK_C.dim(0.7))
+    let k = clamp(q.reel, 0.0, 1.0)
+    u.fill(x + 96.0, y + h * (1.0 - k), 22.0, h * k, RED_C.mix(LEAF_C, k), RED_C.mix(LEAF_C, k))
+    u.mid(F_TEXT, 21.0, x + 69.0, y + h + 34.0, if u.pad { "Hold A to lift" } else { "Hold Space to lift" }, DIM_C)
+    u.mid(F_TEXT, 21.0, x + 69.0, y + h + 58.0, "Stay on the fish", DIM_C)
+}

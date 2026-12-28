@@ -11,7 +11,7 @@ pub fn View.camera(mut v: View, s: Sim, aspect: f32) -> Cam {
     let far = v.dist * (1.0 + 0.012 * v.speed) + v.wide + 5.0 * smooth(0.0, 1.0, v.intro)
     let want = v.look.sub(dir.scale(far))
     let need: f32 = 0.0
-    for k in 1..7 { let t = k.to_f32() / 6.0; let p = v.look.mix(want, t); need = fmax(need, (ground_h(s, p.x, p.z) + 0.55 - p.y) / t) }
+    for k in 1..7 { let t = k.to_f32() / 6.0; let p = v.look.mix(want, t); need = fmax(need, (fmax(ground_h(s, p.x, p.z), v.sea) + 0.55 - p.y) / t) }
     v.lift = if need > v.lift { need } else { lerp(v.lift, need, 0.06) }
     let eye = v3(want.x, want.y + v.lift, want.z)
     let sh = v.shake * v.shake * 0.2
@@ -74,7 +74,7 @@ pub fn fill_frame(mut o: Vec<f32>, v: View, s: Sim, f: Frame, e: Env, w: f32, h:
     four(mut o, 116u64, w, h, 1.0 / w, 1.0 / h)
     four(mut o, 120u64, s.px, v.hero_y, s.pz, if s.slide { 1.5 } else { 1.0 })
     four(mut o, 124u64, 0.8, 0.6, q[16][0], 0.5 + 0.5 * sin(v.t * 0.37))
-    four(mut o, 128u64, HW, HS, HN.to_f32(), MASK_HALF)
+    four(mut o, 128u64, (s.hn - 1u64).to_f32() * HS * 0.5, HS, s.hn.to_f32(), if s.swell > 0.0 { 300.0 } else { MASK_HALF })
     for i in 0..5 { four(mut o, 132u64 + i * 4u64, q[8u64 + i][0], q[8u64 + i][1], q[8u64 + i][2], q[8u64 + i][3]) }
     four(mut o, 152u64, q[13][0], q[13][1], q[13][2], q[13][3])
     four(mut o, 156u64, q[14][0], q[14][1], q[14][2], q[14][3])
@@ -175,6 +175,7 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
     if s.mode == .Dying || s.mode == .Dead { v.squash = 0.0 }
     let pose = Pose { run: s.stride, speed: if s.ground { v.speed } else { 0.0 }, cast: v.cast, air: v.air, surf: v.surf, dash: if s.dash_t > 0.0 { 1.0 } else { 0.0 }, bank: v.bank, flash: if blink { 0.35 } else { v.pflash }, t, drag: v.drag, pitch: v.pitch_s }
     if dead { f.fade = clamp(1.0 - s.die_t * 0.1, 0.3, 1.0) }
+    if v.aboard { draw_after(mut f, mut v, s, danger); return }
     draw_hero(mut f, s.setup.hero, v3(hx, v.hero_y + 0.02 - (if dead { 0.0 } else { fmax(v.squash, 0.0) * 0.18 }), hz), v.face, pose)
     f.fade = 1.0
     f.decal(hx, hz, 0.75 + (v.hero_y - ground_h(s, hx, hz)) * 0.08, 0.0, rgb(0.0, 0.0, 0.0), 0.5, 5.0, 0.0, 0.0, 0.0)
@@ -204,8 +205,12 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
         f.decal(p.x, p.z, 0.45, 0.0, danger, 0.5, 5.0, 0.0, 0.0, 0.2)
     }
     draw_loot(mut f, v, s, front)
+    draw_after(mut f, mut v, s, danger)
+}
 
-    // Rings, sweeps, bolts, glows.
+/// Rings, sweeps, bolts, glows: whatever was left hanging in the air.
+fn draw_after(mut f: Frame, mut v: View, s: Sim, danger: Rgb) {
+    let t = v.t
     for r in v.rings { let k = r.t / r.dur; let e = std.f32.sqrt(k); if r.kind == 1.0 { f.decal(r.x, r.z, fmax(r.r * e, 0.1) / 0.93, 0.0, r.col, r.a * (1.0 - k), 1.0, 0.0, 0.14, 1.0) } else { f.decal(r.x, r.z, r.r * (0.7 + 0.3 * e), r.rot + t * 0.6, r.col, r.a * (1.0 - k), r.kind, k, 0.0, 1.0) } }
     for g in v.glows { let k = 1.0 - g.t / g.dur; f.light(g.p, g.r, g.col, g.k * k * k) }
     for z in v.zaps { if z.t >= 0.0 { draw_zap(mut f, z) } }

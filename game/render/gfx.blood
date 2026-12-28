@@ -17,6 +17,8 @@ pub const M_TUBE: u64 = 3u64
 pub const M_TUBE_LO: u64 = 4u64
 pub const M_BOX: u64 = 5u64
 pub const M_CONE: u64 = 6u64
+pub const M_SEA: u64 = 7u64
+pub const M_SEABED: u64 = 8u64
 pub const M_GEM: u64 = 11u64
 pub const M_TERRAIN: u64 = 12u64
 const M_PARTS: u64 = 13u64
@@ -30,6 +32,7 @@ pub const MAT_LEAF: f32 = 2.0
 pub const MAT_ICE: f32 = 3.0
 pub const MAT_SPIRIT: f32 = 4.0
 pub const MAT_SKIN: f32 = 5.0
+pub const MAT_WATER: f32 = 6.0
 const MAT_PAINT: f32 = 8.0
 
 @derive(Copy)
@@ -57,6 +60,8 @@ pub struct Frame {
     lo: bool = false
     fine: bool = false
     time: f32 = 0.0
+    /// Which mesh is the ground under all this.
+    land: u64 = 12u64
     vw: Vec<V3> = []
 }
 
@@ -286,5 +291,5 @@ pub fn Frame.finish(mut f: Frame, ox: f32, oz: f32) {
             f.insts.append_copy(f.bins[m * CLASSES + c])
         }
     }
-    for q in [M_TERRAIN.to_u32(), 0u32, 1u32, 31u32] { f.draws.push(q) }
+    for q in [f.land.to_u32(), 0u32, 1u32, 31u32] { f.draws.push(q) }
 }

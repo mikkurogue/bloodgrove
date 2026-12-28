@@ -1,0 +1,203 @@
+namespace bloodgame
+
+// Carries the voyage in and out of the rest of the program: casting off, one frame of sailing, tying up, and the save.
+
+pub const SC_CHART: u64 = 9u64
+pub const SC_SEA: u64 = 10u64
+pub const SC_HOARD: u64 = 11u64
+pub const SC_HOME: u64 = 12u64
+
+/// Whether the picture on screen is the sea.
+pub fn App.at_sea(a: App) -> bool { a.screen == SC_SEA || a.screen == SC_HOME || (a.screen == SC_SET && a.from == SC_SEA) }
+
+/// What the reader knows: a point for each stone, another for each riddle answered.
+pub fn wisdom(p: Progress) -> u64 { ones(p.tales) + ones(p.known) }
+
+pub fn buy_yard(mut p: Progress, h: u64) -> bool {
+    let r = p.yard[h]
+    if r >= YARD[h].max.to_u64() { return false }
+    let c = yard_cost(h, r)
+    if p.silver < c { return false }
+    p.silver -= c
+    p.yard[h] = r + 1u64
+    true
+}
+/// Puts another sea on the table.
+fn App.pick_sea(mut a: App, n: u64) { a.sea_at = n; a.q = Sea { n }; build_isles(mut a.q) }
+
+pub fn App.cast_off(mut a: App, n: u64) {
+    if wisdom(a.p) < SEA[n].wise { return }
+    a.seed = std.rand.splitmix_mix(a.seed + 1u64)
+    let yard: [u8; 8] = [0u8; 8]
+    for i in 0..YARDS { yard[i] = a.p.yard[i].to_u8() }
+    launch(mut a.s, mut a.q, n, a.seed, setup_for(a.p, a.seed, false), yard, a.p.tales, a.p.known, a.p.finds)
+    for i in 0..a.q.isles.len() { if bit(a.p.isles, a.q.isles[i].id) { a.q.isles[i].seen = true } }
+    a.sea_at = n
+    a.v = View {}
+    a.v.wipe()
+    a.v.yaw = a.q.face
+    a.v.pitch = 0.3
+    a.v.dist = 10.0
+    a.v.aboard = true
+    a.v.face = a.q.face
+    a.acc = 0.0
+    a.built = 999u64
+    a.fresh.clear()
+    a.landed.clear()
+    a.gain = 0u64
+    a.hove = false
+    a.go(SC_SEA)
+    a.v.say(SEA[n].name, SEA[n].line, 4.0, rgb(0.95, 0.85, 0.65), true)
+}
+
+/// Folds a voyage into a life. What was read stays read; what was found for the first time was in somebody's hands.
+pub fn bank_voyage(mut p: Progress, q: Sea) -> Vec<u64> {
+    let out: Vec<u64> = []
+    p.silver += q.saved()
+    p.voyages += 1u64
+    p.tales = p.tales | q.tales
+    p.known = p.known | q.known
+    p.sunk += q.sunk + q.wyrms
+    p.sailed += q.far.to_u64()
+    if q.warden == 2u8 { p.wardens = p.wardens | (1u64 << q.n) }
+    for o in q.isles { if o.seen { p.isles = p.isles | (1u64 << o.id) } }
+    for id in q.haul {
+        if p.finds[id] > 0u64 && q.kept == 0.0 { continue }
+        if p.finds[id] < FIND_MAX { p.finds[id] = p.finds[id] + 1u64; if !out.contains(id) { out.push(id) } } else { p.silver += 100u64 }
+    }
+    for i in 0..q.caught.len() { let g = (q.weigh[i] * 1000.0).to_u64(); if g > p.fish[q.caught[i]] { p.fish[q.caught[i]] = g } }
+    if q.race_best > 0.0 { let ms = (q.race_best * 1000.0).to_u64(); if p.races[q.n] == 0u64 || ms < p.races[q.n] { p.races[q.n] = ms } }
+    if q.best_chain.to_u64() > p.chain { p.chain = q.best_chain.to_u64() }
+    if q.top.to_u64() > p.knots { p.knots = q.top.to_u64() }
+    out
+}
+fn App.dock(mut a: App) {
+    a.gain = a.q.saved()
+    let got = bank_voyage(mut a.p, a.q)
+    for id in got { a.landed.push(id) }
+    let won = sea_quests(mut a.p)
+    for k in won { a.fresh.push(k) }
+    a.dirty = true
+    a.hove = false
+    a.end_t = 0.0
+    a.go(SC_HOME)
+}
+
+/// Steers for the next unread stone. It keeps the picture moving when nobody is there; it does not land.
+pub fn sea_bot(q: Sea, s: Sim) -> Input {
+    let to = Pt { x: 0.0, z: 0.0 }
+    let best: f32 = 1.0e9
+    for o in q.isles { let d = dist2(o.x, o.z, q.x, q.z); if d < best && d > 3600.0 && !bit(q.tales, o.id) { best = d; to = Pt { x: o.x, z: o.z } } }
+    let a = atan2(to.z - q.z, to.x - q.x)
+    // Feel ahead for rock.
+    for k in 0..10 {
+        let b = a + (if k % 2u64 == 0u64 { 1.0 } else { -1.0 }) * 0.28 * ((k + 1u64) / 2u64).to_f32()
+        let free = true
+        for d in 1..6 { if ground_h(s, q.x + cos(b) * d.to_f32() * 8.0, q.z + sin(b) * d.to_f32() * 8.0) > -2.5 { free = false } }
+        if free { a = b; break }
+    }
+    let fx = cos(q.face)
+    let fz = sin(q.face)
+    let hill = wave_h(s, q, q.x + fx * 3.0, q.z + fz * 3.0) - wave_h(s, q, q.x - fx * 3.0, q.z - fz * 3.0)
+    Input { mx: cos(a), mz: sin(a), jump: !q.air && q.v > 9.0 && hill > 0.25 && q.t % 3.0 < 0.1, slide: !q.air && hill < -0.2, dash: q.surge_cd <= 0.0 && q.foes.len() > 0u64, hold: q.bar < q.fish_y }
+}
+
+/// One tick at sea and everything that listens to it.
+pub fn App.sea_tick(mut a: App, inp: Input) needs { engine.Engine } {
+    let was = a.q.talk
+    sea_step(mut a.q, mut a.s, inp)
+    a.v.aboard = a.q.mode != SM_ASHORE
+    a.v.hear(a.s)
+    a.v.hear_sea(a.s, a.q)
+    a.snd.hear(a.s)
+    a.snd.hear_sea(a.q)
+    if a.q.talk != was && a.q.talk != TK_NONE { a.u.focus = 1u64; a.q_at = a.u.t; if a.q.talk == TK_FIND { a.snd.flat("relic", 0.9, 0.0) } else if a.q.talk == TK_TALE { a.snd.flat("bless", 0.7, 0.0) } }
+    if a.p.tales != a.q.tales || a.p.known != a.q.known { a.p.tales = a.p.tales | a.q.tales; a.p.known = a.p.known | a.q.known; a.dirty = true }
+}
+
+/// Between two pictures, at sea.
+fn App.sea_update(mut a: App, dt: f32) needs { engine.Engine } {
+    let t = a.p.set
+    if a.hove {
+        a.v.t += dt
+        if a.back || a.pad.acted(t.binds, A_PAUSE) { a.hove = false; a.pad.eat() }
+        return
+    }
+    if (a.pad.acted(t.binds, A_PAUSE) || (a.pad.lost && !a.bot)) && a.q.mode != SM_SINK && a.q.mode != SM_HOME { a.back = false; a.pad.eat(); a.hove = true; a.u.focus = 0u64; return }
+    if a.q.talk == TK_NONE || a.q.talk == TK_FISH { a.turn_head(dt) }
+    if a.bot && a.q.talk != TK_NONE && a.q.talk != TK_FISH { a.q.talk = TK_NONE }
+    a.jump = a.jump || a.pad.acted(t.binds, A_JUMP)
+    a.dash = a.dash || a.pad.acted(t.binds, A_DASH)
+    a.power = a.power || a.pad.acted(t.binds, A_POWER)
+    let rate: f32 = 1.0
+    if a.v.stop > 0.0 { a.v.stop -= dt; rate = 0.0 } else if a.v.slow > 0.0 { a.v.slow -= dt; rate = 0.4 }
+    a.acc = fmin(a.acc + dt * rate, DT * 5.0)
+    while a.acc >= DT {
+        a.acc -= DT
+        let inp = if a.bot { sea_bot(a.q, a.s) } else { Input { jump: a.jump, dash: a.dash, power: a.power, ..a.pad.intent(t.binds, a.v.yaw) } }
+        a.jump = false
+        a.dash = false
+        a.power = false
+        a.sea_tick(inp)
+        if a.q.mode == SM_HOME { a.dock(); return }
+    }
+    if a.bot { a.v.yaw += turn(a.v.yaw, a.q.face) * fmin(dt * 0.7, 1.0) }
+    a.v.t += dt * (if rate > 0.0 { rate } else { 0.1 })
+    a.v.sea_air(a.s, a.q, dt * rate)
+    a.v.update(a.s, dt * rate, a.acc / DT)
+}
+
+fn App.sea_screen(mut a: App, cam: Cam, dc: Rgb) {
+    let key = if a.pad.pad { "Y" } else if a.names.len() > A_POWER { a.names[A_POWER].clone() } else { "E" }
+    if a.q.talk != TK_TALE && a.q.talk != TK_FIND { sea_hud(mut a.u, a.s, a.q, a.v, cam, a.p, key, dc) }
+    if a.hove {
+        a.u.header("Hove to", "The sea carries on without you.")
+        let list = ["Back to it", "Settings", "Let her sink"]
+        for i in 0..3 { if a.u.entry(1u64 + i, 72.0, 250.0 + i.to_f32() * 70.0, 430.0, list[i], 40.0) { match i { 0 => a.hove = false, 1 => { a.from = SC_SEA; a.go(SC_SET) }, _ => { a.q.kept = 0.0; a.q.mode = SM_HOME; a.dock() } }; return } }
+        a.u.text(F_TEXT, 23.0, 98.0, 490.0, "Sail back to the jetty to keep all of it. Sinking costs most of the silver and any spare treasure.", DIM_C)
+        return
+    }
+    let late = a.u.t - a.q_at > 0.35
+    match a.q.talk {
+        TK_TALE => { let o = a.q.isles[a.q.on]; let r: Option<Isle> = if o.k == IK_RUNES && !o.done { .Some(o) } else { .None }; if (tale_ui(mut a.u, a.q.talk_id, r) || a.back || a.pad.acted(a.p.set.binds, A_POWER)) && late { a.q.talk = TK_NONE; a.pad.eat() } }
+        TK_QUIZ => quiz_ui(mut a)
+        TK_FIND => if (found_ui(mut a) || a.back || a.pad.acted(a.p.set.binds, A_POWER)) && late { a.q.talk = TK_NONE; a.pad.eat() }
+        TK_FISH => fish_ui(mut a.u, a.q)
+        _ => {}
+    }
+}
+
+/// What a voyage sounds like, from the sounds the hunt already owns.
+pub fn Snd.hear_sea(mut q: Snd, s: Sea) needs { engine.Engine } {
+    if !q.on { return }
+    for e in s.ev {
+        match e.k {
+            SE_LAND => { q.place("land", e.x, e.z, clamp(e.a, 0.3, 1.0), 0.1); if e.id == 1u64 { q.cue("xp", 0.8, 0.75, 0.75, 0.8 + 0.08 * fmin(s.chain.to_f32(), 10.0)) } }
+            SE_HOP => q.flat("jump", 0.7, 0.08)
+            SE_SURGE => { q.flat("dash", 1.0, 0.05); q.flat("drum", 0.8, 0.0) }
+            SE_THROW => q.flat("spear", 0.5, 0.1)
+            SE_HIT => q.place(if e.a > 30.0 { "wood" } else { "hit" }, e.x, e.z, 0.9, 0.1)
+            SE_HURT => { q.flat("wood", 1.0, 0.1); q.flat("hurt", 0.6, 0.1) }
+            SE_SUNK => { q.place("wood", e.x, e.z, 1.3, 0.05); q.place(if e.id == 2u64 { "fell" } else { "killbig" }, e.x, e.z, 1.2, 0.05) }
+            SE_LOOT => q.flat("silver", 0.8, 0.06)
+            SE_GATE => q.flat("wardup", 0.9, 0.0)
+            SE_RACE => q.flat(if e.id == 9u64 { "bigdrum" } else { "boast" }, 0.9, 0.0)
+            SE_SEEN => q.flat("say", 0.6, 0.0)
+            SE_RAVEN => q.flat("raven", 0.9, 0.05)
+            SE_ROAR => q.place(if e.id == 0u64 { "howl" } else { "roar" }, e.x, e.z, 1.4, 0.08)
+            SE_BITE => { q.flat("boom", 1.0, 0.05); q.flat("roar", 0.8, 0.0) }
+            SE_BUMP => q.flat("wood", 0.8, 0.1)
+            SE_RUNE => q.flat(if e.id == 1u64 { "wardup" } else { "curse" }, 0.9, 0.0)
+            SE_DIG => q.flat("stone", 0.8, 0.12)
+            SE_BEACON => { q.flat("burn", 1.0, 0.0); q.flat("evolve", 0.8, 0.0) }
+            SE_DOWN => { q.flat("death", 1.0, 0.0); q.duck = 3.0 }
+            SE_WRATH => q.flat("wave", 0.7, 0.0)
+            SE_ASHORE | SE_ABOARD => q.flat("wood", 0.6, 0.08)
+            SE_CATCH => q.flat(if e.id == 99u64 { "say" } else { "boast" }, 0.8, 0.0)
+            SE_SERPENT => { q.flat("roar", 1.0, 0.0); q.flat("wave", 1.0, 0.0) }
+            SE_WARDEN => { q.flat("jarl", 1.0, 0.0); q.duck = 1.6 }
+            SE_SPIT => q.place("arrow", e.x, e.z, 0.9, 0.1)
+            _ => {}
+        }
+    }
+}

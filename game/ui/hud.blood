@@ -13,19 +13,7 @@ fn icon(mut u: Ui, x: f32, y: f32, z: f32, rune: u64, c: Ink, e: Ink) {
 }
 
 pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
-    // Numbers that float off whatever was struck.
-    for n in v.nums {
-        let (x, y, ok) = project(u, c, n.p)
-        if !ok { continue }
-        let k = 1.0 - smooth(0.45, 0.8, n.t)
-        let pop = 1.0 + 0.7 * fmax(1.0 - n.t * 9.0, 0.0)
-        match n.k {
-            1 => u.rim(F_BOLD, 34.0 * pop, x, y, big_n(n.val), ink(1.0, 0.84, 0.32, k))
-            2 => u.rim(F_BOLD, 19.0, x, y, big_n(n.val), ink(1.0, 0.58, 0.32, k * 0.85))
-            3 => u.rim(F_BOLD, 26.0 * pop, x, y, "+${big_n(n.val)}", ink(0.55, 0.95, 0.5, k))
-            _ => u.rim(F_BOLD, 22.0 * pop, x, y, big_n(n.val), BONE_C.dim(k * 0.92))
-        }
-    }
+    floaters(mut u, v, c)
     // Health over champions and jarls.
     for f in s.foes {
         if !f.champion || f.rank > 0u8 || f.hp >= f.maxhp || f.spawn > 0.0 { continue }
@@ -157,23 +145,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         for q in 0..4 { let on = beat / 30u64 == q; let r: f32 = if q == 3u64 { 9.0 } else { 6.0 }; u.ring(mid - 48.0 + q.to_f32() * 32.0, u.h - 200.0, if on { r * 1.4 } else { r }, 0.0, 1.0, if on { if q == 3u64 { GOLD_C } else { BONE_C } } else { BLACK_C.dim(0.55) }) }
     }
 
-    // One line at a time across the upper third.
-    if v.banners.len() > 0u64 {
-        let b = v.banners[0]
-        let a = smooth(0.0, 0.25, b.t) * (1.0 - smooth(b.dur - 0.5, b.dur, b.t))
-        let c1 = ink(b.col.r, b.col.g, b.col.b, a)
-        if b.big {
-            // High and brief, so it never sits on the fight.
-            let y = fmax(u.h * 0.225, bossy + 84.0)
-            u.rim(F_HEAD, 56.0 + 10.0 * (1.0 - smooth(0.0, 0.4, b.t)), mid, y, b.text, c1)
-            let lw = 170.0 * smooth(0.1, 0.6, b.t)
-            u.fill(mid - lw, y + 18.0, lw * 2.0, 2.0, c1.dim(0.7), c1.dim(0.7))
-            if b.sub != "" { u.rim(F_TEXT, 28.0, mid, y + 48.0, b.sub, BONE_C.dim(a)) }
-        } else {
-            u.rim(F_BOLD, 31.0, mid, u.h * 0.235, b.text, c1)
-            if b.sub != "" { u.rim(F_TEXT, 22.0, mid, u.h * 0.235 - 34.0, b.sub, BONE_C.dim(a * 0.8)) }
-        }
-    }
+    banners(mut u, v, bossy + 84.0)
 }
 
 /// What each weapon has done so far, best first.

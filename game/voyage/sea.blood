@@ -1,0 +1,1032 @@
+namespace bloodgame
+
+// The voyage: a small game about a boat, played between hunts. Like the hunt it runs in fixed steps from a seed and
+// its inputs. It borrows the hunt's world for its ground and for the hero's own legs, and keeps everything else here.
+
+pub const ISLES: u64 = 7u64
+pub const SEA_N: u64 = 289u64
+/// Past this the water belongs to the Serpent.
+pub const SEA_R: f32 = 258.0
+
+pub const IK_DIG: u8 = 0u8
+pub const IK_RUNES: u8 = 1u8
+pub const IK_NISSE: u8 = 2u8
+pub const IK_BEACON: u8 = 3u8
+pub const IK_GEST: u8 = 4u8
+pub const ISLE_KIND: [u8; 7] = [IK_DIG, IK_RUNES, IK_DIG, IK_NISSE, IK_RUNES, IK_BEACON, IK_GEST]
+
+@derive(Copy) pub struct Isle {
+    x: f32, z: f32, r: f32, h: f32, id: u64, k: u8
+    /// The runestone, and the place the isle keeps its secret.
+    sx: f32 = 0.0, sz: f32 = 0.0, dx: f32 = 0.0, dz: f32 = 0.0
+    ph: f32 = 0.0
+    seen: bool = false, read: bool = false, done: bool = false
+    runes: [u8; 5] = [0u8; 5], order: [u8; 3] = [0u8; 3], step: u64 = 0u64, lit: u8 = 0u8
+}
+@derive(Copy) pub struct SeaFoe { k: u8, x: f32, z: f32, y: f32 = 0.0, face: f32 = 0.0, v: f32 = 0.0, hp: f32, maxhp: f32, st: u8 = 0u8, t: f32 = 0.0, ax: f32 = 0.0, az: f32 = 0.0, seed: f32 = 0.0, flash: f32 = 0.0, r: f32, pat: u64 = 0u64, age: f32 = 0.0, hit: bool = false }
+pub const SF_SHIP: u8 = 0u8
+pub const SF_WYRM: u8 = 1u8
+pub const SF_WARDEN: u8 = 2u8
+@derive(Copy) pub struct SeaShot { x: f32, y: f32, z: f32, vx: f32, vy: f32, vz: f32, dmg: f32, life: f32, foe: bool, at: u64 = 999u64 }
+/// Something bobbing about: 0 barrel, 1 chest, 2 a shoal of fish.
+@derive(Copy) pub struct Flot { x: f32, z: f32, k: u8, t: f32 = 0.0 }
+@derive(Copy) pub struct Pt { x: f32, z: f32 }
+/// Where she has been, and how fast.
+@derive(Copy) pub struct Wake { x: f32, z: f32, v: f32 }
+
+@derive(Copy) pub struct SeaEv { k: u8, x: f32 = 0.0, y: f32 = 0.0, z: f32 = 0.0, a: f32 = 0.0, id: u64 = 0u64 }
+pub const SE_LAND: u8 = 0u8     // a how hard, id 1 clean
+pub const SE_HOP: u8 = 1u8
+pub const SE_SURGE: u8 = 2u8
+pub const SE_THROW: u8 = 3u8
+pub const SE_HIT: u8 = 4u8      // a damage
+pub const SE_HURT: u8 = 5u8     // a damage
+pub const SE_SUNK: u8 = 6u8     // id kind of foe
+pub const SE_LOOT: u8 = 7u8     // a silver
+pub const SE_GATE: u8 = 8u8     // id how many are left
+pub const SE_RACE: u8 = 9u8     // a time, id medal, 9 for the start
+pub const SE_SEEN: u8 = 10u8    // id isle
+pub const SE_RAVEN: u8 = 11u8
+pub const SE_ROAR: u8 = 12u8    // id kind
+pub const SE_BITE: u8 = 13u8    // a radius
+pub const SE_BUMP: u8 = 14u8
+pub const SE_RUNE: u8 = 15u8    // id 1 right, 0 wrong
+pub const SE_DIG: u8 = 16u8
+pub const SE_BEACON: u8 = 17u8
+pub const SE_DOWN: u8 = 18u8
+pub const SE_WRATH: u8 = 19u8   // id level
+pub const SE_ASHORE: u8 = 20u8
+pub const SE_ABOARD: u8 = 21u8
+pub const SE_CATCH: u8 = 22u8   // id fish
+pub const SE_SERPENT: u8 = 23u8
+pub const SE_WARDEN: u8 = 24u8
+pub const SE_SPIT: u8 = 25u8
+
+// What the ship is doing.
+pub const SM_SAIL: u8 = 0u8
+pub const SM_ASHORE: u8 = 1u8
+pub const SM_SINK: u8 = 2u8
+pub const SM_HOME: u8 = 3u8
+// What the person at the helm is reading.
+pub const TK_NONE: u8 = 0u8
+pub const TK_TALE: u8 = 1u8
+pub const TK_QUIZ: u8 = 2u8
+pub const TK_FIND: u8 = 3u8
+pub const TK_FISH: u8 = 4u8
+// What E would do.
+pub const NR_NONE: u8 = 0u8
+pub const NR_HOME: u8 = 1u8
+pub const NR_LAND: u8 = 2u8
+pub const NR_BOARD: u8 = 3u8
+pub const NR_STONE: u8 = 4u8
+pub const NR_DIG: u8 = 5u8
+pub const NR_GEST: u8 = 6u8
+pub const NR_FISH: u8 = 7u8
+pub const NR_BEACON: u8 = 8u8
+pub const NR_RAVEN: u8 = 9u8
+
+pub struct Sea {
+    n: u64 = 0u64
+    rng: std.rand.Rng = std.rand.seeded(1u64)
+    t: f32 = 0.0
+    mode: u8 = SM_SAIL
+    talk: u8 = TK_NONE
+    talk_id: u64 = 0u64
+    near: u8 = NR_NONE
+    near_i: u64 = 0u64
+    // the ship
+    x: f32 = 30.0
+    z: f32 = 0.0
+    y: f32 = 0.0
+    vy: f32 = 0.0
+    vw: f32 = 0.0
+    face: f32 = 0.0
+    v: f32 = 0.0
+    lean: f32 = 0.0
+    air: bool = false
+    air_t: f32 = 0.0
+    dive: bool = false
+    chain: u32 = 0u32
+    best_chain: u32 = 0u32
+    chain_t: f32 = 0.0
+    surge: f32 = 0.0
+    surge_cd: f32 = 0.0
+    arm: f32 = 0.0
+    hp: f32 = 100.0
+    maxhp: f32 = 100.0
+    safe: f32 = 0.0
+    top: f32 = 0.0
+    far: f32 = 0.0
+    air_best: f32 = 0.0
+    wind: f32 = 0.6
+    pull: f32 = 0.0
+    // how it is going
+    level: u64 = 0u64
+    wrath: f32 = 0.0
+    hold: f32 = 0.0
+    haul: Vec<u64> = []
+    kept: f32 = 0.0
+    sunk: u64 = 0u64
+    wyrms: u64 = 0u64
+    caught: Vec<u64> = []
+    weigh: Vec<f32> = []
+    die_t: f32 = 0.0
+    // what the player has already done, copied in so the sea can answer to it
+    yard: [u8; 8] = [0u8; 8]
+    tales: u64 = 0u64
+    known: u64 = 0u64
+    had: Vec<u64> = []
+    // the place
+    isles: Vec<Isle> = []
+    foes: Vec<SeaFoe> = []
+    shots: Vec<SeaShot> = []
+    marks: Vec<Zone> = []
+    flots: Vec<Flot> = []
+    whirls: Vec<Pt> = []
+    wake: Vec<Wake> = []
+    wake_t: f32 = 0.0
+    spawn_t: f32 = 16.0
+    den: Pt = Pt { x: 0.0, z: 0.0 }
+    warden: u8 = 0u8
+    edge_t: f32 = 0.0
+    // the race: gates from here to there
+    gates: Vec<Pt> = []
+    gate: u64 = 99u64
+    race_t: f32 = 0.0
+    race_best: f32 = 0.0
+    // the raven
+    raven: Pt = Pt { x: 0.0, z: 0.0 }
+    raven_to: Pt = Pt { x: 0.0, z: 0.0 }
+    raven_t: f32 = 0.0
+    raven_cd: f32 = 0.0
+    // ashore
+    on: u64 = 0u64
+    nx: f32 = 0.0
+    nz: f32 = 0.0
+    nface: f32 = 0.0
+    dug: f32 = 0.0
+    // the questions
+    ask: Vec<u64> = []
+    ask_i: u64 = 0u64
+    right: u64 = 0u64
+    said: u64 = 9u64
+    opts: [u8; 3] = [0u8, 1u8, 2u8]
+    // the line
+    fish_y: f32 = 0.5
+    fish_v: f32 = 0.0
+    fish_to: f32 = 0.5
+    bar: f32 = 0.3
+    bar_v: f32 = 0.0
+    reel: f32 = 0.35
+    fish_id: u64 = 0u64
+    ev: Vec<SeaEv> = []
+}
+
+fn Sea.say(mut q: Sea, e: SeaEv) { if q.ev.len() < 400u64 { q.ev.push(e) } }
+fn Sea.rn(mut q: Sea, a: f32, b: f32) -> f32 { q.rng.range_f32(a, b) }
+
+// ---- water ------------------------------------------------------------------------------------------
+// The same sum of waves the shader draws, so the hull rides what you see.
+pub const WV: [[f32; 5]; 4] = [[0.8, 0.6, 0.118, 1.02, 1.0], [0.95, -0.31, 0.207, 1.36, 0.5], [0.24, 0.97, 0.36, 1.82, 0.22], [-0.7, 0.71, 0.63, 2.4, 0.09]]
+
+pub fn wave_h(s: Sim, q: Sea, x: f32, z: f32) -> f32 {
+    let h: f32 = 0.0
+    for w in WV { h += w[4] * sin((w[0] * x + w[1] * z) * w[2] - q.t * w[3]) }
+    let deep = smooth(-0.3, 7.0, -ground_h(s, x, z))
+    let y = h * s.swell * (0.12 + 0.88 * deep)
+    for m in q.whirls { let d2 = dist2(x, z, m.x, m.z); if d2 < 700.0 { y -= 5.5 * std.f32.exp(-d2 / 70.0) } }
+    y
+}
+
+// ---- the lie of the land ---------------------------------------------------------------------------
+
+fn isle_h(o: Isle, x: f32, z: f32) -> f32 {
+    let d = hyp(x - o.x, z - o.z)
+    if d > o.r * 1.45 + 46.0 { return -99.0 }
+    let a = atan2(z - o.z, x - o.x)
+    let edge = o.r * (1.0 + 0.16 * sin(a * 3.0 + o.ph) + 0.09 * sin(a * 5.0 + o.ph * 2.3) + 0.04 * sin(a * 11.0 + o.ph))
+    let sd = edge - d
+    if sd < 0.0 { return fmax(sd * 0.3, -13.0) + 0.2 }
+    let hill = smooth(3.0, o.r * 0.72, sd)
+    let lump = 0.62 + 0.38 * sin(x * 0.13 + o.ph) * cos(z * 0.15 + o.ph * 1.7)
+    // The top is level, so there is room to stand and read.
+    0.2 + fmin(sd * 0.2, 1.1) + fmin(hill * o.h * lump, o.h * 0.72) + 0.3 * sin(x * 0.4 + z * 0.33)
+}
+
+fn build_isles(mut q: Sea) {
+    // The chart never changes: the same seven isles are always where you left them.
+    let g = std.rand.seeded(q.n * 101u64 + 17u64)
+    q.isles.clear()
+    let i: u64 = 0u64
+    let tries: u64 = 0u64
+    while i < ISLES && tries < 4000u64 {
+        tries += 1u64
+        let a = g.range_f32(0.0, TAU)
+        let d = g.range_f32(74.0, 214.0)
+        let r = if i == 6u64 { 19.0 } else { g.range_f32(20.0, 30.0) }
+        let x = cos(a) * d
+        let z = sin(a) * d
+        let ok = true
+        for o in q.isles { if dist2(x, z, o.x, o.z) < sq(o.r + r + 34.0) { ok = false } }
+        if !ok { continue }
+        let h = g.range_f32(4.0, 8.5) + (if i == 5u64 { 6.0 } else { 0.0 })
+        let ph = g.range_f32(0.0, TAU)
+        let b = g.range_f32(0.0, TAU)
+        let o = Isle { x, z, r, h, id: q.n * ISLES + i, k: ISLE_KIND[i], ph }
+        o.sx = x + cos(b) * r * 0.36
+        o.sz = z + sin(b) * r * 0.36
+        // The secret moves between voyages; the stone does not.
+        let c = b + PI + q.rn(-0.9, 0.9)
+        let e = if o.k == IK_DIG { q.rn(0.3, 0.62) } else if o.k == IK_BEACON { 0.05 } else { 0.4 }
+        o.dx = x + cos(c) * r * e
+        o.dz = z + sin(c) * r * e
+        let bag: Vec<u8> = []
+        for k in 0..12 { bag.push(RUNE_ASK[k].to_u8()) }
+        for k in 0..5 { let j = q.rng.below(bag.len()); o.runes[k] = bag[j]; bag[j] = bag[bag.len() - 1u64]; bag.truncate(bag.len() - 1u64) }
+        let first = q.rng.below(5u64)
+        let step = 1u64 + q.rng.below(4u64)
+        for k in 0..3 { o.order[k] = ((first + k * step) % 5u64).to_u8() }
+        q.isles.push(o)
+        i += 1u64
+    }
+    // Free water for the race, the den and the whirlpools.
+    q.den = q.open_water(mut g, 150.0, 226.0, 62.0)
+    q.whirls.clear()
+    let n: u64 = if q.n == 0u64 { 1u64 } else { 2u64 }
+    for _ in 0..n { let p = q.open_water(mut g, 90.0, 220.0, 56.0); q.whirls.push(p) }
+    q.gates.clear()
+    let p = q.open_water(mut g, 60.0, 130.0, 44.0)
+    let a = g.range_f32(0.0, TAU)
+    for _ in 0..9 {
+        q.gates.push(p)
+        // Each gate lies ahead of the last, bending away from land.
+        for k in 0..24 {
+            let b = a + (if k % 2u64 == 0u64 { 1.0 } else { -1.0 }) * (0.25 + 0.13 * k.to_f32())
+            let c = Pt { x: p.x + cos(b) * 38.0, z: p.z + sin(b) * 38.0 }
+            if q.clear_of(c, 15.0) && hyp(c.x, c.z) < 215.0 { p = c; a = b; break }
+        }
+    }
+}
+fn Sea.clear_of(q: Sea, p: Pt, room: f32) -> bool {
+    if hyp(p.x, p.z) < 24.0 + room { return false }
+    for o in q.isles { if dist2(p.x, p.z, o.x, o.z) < sq(o.r * 1.2 + room) { return false } }
+    for w in q.whirls { if dist2(p.x, p.z, w.x, w.z) < sq(12.0 + room) { return false } }
+    true
+}
+fn Sea.open_water(q: Sea, mut g: std.rand.Rng, lo: f32, hi: f32, room: f32) -> Pt {
+    let best = Pt { x: lo, z: lo }
+    for k in 0..300 {
+        let a = g.range_f32(0.0, TAU)
+        let d = g.range_f32(lo, hi)
+        let p = Pt { x: cos(a) * d, z: sin(a) * d }
+        if q.clear_of(p, room * (1.0 - k.to_f32() / 420.0)) { return p }
+        best = p
+    }
+    best
+}
+
+/// Raises the sea floor and everything that stands on it.
+fn build_sea(mut s: Sim, mut q: Sea) {
+    build_isles(mut q)
+    s.hn = SEA_N
+    s.rim = 400.0
+    s.swell = SEA[q.n].swell
+    let g = std.rand.seeded(q.n * 7919u64 + 5u64)
+    let home = Isle { x: 0.0, z: 0.0, r: 17.0, h: 2.4, id: 999u64, k: 0u8, ph: 1.0 }
+    let teeth: Vec<Mesa> = []
+    for _ in 0..34 {
+        let a = g.range_f32(0.0, TAU)
+        let d = g.range_f32(52.0, 246.0)
+        let m = Mesa { x: cos(a) * d, z: sin(a) * d, r: g.range_f32(1.2, 3.6), w: g.range_f32(6.0, 11.0), h: g.range_f32(14.0, 19.5) }
+        let p = Pt { x: m.x, z: m.z }
+        let free = q.clear_of(p, 12.0)
+        for w in q.gates { if dist2(w.x, w.z, m.x, m.z) < 400.0 { free = false } }
+        if dist2(m.x, m.z, q.den.x, q.den.z) < 1800.0 { free = false }
+        if free { teeth.push(m) }
+    }
+    let half = (SEA_N - 1u64).to_f32() * HS * 0.5
+    s.hgrid.clear()
+    for iz in 0..SEA_N { for ix in 0..SEA_N {
+        let x = ix.to_f32() * HS - half
+        let z = iz.to_f32() * HS - half
+        let y = -13.5 + 1.6 * sin(x * 0.05) * cos(z * 0.043) + 0.7 * sin((x + z) * 0.11)
+        y = fmax(y, isle_h(home, x, z))
+        for o in q.isles { y = fmax(y, isle_h(o, x, z)) }
+        for m in teeth { let d = hyp(x - m.x, z - m.z); if d < m.r + m.w { y = fmax(y, -13.5 + m.h * smooth(0.0, 1.0, (m.r + m.w - d) / m.w)) } }
+        s.hgrid.push(y)
+    } }
+    s.props.clear()
+    s.sites.clear()
+    s.mesas.clear()
+    let tree = if q.n == 3u64 { O_TREE } else { O_PINE }
+    for k in 0..q.isles.len() + 1u64 {
+        let o = if k < q.isles.len() { q.isles[k] } else { home }
+        let n = (o.r * 1.1).to_u64()
+        for _ in 0..n {
+            let a = g.range_f32(0.0, TAU)
+            let d = o.r * std.f32.sqrt(g.range_f32(0.08, 0.86))
+            let x = o.x + cos(a) * d
+            let z = o.z + sin(a) * d
+            let y = ground_h(s, x, z)
+            // Nothing grows on the path, the stone, the secret or the summit.
+            if y < 1.3 || dist2(x, z, o.sx, o.sz) < 34.0 || dist2(x, z, o.dx, o.dz) < (if o.k == IK_DIG { 9.0 } else { 60.0 }) || (o.k == IK_BEACON && dist2(x, z, o.x, o.z) < 40.0) || (k == q.isles.len() && z < 4.0 && x > -8.0) { continue }
+            let c = g.range_f32(0.7, 1.35)
+            let rot = g.range_f32(0.0, TAU)
+            if g.unit_f32() < 0.68 { s.props.push(Prop { x, z, r: 0.45 * c, h: 5.4 * c, k: tree, s: c, rot }) }
+            else { s.props.push(Prop { x, z, r: 0.8 * c, h: 1.2 * c, k: O_ROCK, s: 0.8 * c, rot }) }
+        }
+    }
+    s.pgrid.reset(s.props.len())
+    for i in 0..s.props.len() { s.pgrid.put(i, s.props[i].x, s.props[i].z) }
+}
+
+/// Casts off. The hunt's world is emptied and flooded.
+pub fn launch(mut s: Sim, mut q: Sea, n: u64, seed: u64, setup: Setup, yard: [u8; 8], tales: u64, known: u64, had: Vec<u64>) {
+    start_run(mut s, setup)
+    s.mode = .Playing
+    s.cards.clear()
+    s.due_levels = 0u32
+    s.due_chests = 0u32
+    s.realm = SEA[n].realm
+    s.god = true
+    s.rt = 0.0
+    q = Sea { n, yard, tales, known, had: had.clone(), rng: std.rand.seeded(seed) }
+    build_sea(mut s, mut q)
+    q.maxhp = 100.0 + 20.0 * yard[Y_HULL].to_f32()
+    q.hp = q.maxhp
+    q.x = 25.0
+    q.z = -6.0
+    q.face = -0.5
+    q.wind = -0.5 + q.rn(-0.6, 0.6)
+    q.raven_cd = 0.0
+    q.gate = 99u64
+    for _ in 0..26 { q.drift(s) }
+    for _ in 0..4 { for _ in 0..40 { let a = q.rn(0.0, TAU); let d = q.rn(50.0, 220.0); let p = Pt { x: cos(a) * d, z: sin(a) * d }; if q.clear_of(p, 14.0) && ground_h(s, p.x, p.z) < -8.0 { q.flots.push(Flot { x: p.x, z: p.z, k: 2u8 }); break } } }
+    mirror(mut s, q)
+}
+fn Sea.drift(mut q: Sea, s: Sim) {
+    for _ in 0..12 {
+        let a = q.rn(0.0, TAU)
+        let d = if q.t > 0.0 { q.rn(60.0, 120.0) } else { q.rn(26.0, 200.0) }
+        let x = q.x * (if q.t > 0.0 { 1.0 } else { 0.0 }) + cos(a) * d
+        let z = q.z * (if q.t > 0.0 { 1.0 } else { 0.0 }) + sin(a) * d
+        if hyp(x, z) < SEA_R - 14.0 && ground_h(s, x, z) < -5.0 { let k = if q.rng.unit_f32() < 0.16 { 1u8 } else { 0u8 }; let t = q.rn(0.0, 9.0); q.flots.push(Flot { x, z, k, t }); return }
+    }
+}
+/// The view and the camera follow the hunt's hero, so the ship pretends to be one.
+fn mirror(mut s: Sim, q: Sea) {
+    s.px = q.x
+    s.pz = q.z
+    s.py = q.y - ground_h(s, q.x, q.z)
+    s.vx = cos(q.face) * q.v
+    s.vz = sin(q.face) * q.v
+    s.vy = q.vy
+    s.ground = false
+    s.face = q.face
+    s.slide = false
+}
+
+// ---- one step ---------------------------------------------------------------------------------------
+
+pub fn sea_step(mut q: Sea, mut s: Sim, inp: Input) {
+    q.ev.clear()
+    s.events.clear()
+    if q.talk == TK_FISH { q.fish_step(inp); q.t += DT; q.float(s); return }
+    if q.talk != TK_NONE || q.mode == SM_HOME { q.t += DT; q.float(s); return }
+    q.t += DT
+    s.rt += DT
+    s.tick += 1u64
+    q.raven_cd = fmax(q.raven_cd - DT, 0.0)
+    q.raven_t = fmax(q.raven_t - DT, 0.0)
+    if q.raven_t > 0.0 { let a = atan2(q.raven_to.z - q.raven.z, q.raven_to.x - q.raven.x); let d = hyp(q.raven_to.x - q.raven.x, q.raven_to.z - q.raven.z); if d > 9.0 { q.raven.x += cos(a) * 26.0 * DT; q.raven.z += sin(a) * 26.0 * DT } }
+    if q.mode == SM_ASHORE { ashore_step(mut q, mut s, inp) } else { q.sail(s, inp); mirror(mut s, q) }
+    q.look(s)
+    if inp.power { q.act(mut s) }
+}
+
+fn Sea.float(mut q: Sea, s: Sim) { if !q.air { q.y = wave_h(s, q, q.x, q.z) } }
+
+fn Sea.sail(mut q: Sea, s: Sim, inp: Input) {
+    if q.mode == SM_SINK {
+        q.die_t += DT
+        q.y -= DT * 1.1
+        q.v *= 0.97
+        if q.die_t > 3.4 { q.mode = SM_HOME }
+        return
+    }
+    let oars = q.yard[Y_OARS].to_f32()
+    let keel = q.yard[Y_KEEL].to_f32()
+    let wish = fmin(hyp(inp.mx, inp.mz), 1.0)
+    q.safe = fmax(q.safe - DT, 0.0)
+    q.surge = fmax(q.surge - DT, 0.0)
+    q.surge_cd = fmax(q.surge_cd - DT, 0.0)
+    q.chain_t = fmax(q.chain_t - DT, 0.0)
+    q.wind += 0.02 * sin(q.t * 0.05) * DT
+    q.dive = inp.slide
+    // Steering: she comes round to where you point.
+    let want = if wish > 0.1 { atan2(inp.mz, inp.mx) } else { q.face }
+    let edge = hyp(q.x, q.z)
+    if edge > SEA_R - 6.0 {
+        // The Serpent turns everybody round.
+        want = atan2(-q.z, -q.x)
+        q.v = fmin(q.v, 15.0)
+        if q.edge_t <= 0.0 { q.edge_t = 9.0; q.say(SeaEv { k: SE_SERPENT, x: q.x, y: q.y, z: q.z }) }
+        if edge > SEA_R { q.x *= SEA_R / edge; q.z *= SEA_R / edge }
+    }
+    q.edge_t = fmax(q.edge_t - DT, 0.0)
+    let rate = (1.25 + 0.16 * oars) * (if q.air { 0.55 } else { 1.0 }) * (0.55 + 0.45 * fmin(q.v / 7.0, 1.0)) * (if edge > SEA_R - 6.0 { 1.8 } else { 1.0 })
+    let d = clamp(turn(q.face, want), -rate * DT, rate * DT)
+    q.face += d
+    q.lean += (clamp(d / DT * 0.22 * fmin(q.v / 10.0, 1.4), -0.42, 0.42) - q.lean) * fmin(DT * 4.0, 1.0)
+    let fx = cos(q.face)
+    let fz = sin(q.face)
+    q.pull = cos(turn(q.face, q.wind))
+    let eff = if q.pull > -0.15 { 0.84 + 0.22 * q.pull } else { 0.6 }
+    let top = 13.0 * (1.0 + 0.06 * q.yard[Y_SAIL].to_f32()) * eff * (if wish > 0.1 { fmax(wish, 0.5) } else { 0.15 })
+    let w0 = wave_h(s, q, q.x, q.z)
+    if inp.dash && q.surge_cd <= 0.0 {
+        q.surge = 1.1
+        q.surge_cd = 5.0 - 0.45 * oars
+        q.v += 11.0
+        q.safe = fmax(q.safe, 0.35)
+        q.say(SeaEv { k: SE_SURGE, x: q.x, y: q.y, z: q.z, a: q.face })
+    }
+    if !q.air {
+        let hill = (wave_h(s, q, q.x + fx * 2.2, q.z + fz * 2.2) - wave_h(s, q, q.x - fx * 2.2, q.z - fz * 2.2)) / 4.4
+        // Down a wave everything is free. Pressing her down makes the most of it, and costs more on the way up.
+        let acc = (top - q.v) * (if q.v > top { 0.3 } else { 0.85 }) - hill * (if q.dive { 30.0 } else { 12.0 })
+        q.v = clamp(q.v + acc * DT, 0.0, 48.0)
+    }
+    for m in q.whirls {
+        let r = hyp(q.x - m.x, q.z - m.z)
+        if r < 17.0 {
+            let k = (17.0 - r) / 17.0
+            let a = atan2(m.z - q.z, m.x - q.x)
+            // In and round. Ride the rim and it throws you out faster than you came.
+            q.x += (cos(a) * 6.0 * k - sin(a) * 5.0 * k) * DT
+            q.z += (sin(a) * 6.0 * k + cos(a) * 5.0 * k) * DT
+            q.v += 9.0 * k * DT
+            if r < 5.0 && q.y < 0.0 { q.hurt(9.0, 90u64) }
+        }
+    }
+    q.x += fx * q.v * DT
+    q.z += fz * q.v * DT
+    q.far += q.v * DT
+    q.top = fmax(q.top, q.v)
+    let w1 = wave_h(s, q, q.x, q.z)
+    let dw = (w1 - w0) / DT
+    if !q.air {
+        let hop = inp.jump
+        let lift = fmax(q.vw, dw)
+        if hop || (q.v > 14.0 && q.vw > 1.6 && q.vw - dw > 1.1) {
+            q.air = true
+            q.air_t = 0.0
+            q.vy = (if hop { 7.4 + fmax(lift, 0.0) * 1.15 } else { q.vw * 1.3 + 1.4 })
+            q.y = w1 + 0.05
+            q.say(SeaEv { k: SE_HOP, x: q.x, y: q.y, z: q.z, a: if hop { 1.0 } else { 0.0 } })
+        } else { q.y = w1; q.vy = dw; q.vw += (dw - q.vw) * fmin(DT * 12.0, 1.0) }
+    } else {
+        q.air_t += DT
+        q.air_best = fmax(q.air_best, q.air_t)
+        q.vy -= (if q.dive { 34.0 } else { 12.5 }) * DT
+        q.y += q.vy * DT
+        if q.y <= w1 {
+            q.air = false
+            q.y = w1
+            q.vw = dw
+            let hill = (wave_h(s, q, q.x + fx * 2.2, q.z + fz * 2.2) - wave_h(s, q, q.x - fx * 2.2, q.z - fz * 2.2)) / 4.4
+            let clean = hill < -0.015 / fmax(0.5, s.swell) && q.air_t > 0.4
+            if clean {
+                q.chain += 1u32
+                q.chain_t = 7.0
+                if q.chain > q.best_chain { q.best_chain = q.chain }
+                q.v = fmin(q.v * 1.04 + 2.0 + 0.45 * keel, 48.0)
+            } else if q.air_t > 0.4 { q.v *= 0.82 + 0.025 * keel; q.chain = 0u32 }
+            q.say(SeaEv { k: SE_LAND, x: q.x, y: w1, z: q.z, a: clamp(-q.vy / 14.0, 0.15, 1.4), id: if clean { 1u64 } else { 0u64 } })
+            q.vy = 0.0
+        }
+    }
+    if q.chain_t <= 0.0 { q.chain = 0u32 }
+    // Rock and sand.
+    let gb = ground_h(s, q.x + fx * 3.4, q.z + fz * 3.4)
+    let gc = ground_h(s, q.x, q.z)
+    if (gb > -0.9 && q.y < gb + 0.7) || (gc > -0.9 && q.y < gc + 0.7) {
+        let (gx, gz) = slope(s, q.x + fx * 2.0, q.z + fz * 2.0)
+        let g = fmax(hyp(gx, gz), 0.001)
+        let hard = q.v * fmax((gx * fx + gz * fz) / g, 0.0)
+        if hard > 9.0 { q.hurt((hard - 7.0) * 1.3 * (1.0 - 0.1 * q.yard[Y_RAM].to_f32()), 91u64); q.chain = 0u32 }
+        if hard > 4.0 { q.say(SeaEv { k: SE_BUMP, x: q.x + fx * 3.0, y: q.y, z: q.z + fz * 3.0, a: hard }) }
+        q.v *= if hard > 4.0 { 0.35 } else { 0.94 }
+        q.x -= gx / g * (3.0 + hard * 0.2) * DT * 2.6
+        q.z -= gz / g * (3.0 + hard * 0.2) * DT * 2.6
+        if gc > -0.5 { q.air = false }
+    }
+    // The wake is only a list of where she has been.
+    q.wake_t -= DT
+    if q.wake_t <= 0.0 { q.wake_t = 0.13; q.wake.insert(0u64, Wake { x: q.x - fx * 3.0, z: q.z - fz * 3.0, v: if q.air { 0.0 } else { q.v } }) ?? (); if q.wake.len() > 13u64 { q.wake.truncate(13u64) } }
+    q.gather(s)
+    q.race(s)
+    q.fight(s)
+    q.settle()
+    // The longer you stay out, the more of it wakes up. It pays better, too.
+    if hyp(q.x, q.z) > 40.0 { q.wrath += DT / 80.0 }
+    if q.wrath >= 1.0 && q.level < 9u64 { q.wrath = 0.0; q.level += 1u64; q.say(SeaEv { k: SE_WRATH, id: q.level }) }
+}
+/// How much everything out here is worth just now.
+pub fn Sea.worth(q: Sea) -> f32 { (1.0 + 0.2 * q.level.to_f32()) * (1.0 + 0.12 * q.yard[Y_HOLD].to_f32()) * (1.0 + 0.1 * fmin(q.chain.to_f32(), 10.0)) * (1.0 + 0.5 * q.n.to_f32()) }
+
+fn Sea.hurt(mut q: Sea, d: f32, by: u64) {
+    if q.safe > 0.0 || q.mode != SM_SAIL { return }
+    q.hp -= d
+    q.safe = 0.7
+    q.say(SeaEv { k: SE_HURT, x: q.x, y: q.y, z: q.z, a: d, id: by })
+    if q.hp <= 0.0 { q.hp = 0.0; q.mode = SM_SINK; q.die_t = 0.0; q.air = false; q.say(SeaEv { k: SE_DOWN, x: q.x, y: q.y, z: q.z, id: by }) }
+}
+fn Sea.gather(mut q: Sea, s: Sim) {
+    let got: f32 = 0.0
+    for f in mut q.flots {
+        f.t += DT
+        if f.k == 2u8 || dist2(f.x, f.z, q.x, q.z) > 20.0 || q.y > 4.5 { continue }
+        got += if f.k == 1u8 { 22.0 } else { 5.0 }
+        f.t = -1.0
+    }
+    if got > 0.0 { let v = got * q.worth(); q.hold += v; q.say(SeaEv { k: SE_LOOT, x: q.x, y: q.y, z: q.z, a: v }) }
+    let px = q.x
+    let pz = q.z
+    q.flots.retain { f => f.t >= 0.0 && (f.k == 2u8 || dist2(f.x, f.z, px, pz) < 60000.0) }
+    if q.flots.len() < 26u64 && q.rng.unit_f32() < DT * 0.8 { q.drift(s) }
+}
+
+fn Sea.race(mut q: Sea, s: Sim) {
+    let _ = s
+    if q.gates.len() < 4u64 { return }
+    if q.gate == 99u64 {
+        if dist2(q.x, q.z, q.gates[0].x, q.gates[0].z) < 49.0 { q.gate = 1u64; q.race_t = 0.0; q.say(SeaEv { k: SE_RACE, x: q.x, y: q.y, z: q.z, id: 9u64 }) }
+        return
+    }
+    q.race_t += DT
+    if q.race_t > 90.0 { q.gate = 99u64; return }
+    let g = q.gates[q.gate]
+    if dist2(q.x, q.z, g.x, g.z) < 64.0 {
+        q.gate += 1u64
+        let left = q.gates.len() - q.gate
+        if left > 0u64 { q.say(SeaEv { k: SE_GATE, x: g.x, y: q.y, z: g.z, id: left }); return }
+        let m = race_medal(q.n, q.race_t)
+        q.say(SeaEv { k: SE_RACE, x: g.x, y: q.y, z: g.z, a: q.race_t, id: m })
+        if q.race_best == 0.0 || q.race_t < q.race_best { q.race_best = q.race_t }
+        q.hold += [10.0f32, 40.0, 90.0, 160.0][m] * q.worth()
+        q.gate = 99u64
+    }
+}
+/// 3 gold, 2 silver, 1 bronze. Gold wants clean landings all the way.
+pub fn race_medal(n: u64, t: f32) -> u64 { let k = [1.0f32, 1.0, 1.0, 1.0, 1.0][n]; if t < 17.5 * k { 3u64 } else if t < 21.0 * k { 2u64 } else if t < 27.0 * k { 1u64 } else { 0u64 } }
+
+// ---- trouble ----------------------------------------------------------------------------------------
+
+fn Sea.fight(mut q: Sea, s: Sim) {
+    let home = hyp(q.x, q.z) < 48.0
+    q.spawn_t -= DT * (if home { 0.0 } else { 1.0 })
+    let cap = 1u64 + q.level / 2u64 + (if q.n > 1u64 { 1u64 } else { 0u64 })
+    if q.spawn_t <= 0.0 && q.warden != 1u8 {
+        q.spawn_t = fmax(17.0 - 1.4 * q.level.to_f32() - q.n.to_f32(), 6.0)
+        if q.foes.len() < cap {
+            for _ in 0..12 {
+                let a = q.face + q.rn(-1.6, 1.6)
+                let x = q.x + cos(a) * 74.0
+                let z = q.z + sin(a) * 74.0
+                if hyp(x, z) > SEA_R - 10.0 || ground_h(s, x, z) > -6.0 { continue }
+                let k = if q.rng.unit_f32() < 0.55 { SF_SHIP } else { SF_WYRM }
+                let hp = (if k == SF_SHIP { 46.0 } else { 38.0 }) * (1.0 + 0.55 * q.n.to_f32() + 0.12 * q.level.to_f32())
+                let seed = q.rn(0.0, TAU)
+                q.foes.push(SeaFoe { k, x, z, hp, maxhp: hp, seed, face: a + PI, r: if k == SF_SHIP { 4.0 } else { 3.0 }, t: 2.0 })
+                q.say(SeaEv { k: SE_ROAR, x, y: 0.0, z, id: k.to_u64() })
+                break
+            }
+        }
+    }
+    if q.warden == 0u8 && dist2(q.x, q.z, q.den.x, q.den.z) < 900.0 {
+        q.warden = 1u8
+        q.foes.clear()
+        let hp = 260.0 * (1.0 + 0.75 * q.n.to_f32())
+        q.foes.push(SeaFoe { k: SF_WARDEN, x: q.den.x, z: q.den.z, y: -9.0, hp, maxhp: hp, r: 6.0, t: 2.6 })
+        q.say(SeaEv { k: SE_WARDEN, x: q.den.x, z: q.den.z, id: 0u64 })
+    }
+    // The crew throws at whatever is closest without being asked.
+    let rack = q.yard[Y_SPEAR].to_f32()
+    q.arm -= DT
+    if q.arm <= 0.0 {
+        let best: f32 = 1150.0
+        let at: u64 = 999u64
+        for i in 0..q.foes.len() { let f = q.foes[i]; if f.y < -3.0 { continue }; let d = dist2(f.x, f.z, q.x, q.z); if d < best { best = d; at = i } }
+        if at != 999u64 {
+            q.arm = 1.25 / (1.0 + 0.16 * rack)
+            q.shots.push(SeaShot { x: q.x, y: q.y + 1.8, z: q.z, vx: 0.0, vy: 0.0, vz: 0.0, dmg: 9.0 * (1.0 + 0.3 * rack), life: 1.6, foe: false, at })
+            q.say(SeaEv { k: SE_THROW, x: q.x, y: q.y + 1.8, z: q.z })
+        }
+    }
+    for i in 0..q.foes.len() { let f = q.foes[i]; if f.k == SF_SHIP { q.draugr_ship(s, i) } else if f.k == SF_WYRM { q.wyrm(s, i) } else { q.ward(s, i) } }
+    for i in 0..q.shots.len() {
+        let p = q.shots[i]
+        p.life -= DT
+        if p.foe { p.x += p.vx * DT; p.z += p.vz * DT; p.vy -= 16.0 * DT; p.y += p.vy * DT }
+        else if p.at < q.foes.len() {
+            let f = q.foes[p.at]
+            let dx = f.x - p.x
+            let dy = f.y + 1.0 - p.y
+            let dz = f.z - p.z
+            let d = fmax(std.f32.sqrt(dx * dx + dy * dy + dz * dz), 0.01)
+            p.vx = dx / d * 38.0
+            p.vy = dy / d * 38.0 + fmin(d * 0.35, 6.0)
+            p.vz = dz / d * 38.0
+            p.x += p.vx * DT
+            p.y += p.vy * DT
+            p.z += p.vz * DT
+            if d < f.r * 0.6 + 0.8 { p.life = 0.0; q.strike(p.at, p.dmg) }
+        } else { p.life = 0.0 }
+        q.shots[i] = p
+    }
+    q.shots.retain { p => p.life > 0.0 }
+    // The beak. Speed is the weapon.
+    if q.mode == SM_SAIL && q.v > 9.0 && q.y < 3.5 {
+        for i in 0..q.foes.len() {
+            let f = q.foes[i]
+            if f.y < -3.0 || f.hit || dist2(f.x, f.z, q.x + cos(q.face) * 2.5, q.z + sin(q.face) * 2.5) > sq(f.r + 1.6) { continue }
+            q.foes[i].hit = true
+            q.foes[i].t = fmax(q.foes[i].t, 1.0)
+            let k = (if q.surge > 0.0 { 2.4 } else { 1.0 }) * (1.0 + 0.4 * q.yard[Y_RAM].to_f32())
+            q.strike(i, q.v * 1.5 * k)
+            q.v *= if q.surge > 0.0 { 0.8 } else { 0.5 }
+            q.safe = fmax(q.safe, 0.5)
+        }
+    }
+    for f in mut q.foes { f.flash = fmax(f.flash - DT * 5.0, 0.0); f.age += DT; if f.hit && dist2(f.x, f.z, q.x, q.z) > sq(f.r + 7.0) { f.hit = false } }
+    for i in 0..q.foes.len() {
+        let f = q.foes[i]
+        if f.hp > 0.0 { continue }
+        q.say(SeaEv { k: SE_SUNK, x: f.x, y: f.y, z: f.z, id: f.k.to_u64() })
+        if f.k == SF_WARDEN {
+            q.warden = 2u8
+            q.hold += 220.0 * q.worth()
+            q.wrath = 0.0
+            q.give(q.n * 6u64 + 5u64)
+        } else {
+            if f.k == SF_WYRM { q.wyrms += 1u64 } else { q.sunk += 1u64 }
+            for k in 0..3 { let a = k.to_f32() * 2.1 + f.seed; q.flots.push(Flot { x: f.x + cos(a) * 2.6, z: f.z + sin(a) * 2.6, k: if k == 0u64 { 1u8 } else { 0u8 } }) }
+        }
+    }
+    let gone = q.foes.count { f => f.hp <= 0.0 }
+    if gone > 0u64 { q.foes.retain { f => f.hp > 0.0 }; q.shots.clear() }
+}
+fn Sea.strike(mut q: Sea, i: u64, d: f32) {
+    let f = q.foes[i]
+    q.foes[i].hp = f.hp - d
+    q.foes[i].flash = 1.0
+    q.say(SeaEv { k: SE_HIT, x: f.x, y: f.y + 1.6, z: f.z, a: d })
+}
+/// Where the ship will be in a moment.
+fn Sea.ahead(q: Sea, t: f32) -> Pt { Pt { x: q.x + cos(q.face) * q.v * t, z: q.z + sin(q.face) * q.v * t } }
+
+fn Sea.draugr_ship(mut q: Sea, s: Sim, i: u64) {
+    let f = q.foes[i]
+    let d = hyp(q.x - f.x, q.z - f.z)
+    let to = atan2(q.z - f.z, q.x - f.x)
+    // Comes in, then turns broadside and keeps its distance.
+    let want = if d > 24.0 { to } else { to + 1.45 * (if sin(f.seed) > 0.0 { 1.0 } else { -1.0 }) }
+    if ground_h(s, f.x + cos(f.face) * 12.0, f.z + sin(f.face) * 12.0) > -4.0 { want = f.face + 1.2 }
+    f.face += clamp(turn(f.face, want), -0.9 * DT, 0.9 * DT)
+    f.v += ((if d > 40.0 { 13.5 } else { 9.0 }) - f.v) * DT
+    f.x += cos(f.face) * f.v * DT
+    f.z += sin(f.face) * f.v * DT
+    f.y = wave_h(s, q, f.x, f.z)
+    f.t -= DT
+    if f.t <= 0.0 && d < 36.0 {
+        f.t = 3.6
+        q.foes[i] = f
+        for k in 0..3 { let p = q.ahead(1.15 + 0.1 * k.to_f32()); let ox = q.rn(-4.0, 4.0); let oz = q.rn(-4.0, 4.0); q.lob(f.x, f.y + 1.8, f.z, p.x + ox, p.z + oz, 1.15 + 0.1 * k.to_f32(), 2.6, 7.0 + 2.5 * q.n.to_f32()) }
+        q.say(SeaEv { k: SE_SPIT, x: f.x, y: f.y, z: f.z })
+        return
+    }
+    q.foes[i] = f
+}
+/// Throws something that lands where it says it will.
+fn Sea.lob(mut q: Sea, x: f32, y: f32, z: f32, tx: f32, tz: f32, t: f32, r: f32, dmg: f32) {
+    q.shots.push(SeaShot { x, y, z, vx: (tx - x) / t, vz: (tz - z) / t, vy: 8.0 * t - y / t, dmg: 0.0, life: t, foe: true })
+    q.marks.push(Zone { x: tx, z: tz, r, t: 0.0, dur: t, dmg, by: 0u8 })
+}
+fn Sea.wyrm(mut q: Sea, s: Sim, i: u64) {
+    let f = q.foes[i]
+    let d = hyp(q.x - f.x, q.z - f.z)
+    f.t -= DT
+    let wy = wave_h(s, q, f.x, f.z)
+    match f.st {
+        0 => {
+            // Swimming in, back just showing.
+            f.face += clamp(turn(f.face, atan2(q.z - f.z, q.x - f.x)), -1.6 * DT, 1.6 * DT)
+            f.v += (15.0 - f.v) * DT * 1.5
+            f.y = wy - 0.8
+            if d < 23.0 && f.t <= 0.0 {
+                f.st = 1u8
+                f.t = 1.0
+                let p = q.ahead(1.25)
+                f.face = atan2(p.z - f.z, p.x - f.x)
+                f.v = 0.0
+                q.marks.push(Zone { x: f.x, z: f.z, r: 26.0, rot: f.face, shape: Z_LANE, p: 2.6, t: 0.0, dur: 1.0, dmg: 13.0 + 3.0 * q.n.to_f32(), by: 1u8 })
+                q.say(SeaEv { k: SE_ROAR, x: f.x, y: 0.0, z: f.z, id: 1u64 })
+            }
+        }
+        1 => { f.y = wy - 0.6 + 1.5 * (1.0 - f.t); if f.t <= 0.0 { f.st = 2u8; f.t = 0.72; f.v = 36.0; f.ax = f.x; f.az = f.z } }
+        2 => { f.y = wy + 5.0 * sin(PI * clamp(f.t / 0.72, 0.0, 1.0)); if f.t <= 0.0 { f.st = 3u8; f.t = 3.0; f.v = 3.0; q.say(SeaEv { k: SE_LAND, x: f.x, y: wy, z: f.z, a: 1.2 }) } }
+        _ => { f.y = wy + 0.4; if f.t <= 0.0 { f.st = 0u8; f.t = 1.4 } }
+    }
+    if ground_h(s, f.x + cos(f.face) * 4.0, f.z + sin(f.face) * 4.0) > -2.0 && f.st != 2u8 { f.face += 2.6 * DT } 
+    f.x += cos(f.face) * f.v * DT
+    f.z += sin(f.face) * f.v * DT
+    q.foes[i] = f
+}
+/// The one that owns this sea. Under the water it cannot be touched; it has to come up to eat.
+fn Sea.ward(mut q: Sea, s: Sim, i: u64) {
+    let f = q.foes[i]
+    let d = hyp(q.x - f.x, q.z - f.z)
+    let rage = f.hp / f.maxhp
+    let under = q.n == 0u64 || q.n == 4u64
+    f.t -= DT * (if rage < 0.4 { 1.3 } else { 1.0 })
+    f.face += clamp(turn(f.face, atan2(q.z - f.z, q.x - f.x)), -1.1 * DT, 1.1 * DT)
+    let wy = wave_h(s, q, f.x, f.z)
+    let dmg = 14.0 + 4.0 * q.n.to_f32()
+    if f.st == 0u8 {
+        f.y += ((if under { -9.0 } else { wy }) - f.y) * DT * 2.0
+        if !under { f.v += ((if q.n == 3u64 { 8.0 } else { 3.5 }) - f.v) * DT; if d > 15.0 { f.x += cos(f.face) * f.v * DT; f.z += sin(f.face) * f.v * DT } }
+        if f.t <= 0.0 {
+            let pick = f.pat % 3u64
+            f.pat += 1u64
+            f.st = 1u8
+            if under && pick != 2u64 {
+                // Straight up, from underneath.
+                let p = q.ahead(1.5)
+                f.ax = p.x
+                f.az = p.z
+                f.t = 1.6
+                q.marks.push(Zone { x: p.x, z: p.z, r: 9.5, t: 0.0, dur: 1.6, dmg: dmg * 1.5, by: 2u8 })
+                q.say(SeaEv { k: SE_ROAR, x: p.x, y: 0.0, z: p.z, id: 2u64 })
+            } else if pick == 0u64 || (under && q.n == 4u64) {
+                f.t = 1.7
+                f.ax = f.x
+                f.az = f.z
+                let a = atan2(q.z - f.z, q.x - f.x)
+                for k in 0..3 { q.marks.push(Zone { x: f.x, z: f.z, r: 46.0, rot: a + (k.to_f32() - 1.0) * 0.45, shape: Z_LANE, p: 3.4, t: 0.0, dur: 1.5, dmg, by: 2u8 }) }
+                q.say(SeaEv { k: SE_ROAR, x: f.x, y: 0.0, z: f.z, id: 2u64 })
+            } else {
+                f.t = 1.9
+                f.ax = f.x
+                f.az = f.z
+                for k in 0..8 { let p = q.ahead(1.3 + 0.12 * k.to_f32()); let ox = q.rn(-11.0, 11.0); let oz = q.rn(-11.0, 11.0); q.lob(f.x, fmax(f.y, 0.0) + 5.0, f.z, p.x + ox, p.z + oz, 1.3 + 0.12 * k.to_f32(), 3.6, dmg * 0.8) }
+                q.say(SeaEv { k: SE_SPIT, x: f.x, y: f.y, z: f.z })
+            }
+        }
+    } else if f.st == 1u8 {
+        if f.t <= 0.0 { f.st = 2u8; f.t = if under { 4.6 } else { 2.0 }; if under { f.x = f.ax; f.z = f.az; f.y = wy + 1.0; q.say(SeaEv { k: SE_BITE, x: f.x, y: wy, z: f.z, a: 9.5 }) } }
+        if !under { f.y = wy }
+    } else {
+        // Up, and open to argument.
+        f.y += (wy + (if under { 1.0 } else { 0.0 }) - f.y) * DT * 4.0
+        if f.t <= 0.0 { f.st = 0u8; f.t = 1.6 }
+    }
+    if hyp(f.x, f.z) > SEA_R - 20.0 { f.x *= 0.995; f.z *= 0.995 }
+    if ground_h(s, f.x, f.z) > -5.0 { f.x += (q.den.x - f.x) * DT; f.z += (q.den.z - f.z) * DT }
+    q.foes[i] = f
+}
+/// Marked water. Jumping clears it, exactly like marked ground.
+fn Sea.settle(mut q: Sea) {
+    for i in 0..q.marks.len() {
+        let m = q.marks[i]
+        m.t += DT
+        if m.t >= m.dur && !m.hit {
+            m.hit = true
+            let dx = q.x - m.x
+            let dz = q.z - m.z
+            let inside = if m.shape == Z_LANE { let al = dx * cos(m.rot) + dz * sin(m.rot); let ac = std.f32.abs(dz * cos(m.rot) - dx * sin(m.rot)); al > -2.0 && al < m.r && ac < m.p + 0.8 } else { dx * dx + dz * dz < sq(m.r + 0.6) }
+            if inside && !(q.air && q.vy + q.y > 2.0) { q.hurt(m.dmg, m.by.to_u64()) }
+            if m.shape == Z_CIRCLE && m.by == 0u8 { q.say(SeaEv { k: SE_LAND, x: m.x, y: 0.0, z: m.z, a: 0.5 }) }
+        }
+        q.marks[i] = m
+    }
+    q.marks.retain { m => m.t < m.dur + 0.1 }
+}
+
+// ---- treasure ---------------------------------------------------------------------------------------
+
+/// Puts a treasure in the hold and holds it up to the light.
+fn Sea.give(mut q: Sea, id: u64) { q.haul.push(id); q.talk = TK_FIND; q.talk_id = id }
+/// The isle's own treasure the first time, something out of this sea after that.
+fn Sea.reward(mut q: Sea, i: u64) {
+    q.isles[i].done = true
+    let own = q.n * 6u64 + i
+    if i < 5u64 && own < q.had.len() && q.had[own] == 0u64 && !q.haul.contains(own) { q.give(own); return }
+    // Whatever is behind the others comes up first, so nothing stays at one forever.
+    let best: u64 = 0u64
+    let low: u64 = 999u64
+    let off = q.rng.below(5u64)
+    for k in 0..5 { let id = q.n * 6u64 + (k + off) % 5u64; let n = (if id < q.had.len() { q.had[id] } else { 0u64 }) + q.haul.count { h => h == id }; if n < low && n > 0u64 { low = n; best = id } }
+    if low >= FIND_MAX { q.hold += 120.0 * q.worth(); q.say(SeaEv { k: SE_LOOT, x: q.x, y: q.y, z: q.z, a: 120.0 * q.worth() }); return }
+    q.give(best)
+}
+
+// ---- hands ------------------------------------------------------------------------------------------
+
+/// Works out what E would do from here.
+fn Sea.look(mut q: Sea, s: Sim) {
+    q.near = NR_NONE
+    if q.mode == SM_SAIL {
+        let eyes = 78.0 + 16.0 * q.yard[Y_NEST].to_f32()
+        for i in 0..q.isles.len() {
+            let o = q.isles[i]
+            let d = hyp(o.x - q.x, o.z - q.z)
+            if !o.seen && d < eyes { q.isles[i].seen = true; q.say(SeaEv { k: SE_SEEN, x: o.x, z: o.z, id: o.id }) }
+            if d < o.r * 1.2 + 11.0 && q.v < 22.0 { q.near = NR_LAND; q.near_i = i }
+        }
+        if q.near == NR_NONE { for i in 0..q.flots.len() { let f = q.flots[i]; if f.k == 2u8 && dist2(f.x, f.z, q.x, q.z) < 80.0 && q.foes.len() == 0u64 { q.near = NR_FISH; q.near_i = i } } }
+        if hyp(q.x, q.z) < 32.0 && q.t > 4.0 { q.near = NR_HOME }
+        if q.near == NR_NONE && q.raven_cd <= 0.0 { q.near = NR_RAVEN }
+    } else if q.mode == SM_ASHORE {
+        let o = q.isles[q.on]
+        if dist2(s.px, s.pz, q.x, q.z) < 130.0 { q.near = NR_BOARD }
+        if dist2(s.px, s.pz, o.sx, o.sz) < 10.5 { q.near = NR_STONE }
+        if !o.done {
+            if o.k == IK_DIG && dist2(s.px, s.pz, o.dx, o.dz) < 7.0 { q.near = NR_DIG }
+            if o.k == IK_GEST && dist2(s.px, s.pz, o.dx, o.dz) < 14.0 { q.near = NR_GEST }
+            if o.k == IK_BEACON && dist2(s.px, s.pz, o.dx, o.dz) < 9.0 { q.near = NR_BEACON }
+        }
+    }
+}
+fn Sea.act(mut q: Sea, mut s: Sim) {
+    let i = q.near_i
+    match q.near {
+        NR_HOME => { q.kept = 1.0; q.mode = SM_HOME }
+        NR_LAND => {
+            let o = q.isles[i]
+            // Straight up the beach from wherever she touches.
+            let a = atan2(o.z - q.z, o.x - q.x)
+            let d: f32 = 0.0
+            while d < 60.0 && ground_h(s, q.x + cos(a) * d, q.z + sin(a) * d) < 0.7 { d += 0.5 }
+            q.on = i
+            q.mode = SM_ASHORE
+            q.v = 0.0
+            q.air = false
+            q.lean = 0.0
+            q.marks.clear()
+            q.shots.clear()
+            // She waits with her bow on the sand.
+            let back = fmax(d - 6.0, 0.0)
+            q.x += cos(a) * back
+            q.z += sin(a) * back
+            q.face = a
+            q.y = wave_h(s, q, q.x, q.z)
+            s.px = q.x + cos(a) * (d - back + 0.8)
+            s.pz = q.z + sin(a) * (d - back + 0.8)
+            s.py = 0.0
+            s.vx = 0.0
+            s.vz = 0.0
+            s.vy = 0.0
+            s.ground = true
+            s.face = a
+            q.nx = o.dx
+            q.nz = o.dz
+            q.say(SeaEv { k: SE_ASHORE, x: s.px, z: s.pz, id: o.id })
+        }
+        NR_BOARD => { q.mode = SM_SAIL; q.face = q.face + PI; q.safe = 3.0; q.say(SeaEv { k: SE_ABOARD, x: q.x, z: q.z }) }
+        NR_STONE => { q.talk = TK_TALE; q.talk_id = q.isles[q.on].id; q.isles[q.on].read = true; q.tales = q.tales | (1u64 << q.talk_id) }
+        NR_DIG => { q.dug += 0.34; q.say(SeaEv { k: SE_DIG, x: q.isles[q.on].dx, z: q.isles[q.on].dz }); if q.dug >= 1.0 { q.dug = 0.0; q.reward(q.on) } }
+        NR_GEST => q.begin_quiz()
+        NR_BEACON => {
+            let o = q.isles[q.on]
+            for k in 0..q.isles.len() { q.isles[k].seen = true }
+            q.say(SeaEv { k: SE_BEACON, x: o.dx, z: o.dz })
+            q.reward(q.on)
+        }
+        NR_FISH => {
+            q.talk = TK_FISH
+            q.fish_y = 0.5
+            q.fish_v = 0.0
+            q.bar = 0.4
+            q.bar_v = 0.0
+            q.reel = 0.35
+            // Two kinds live in each sea, and one of them is hard to bring up.
+            let lucky = q.rng.unit_f32() < 0.35
+            q.fish_id = q.n * 2u64 + (if lucky { 1u64 } else { 0u64 })
+            q.flots[i].t = -1.0
+            q.v = 0.0
+        }
+        NR_RAVEN => {
+            // Floki found Iceland this way: let a raven go, and follow it.
+            let best: f32 = 1.0e9
+            q.raven_to = Pt { x: 0.0, z: 0.0 }
+            for o in q.isles { if o.done && (o.read || bit(q.tales, o.id)) { continue }; let d = dist2(o.x, o.z, q.x, q.z); if d < best { best = d; q.raven_to = Pt { x: o.x, z: o.z } } }
+            q.raven = Pt { x: q.x, z: q.z }
+            q.raven_t = 11.0
+            q.raven_cd = 22.0 - 2.5 * q.yard[Y_NEST].to_f32()
+            q.say(SeaEv { k: SE_RAVEN, x: q.x, y: q.y, z: q.z })
+        }
+        _ => {}
+    }
+}
+
+fn ashore_step(mut q: Sea, mut s: Sim, inp: Input) {
+    q.float(s)
+    let x0 = s.px
+    let z0 = s.pz
+    update_hero(mut s, Input { power: false, ..inp })
+    // Wet to the knees is far enough.
+    if ground_h(s, s.px, s.pz) < -0.5 { s.px = x0; s.pz = z0; s.vx *= -0.2; s.vz *= -0.2 }
+    let o = q.isles[q.on]
+    if o.done { return }
+    if o.k == IK_RUNES {
+        let at: u64 = 9u64
+        for k in 0..5 { let (x, z) = rune_spot(o, k); if dist2(x, z, s.px, s.pz) < 2.4 { at = k } }
+        if at == 9u64 { q.said = 9u64 }
+        else if q.said != at && (o.lit >> at.to_u8()) & 1u8 == 0u8 {
+            q.said = at
+            if o.order[o.step].to_u64() == at {
+                q.isles[q.on].step = o.step + 1u64
+                q.isles[q.on].lit = o.lit | (1u8 << at.to_u8())
+                q.say(SeaEv { k: SE_RUNE, x: s.px, z: s.pz, id: 1u64 })
+                if o.step == 2u64 { q.reward(q.on) }
+            } else { q.isles[q.on].step = 0u64; q.isles[q.on].lit = 0u8; q.say(SeaEv { k: SE_RUNE, x: s.px, z: s.pz, id: 0u64 }) }
+        }
+    }
+    if o.k == IK_NISSE {
+        // It has your treasure, and it is quick, and it never thinks about corners.
+        let d = hyp(q.nx - s.px, q.nz - s.pz)
+        if d < 1.7 { q.reward(q.on); return }
+        if d < 12.0 {
+            let a = atan2(q.nz - s.pz, q.nx - s.px)
+            let out = hyp(q.nx - o.x, q.nz - o.z) / o.r
+            // Near the water it doubles back along the shore.
+            let side = if turn(a, atan2(o.z - q.nz, o.x - q.nx)) > 0.0 { 1.0 } else { -1.0 }
+            let want = a + side * smooth(0.45, 0.8, out) * 1.7 + 0.5 * sin(q.t * 3.1)
+            q.nface += clamp(turn(q.nface, want), -7.0 * DT, 7.0 * DT)
+            let v = 8.7 * (1.0 + 0.12 * sin(q.t * 1.7))
+            q.nx += cos(q.nface) * v * DT
+            q.nz += sin(q.nface) * v * DT
+        } else { q.nface = atan2(s.pz - q.nz, s.px - q.nx) }
+    }
+}
+pub fn rune_spot(o: Isle, k: u64) -> (f32, f32) { let a = k.to_f32() * TAU / 5.0 + o.ph; (o.dx + cos(a) * 4.6, o.dz + sin(a) * 4.6) }
+
+// ---- the guest and his questions -------------------------------------------------------------------
+
+fn Sea.begin_quiz(mut q: Sea) {
+    let pool: Vec<u64> = []
+    for k in 0..TALES { if bit(q.tales, k) && !bit(q.known, k) { pool.push(k) } }
+    // When there is nothing new to ask he asks something old.
+    for k in 0..TALES { if pool.len() < 3u64 && bit(q.tales, k) && !pool.contains(k) { pool.push(k) } }
+    q.ask.clear()
+    while q.ask.len() < 3u64 && pool.len() > 0u64 { let j = q.rng.below(pool.len()); q.ask.push(pool[j]); pool[j] = pool[pool.len() - 1u64]; pool.truncate(pool.len() - 1u64) }
+    q.ask_i = 0u64
+    q.right = 0u64
+    q.said = 9u64
+    q.talk = TK_QUIZ
+    q.deal_answers()
+}
+fn Sea.deal_answers(mut q: Sea) {
+    q.opts = [0u8, 1u8, 2u8]
+    for k in 0..2 { let j = k + q.rng.below(3u64 - k); let t = q.opts[k]; q.opts[k] = q.opts[j]; q.opts[j] = t }
+}
+/// Answers with one of the three on offer. Afterwards the same call moves on.
+pub fn Sea.answer(mut q: Sea, k: u64) {
+    if q.said == 9u64 {
+        if q.ask.len() == 0u64 { q.talk = TK_NONE; return }
+        q.said = k
+        if q.opts[k] == 0u8 { q.right += 1u64; q.known = q.known | (1u64 << q.ask[q.ask_i]) }
+        return
+    }
+    q.said = 9u64
+    q.ask_i += 1u64
+    if q.ask_i < q.ask.len() { q.deal_answers(); return }
+    q.talk = TK_NONE
+    if q.right >= 2u64 && q.ask.len() == 3u64 { q.reward(q.on) }
+}
+
+// ---- the line ---------------------------------------------------------------------------------------
+
+fn Sea.fish_step(mut q: Sea, inp: Input) {
+    let hard = 0.7 + 0.25 * (q.fish_id % 2u64).to_f32() + 0.09 * q.n.to_f32()
+    if q.rng.unit_f32() < DT * 1.3 * hard { q.fish_to = q.rn(0.06, 0.94) }
+    q.fish_v += ((q.fish_to - q.fish_y) * 9.0 * hard - q.fish_v * 3.4) * DT
+    q.fish_y = clamp(q.fish_y + q.fish_v * DT, 0.02, 0.98)
+    q.bar_v += (if inp.hold { 2.3 } else { -2.1 }) * DT
+    q.bar += q.bar_v * DT
+    if q.bar < 0.0 { q.bar = 0.0; q.bar_v = -q.bar_v * 0.25 }
+    if q.bar > 1.0 { q.bar = 1.0; q.bar_v = 0.0 }
+    q.reel += (if std.f32.abs(q.bar - q.fish_y) < 0.14 { 0.24 } else { -0.17 }) * DT
+    if q.reel <= 0.0 { q.talk = TK_NONE; q.say(SeaEv { k: SE_CATCH, id: 99u64 }); return }
+    if q.reel >= 1.0 {
+        q.talk = TK_NONE
+        let w = FISH[q.fish_id].big * sq(q.rn(0.35, 1.0))
+        q.caught.push(q.fish_id)
+        q.weigh.push(w)
+        q.hold += (12.0 + 26.0 * (q.fish_id % 2u64).to_f32()) * q.worth()
+        q.say(SeaEv { k: SE_CATCH, x: q.x, y: q.y, z: q.z, id: q.fish_id, a: w })
+    }
+}
+/// Silver that makes it back: all of it from the jetty, a share of it from the bottom.
+pub fn Sea.saved(q: Sea) -> u64 { (q.hold * (if q.kept > 0.0 { 1.0 } else { 0.3 + 0.09 * q.yard[Y_HOLD].to_f32() })).to_u64() }

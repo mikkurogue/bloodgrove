@@ -11,6 +11,13 @@ fn soft(x: f32, knee: f32, top: f32) -> f32 { if x <= knee { x } else { let d = 
 /// Every source multiplies every other. Past twenty times the start they still all count, only less, so a run can never outgrow the horde for good.
 fn tame(x: f32) -> f32 { if x <= 20.0 { x } else { 20.0 * std.f32.pow(x / 20.0, 0.55) } }
 
+/// What the treasures worn into this hunt add to one thing.
+pub fn worn(s: Sim, what: u8) -> f32 {
+    let v: f32 = 0.0
+    for i in 0..3 { let id = s.setup.worn[i].to_u64(); if id < FINDS { let n = s.setup.worn_n[i].to_f32(); if FIND[id].a == what { v += FIND[id].ka * n }; if FIND[id].b == what { v += FIND[id].kb * n } } }
+    v
+}
+
 /// Works out the hero's strength from everything carried. Called whenever the build changes.
 pub fn refresh(mut s: Sim) {
     let h = s.setup.hero.to_u64()
@@ -75,6 +82,28 @@ pub fn refresh(mut s: Sim) {
     t.knock = 1.0 + relic_n(s, R_GLOVES)
     t.cards = 3u64 + (if god == GOD_LOKI { 1u64 } else { 0u64 }) + (if is_hero(s, H_SEER) { 1u64 } else { 0u64 }) + (if has(s, R_MIMIR) { 1u64 } else { 0u64 })
     if t.cards > 5u64 { t.cards = 5u64 }
+    // Whatever came home from the sea.
+    t.dmg *= 1.0 + worn(s, T_DMG)
+    t.cd = fmax(t.cd * (1.0 - fmin(worn(s, T_CD), 0.5)), 0.2)
+    t.area = soft(t.area * (1.0 + worn(s, T_AREA)), 2.0, 5.0)
+    t.crit += worn(s, T_CRIT)
+    t.critx += worn(s, T_CRITX)
+    t.speed = soft(t.speed * (1.0 + worn(s, T_SPEED)), 1.5, 2.3)
+    t.maxhp += worn(s, T_HP)
+    t.regen += worn(s, T_REGEN)
+    t.armor += worn(s, T_ARMOR)
+    t.magnet *= 1.0 + worn(s, T_MAGNET)
+    t.xp *= 1.0 + worn(s, T_XP)
+    t.luck += worn(s, T_LUCK)
+    t.silver *= 1.0 + worn(s, T_SILVER)
+    t.jump += worn(s, T_JUMP)
+    t.twin += worn(s, T_TWIN)
+    t.storm += worn(s, T_STORM)
+    t.thorns += worn(s, T_THORNS)
+    t.knock += worn(s, T_KNOCK)
+    t.chill += worn(s, T_CHILL)
+    t.bleed += worn(s, T_BLEED)
+    t.burn += worn(s, T_BURN)
     t.dmg = tame(t.dmg)
     s.st = t
     // New health arrives full; lost maximum never kills.

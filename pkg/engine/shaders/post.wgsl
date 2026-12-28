@@ -29,7 +29,7 @@ fn wpos(uv: vec2<f32>, z: f32) -> vec3<f32> { let q = vec2(uv.x * 2.0 - 1.0, 1.0
   return vec4(clamp(1.0 - occ * 0.16, 0.0, 1.0));
 }
 @fragment fn fs_aoblur(v: Q) -> @location(0) vec4<f32> {
-  let z = textureSampleLevel(t1, ps, v.uv, 0.0).x; var s = 0.0; var w = 0.0;
+  let z = textureSampleLevel(t1, ps, v.uv, 0.0).x; if (z > 90.0) { return vec4(1.0); } var s = 0.0; var w = 0.0;
   for (var y = -1; y <= 2; y++) { for (var x = -1; x <= 2; x++) { let q = v.uv + (vec2(f32(x), f32(y)) - 0.5) * P.a.xy; let k = exp(-abs(textureSampleLevel(t1, ps, q, 0.0).x - z) * 3.0); s += textureSampleLevel(t0, ps, q, 0.0).x * k; w += k; } }
   return vec4(s / max(w, 0.001));
 }

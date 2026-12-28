@@ -1,0 +1,245 @@
+namespace bloodgame
+
+// On land between voyages: the chart, the shipyard, the hoard on its shelves, and what the last trip came to.
+
+fn chart_ui(mut a: App) {
+    let w = wisdom(a.p)
+    a.u.header("Set sail", "Seven stones in every sea. Read one and it is yours for good. $w of 70 wisdom so far.")
+    a.u.right(F_HEAD, 46.0, a.u.w - 96.0, 122.0, "${a.p.silver}", ink(0.85, 0.87, 0.92, 1.0))
+    a.u.right(F_BOLD, 20.0, a.u.w - 96.0, 150.0, "SILVER", DIM_C)
+    a.tabs(["The chart", "The shipyard"], 214.0)
+    if a.tab == 1u64 { yard_ui(mut a) } else {
+        for i in 0..SEAS {
+            let open = w >= SEA[i].wise
+            let y = 300.0 + i.to_f32() * 118.0
+            let (on, hit) = a.u.spot(500u64 + i, 96.0, y, 520.0, 104.0)
+            if on && a.sea_at != i { a.pick_sea(i) }
+            let me = a.sea_at == i
+            a.u.edge(96.0, y, 520.0, 104.0, 4.0, if me { ink(0.2, 0.05, 0.05, 0.95) } else { PLATE }, if me { BONE_C } else { EDGE }, if me { 2.0 } else { 1.2 })
+            a.u.text(F_HEAD, 32.0, 122.0, y + 42.0, if open { SEA[i].name.clone() } else { "Uncharted" }, if open { BONE_C } else { DIM_C.dim(0.7) })
+            let _ = a.u.wrap(F_TEXT, 20.0, 122.0, y + 70.0, 380.0, if open { SEA[i].line.clone() } else { "Come back with ${SEA[i].wise} wisdom" }, DIM_C, false)
+            let read: u64 = 0u64
+            for k in 0..ISLES { if bit(a.p.tales, i * ISLES + k) { read += 1u64 } }
+            if open { a.u.right(F_BOLD, 24.0, 592.0, y + 42.0, "$read / 7", if read == 7u64 { GOLD_C } else { BONE_C }); if bit(a.p.wardens, i) { a.u.right(F_TEXT, 19.0, 592.0, y + 72.0, "Tamed", GOLD_C) } }
+            if hit && open { a.cast_off(i); return }
+        }
+        let i = a.sea_at
+        let open = w >= SEA[i].wise
+        let x: f32 = 646.0
+        let cw = a.u.w - x - 96.0
+        let ch = a.u.h - 300.0 - 96.0
+        a.u.plate(x, 300.0, cw, ch, ink(0.1, 0.093, 0.08, 0.97), EDGE.dim(1.6))
+        let cx = x + cw * 0.5
+        let cy = 300.0 + ch * 0.5
+        let k = ch * 0.5 / 262.0
+        a.u.ring(cx, cy, ch * 0.49, 0.99, 1.0, GOLD_C.dim(0.45))
+        for d in 0..16 { let an = d.to_f32() * TAU / 16.0; let r0 = if d % 4u64 == 0u64 { 0.45 } else { 0.475 }; a.u.line(cx + cos(an) * ch * r0, cy + sin(an) * ch * r0, cx + cos(an) * ch * 0.49, cy + sin(an) * ch * 0.49, 2.0, GOLD_C.dim(0.45)) }
+        coast(mut a.u, Isle { x: 0.0, z: 0.0, r: 17.0, h: 2.4, id: 999u64, k: 0u8, ph: 1.0 }, cx, cy, k, 0.0, RED_C)
+        a.u.mid(F_BOLD, 19.0, cx, cy + 34.0, "Home", BONE_C)
+        if open { for o in a.q.isles {
+            let ox = cx + o.x * k
+            let oy = cy + o.z * k
+            let seen = bit(a.p.isles, o.id)
+            let read = bit(a.p.tales, o.id)
+            if !seen { a.u.mid(F_HEAD, 34.0, ox, oy + 10.0, "?", DIM_C.dim(0.45)); continue }
+            coast(mut a.u, o, ox, oy, k, 0.0, if read { ink(0.78, 0.66, 0.4, 1.0) } else { ink(0.45, 0.42, 0.36, 1.0) })
+            let ly = oy + o.r * k * 1.25 + 20.0
+            a.u.mid(F_BOLD, 20.0, ox, ly, ISLE_NAME[o.id], BONE_C)
+            a.u.mid(F_TEXT, 18.0, ox, ly + 21.0, if read { TALE[o.id].title.clone() } else { "Unread" }, DIM_C)
+        } }
+        a.u.text(F_HEAD, 30.0, x + 26.0, 300.0 + 46.0, if open { SEA[i].name.clone() } else { "Here be somebody" }, BONE_C)
+        if a.p.races[i] > 0u64 { let t = a.p.races[i].to_f32() / 1000.0; a.u.right(F_BOLD, 22.0, x + cw - 26.0, 344.0, "Hugi's race, ${clock2(t)}", [DIM_C, ink(0.75, 0.5, 0.3, 1.0), ink(0.8, 0.82, 0.88, 1.0), GOLD_C][race_medal(i, t)]) }
+        if open { a.u.text(F_TEXT, 21.0, x + 26.0, 300.0 + ch - 24.0, if bit(a.p.wardens, i) { "${SEA[i].warden} knows you now" } else { "Something here has not been met" }, DIM_C) }
+    }
+    let x = a.u.hint(96.0, if a.u.pad { "A" } else { "Enter" }, if a.tab == 1u64 { "Buy" } else { "Cast off" })
+    let _ = a.u.hint(x, if a.u.pad { "B" } else { "Esc" }, "Back")
+    if a.back { a.go(SC_TITLE) }
+}
+
+fn yard_ui(mut a: App) {
+    let gap: f32 = 18.0
+    let cw = (a.u.w - 192.0 - 3.0 * gap) / 4.0
+    let ch: f32 = 280.0
+    for i in 0..YARDS {
+        let x = 96.0 + (i % 4u64).to_f32() * (cw + gap)
+        let y = 300.0 + (i / 4u64).to_f32() * (ch + gap)
+        let have = a.p.yard[i]
+        let max = YARD[i].max.to_u64()
+        let done = have >= max
+        let cost = if done { 0u64 } else { yard_cost(i, have) }
+        let (on, hit) = a.u.spot(520u64 + i, x, y, cw, ch)
+        a.u.edge(x, y, cw, ch, 4.0, if on { ink(0.13, 0.12, 0.13, 0.97) } else { PLATE }, if on { BONE_C } else { EDGE }, 1.4)
+        a.u.rune(YARD[i].rune, x + 44.0, y + 50.0, 48.0, 3.4, if have > 0u64 { GOLD_C } else { BONE_C })
+        a.u.text(F_HEAD, 31.0, x + 82.0, y + 61.0, YARD[i].name, BONE_C)
+        let yy = a.u.wrap(F_TEXT, 23.0, x + 24.0, y + 116.0, cw - 48.0, YARD[i].line, BONE_C.dim(0.88), false)
+        let _ = a.u.wrap(F_TEXT, 20.0, x + 24.0, yy + 8.0, cw - 48.0, YARD[i].flavour, DIM_C, false)
+        for r in 0..max { let c = if r < have { GOLD_C } else { BONE_C.dim(0.16) }; a.u.fill(x + 24.0 + r.to_f32() * 34.0, y + ch - 34.0, 28.0, 10.0, c, c) }
+        if done { a.u.right(F_BOLD, 24.0, x + cw - 22.0, y + ch - 24.0, "Fitted", GOLD_C) } else { a.u.right(F_BOLD, 24.0, x + cw - 22.0, y + ch - 24.0, "$cost", if a.p.silver >= cost { BONE_C } else { RED_C.mix(BONE_C, 0.25) }) }
+        if hit && buy_yard(mut a.p, i) { a.dirty = true; a.say = SFX_BUY }
+    }
+}
+
+// ---- the hoard --------------------------------------------------------------------------------------
+
+/// The shelves stand in their own dark room, high above everything else.
+const SHELF: V3 = V3 { x: 0.0, y: 90.0, z: 0.0 }
+fn hoard_cam(aspect: f32) -> Cam { Cam { eye: SHELF, fw: v3(1.0, 0.0, 0.0), rt: v3(0.0, 0.0, 1.0), up: v3(0.0, 1.0, 0.0), tan: 0.42, aspect, near: 0.12 } }
+/// The middle of one place on the shelf, in the page's own units.
+fn shelf_at(u: Ui, i: u64) -> (f32, f32) { let cw = shelf_w(u); (96.0 + (i % 6u64).to_f32() * cw + cw * 0.5, 300.0 + (i / 6u64).to_f32() * 134.0 + 62.0) }
+fn shelf_w(u: Ui) -> f32 { (u.w - 192.0 - 500.0) / 6.0 }
+fn on_page(u: Ui, c: Cam, x: f32, y: f32, d: f32) -> V3 { c.eye.add(c.fw.scale(d)).add(c.rt.scale((x / u.w * 2.0 - 1.0) * c.tan * c.aspect * d)).add(c.up.scale((1.0 - y / u.h * 2.0) * c.tan * d)) }
+
+pub fn draw_hoard(mut f: Frame, u: Ui, c: Cam, p: Progress, tab: u64, sel: u64, t: f32) {
+    f.cls = 4u64
+    f.lo = false
+    let d: f32 = 7.0
+    f.obox(on_page(u, c, u.w * 0.5, u.h * 0.5, d + 0.9), basis(0.0), 0.2, 6.0, 9.0, rgb(0.2, 0.13, 0.085), 0.0, 0.0)
+    if tab != 0u64 { return }
+    let cw = shelf_w(u)
+    for r in 0..5 {
+        let a = on_page(u, c, 96.0, 300.0 + r.to_f32() * 134.0 + 118.0, d)
+        let b = on_page(u, c, 96.0 + cw * 6.0, 300.0 + r.to_f32() * 134.0 + 118.0, d)
+        f.obox(a.mix(b, 0.5), basis(0.0), 0.42, 0.032, (b.z - a.z) * 0.5 + 0.06, rgb(0.33, 0.2, 0.11), 0.0, 0.0)
+        for k in 0..7 { let q = a.mix(b, k.to_f32() / 6.0); f.obox(q.add(v3(0.12, 0.33, 0.0)), basis(0.0), 0.3, 0.36, 0.022, rgb(0.22, 0.13, 0.075), 0.0, 0.0) }
+    }
+    for i in 0..FINDS {
+        let (x, y) = shelf_at(u, i)
+        let at = on_page(u, c, x, y - 2.0, d - 0.1)
+        let me = i == sel
+        if p.finds[i] == 0u64 { continue }
+        draw_find(mut f, FIND[i].look, at, basis(PI + 0.35 + (if me { t * 1.6 } else { 0.0 })), if me { 0.44 } else { 0.37 })
+    }
+    f.light(on_page(u, c, u.w * 0.3, 260.0, d - 2.6), 14.0, rgb(1.0, 0.68, 0.4), 9.0 + 0.5 * sin(t * 7.0))
+    f.light(on_page(u, c, u.w * 0.55, 700.0, d - 2.4), 12.0, rgb(1.0, 0.72, 0.45), 7.0)
+    if sel < FINDS && p.finds[sel] > 0u64 {
+        let g = on_page(u, c, u.w - 96.0 - 225.0, 410.0, 3.0)
+        draw_find(mut f, FIND[sel].look, g, basis(PI + t * 0.7), 0.42)
+        f.light(g.add(v3(-1.2, 0.8, -0.6)), 4.0, rgb(1.0, 0.86, 0.66), 5.0)
+    }
+}
+
+fn hoard_ui(mut a: App) {
+    let got = a.p.finds.count { n => n > 0u64 }
+    let u = a.u.w
+    // Only the head and the foot are painted, so the shelves can be seen.
+    a.u.fill(0.0, 0.0, u, 280.0, ink(0.02, 0.022, 0.03, 0.9), ink(0.02, 0.022, 0.03, 0.55))
+    a.u.text(F_HEAD, 74.0, 96.0, 122.0, "The hoard", BONE_C)
+    a.u.fill(96.0, 146.0, 150.0, 4.0, RED_C, RED_C)
+    a.u.text(F_TEXT, 27.0, 98.0, 188.0, "$got of 30 treasures, ${ones(a.p.tales)} of 35 tales, ${ones(a.p.known)} riddles answered.", DIM_C)
+    a.tabs(["Treasures", "Tales", "Catch"], 214.0)
+    match a.tab {
+        0 => {
+            let cw = shelf_w(a.u)
+            let worn = a.p.worn.count { k => k < FINDS }
+            for i in 0..FINDS {
+                let (x, y) = shelf_at(a.u, i)
+                let (on, hit) = a.u.spot(600u64 + i, x - cw * 0.5 + 4.0, y - 60.0, cw - 8.0, 118.0)
+                if on { a.shelf = i }
+                let have = a.p.finds[i]
+                let wear = a.p.worn.contains(i)
+                if on || wear { a.u.edge(x - cw * 0.5 + 4.0, y - 60.0, cw - 8.0, 118.0, 4.0, BLACK_C.dim(0.0), if wear { GOLD_C } else { BONE_C }, 2.0) }
+                if have == 0u64 { a.u.mid(F_HEAD, 34.0, x, y + 12.0, "?", DIM_C.dim(0.3)) }
+                for r in 0..FIND_MAX { if have > 0u64 { let c = if r < have { GOLD_C } else { BONE_C.dim(0.2) }; a.u.fill(x - 32.0 + r.to_f32() * 13.0, y + 47.0, 10.0, 5.0, c, c) } }
+                if hit && have > 0u64 { if wear { a.p.worn.retain { k => k != i } } else { if a.p.worn.len() >= 3u64 { let _ = a.p.worn.try_remove(0u64) }; a.p.worn.push(i) }; a.dirty = true; a.say = SFX_BUY }
+            }
+            let x = u - 96.0 - 450.0
+            let i = a.shelf
+            a.u.edge(x, 300.0, 450.0, a.u.h - 300.0 - 96.0, 4.0, BLACK_C.dim(0.0), EDGE.dim(1.6), 1.4)
+            a.u.fill(x + 2.0, 530.0, 446.0, a.u.h - 530.0 - 98.0, PLATE, PLATE)
+            if a.p.finds[i] > 0u64 {
+                let y = a.u.wrap(F_HEAD, 34.0, x + 28.0, 580.0, 394.0, FIND[i].name, BONE_C, false)
+                y = a.u.wrap(F_TEXT, 23.0, x + 28.0, y + 2.0, 394.0, FIND[i].note, DIM_C, false)
+                y = a.u.wrap(F_BOLD, 24.0, x + 28.0, y + 10.0, 394.0, find_line(i, a.p.finds[i]), GOLD_C, false)
+                a.u.text(F_TEXT, 21.0, x + 28.0, a.u.h - 132.0, if a.p.worn.contains(i) { "Worn, $worn of 3" } else { "Rank ${a.p.finds[i]} of 5. $worn of 3 worn" }, BONE_C)
+            } else {
+                a.u.text(F_HEAD, 34.0, x + 28.0, 580.0, "Not found yet", DIM_C)
+                let _ = a.u.wrap(F_TEXT, 23.0, x + 28.0, 620.0, 394.0, if i % 6u64 == 5u64 { "${SEA[i / 6u64].warden} is keeping it, somewhere in ${SEA[i / 6u64].name}." } else { "On one of the isles of ${SEA[i / 6u64].name}." }, DIM_C, false)
+            }
+        }
+        1 => {
+            a.u.fill(0.0, 280.0, u, a.u.h, ink(0.02, 0.022, 0.03, 0.7), ink(0.02, 0.022, 0.03, 0.8))
+            let rh: f32 = 46.0
+            let view = a.u.h - 300.0 - 90.0
+            a.follow(700u64, TALES, rh, view)
+            a.u.clip = [0.0, 300.0, u, view]
+            for i in 0..TALES {
+                let y = 300.0 + i.to_f32() * rh - a.scroll
+                let (on, _) = a.u.spot(700u64 + i, 96.0, y, 520.0, rh - 4.0)
+                if on { a.shelf = i }
+                if y < 300.0 - rh || y > 300.0 + view { continue }
+                let have = bit(a.p.tales, i)
+                a.u.edge(96.0, y, 520.0, rh - 4.0, 3.0, if on { ink(0.2, 0.05, 0.05, 0.95) } else { PLATE }, if on { BONE_C } else { EDGE }, 1.2)
+                a.u.text(F_BOLD, 22.0, 116.0, y + 28.0, if have { TALE[i].title.clone() } else { "Unread" }, if have { BONE_C } else { DIM_C.dim(0.6) })
+                a.u.right(F_TEXT, 18.0, 600.0, y + 27.0, SEA[i / 7u64].name, DIM_C.dim(0.8))
+                if bit(a.p.known, i) { a.u.ring(424.0, y + 21.0, 5.0, 0.0, 1.0, GOLD_C) }
+            }
+            a.u.clip = [0.0; 4]
+            let i = a.shelf % TALES
+            let w = u - 646.0 - 96.0
+            a.u.plate(646.0, 300.0, w, view, PLATE, EDGE.dim(1.6))
+            if bit(a.p.tales, i) {
+                a.u.text(F_HEAD, 48.0, 690.0, 374.0, TALE[i].title, BONE_C)
+                a.u.text(F_BOLD, 21.0, 692.0, 408.0, "${TALE[i].src}, read on ${ISLE_NAME[i]}", GOLD_C)
+                let y = a.u.wrap(F_TEXT, 28.0, 692.0, 462.0, w - 92.0, TALE[i].text, BONE_C.dim(0.93), false)
+                if bit(a.p.known, i) { a.u.text(F_TEXT, 23.0, 692.0, y + 24.0, "The stranger asked you about this one. You knew.", GOLD_C) }
+            } else { a.u.text(F_HEAD, 40.0, 690.0, 374.0, "Unread", DIM_C); a.u.text(F_TEXT, 25.0, 692.0, 416.0, "Its stone stands somewhere in ${SEA[i / 7u64].name}.", DIM_C) }
+        }
+        _ => {
+            a.u.fill(0.0, 280.0, u, a.u.h, ink(0.02, 0.022, 0.03, 0.7), ink(0.02, 0.022, 0.03, 0.8))
+            let w = (u - 192.0 - 18.0) * 0.5
+            for i in 0..FISHES {
+                let x = 96.0 + (i % 2u64).to_f32() * (w + 18.0)
+                let y = 300.0 + (i / 2u64).to_f32() * 122.0
+                let best = a.p.fish[i]
+                let (on, _) = a.u.spot(800u64 + i, x, y, w, 108.0)
+                a.u.edge(x, y, w, 108.0, 4.0, if on { ink(0.13, 0.12, 0.13, 0.97) } else { PLATE }, if on { BONE_C } else { EDGE }, 1.3)
+                a.u.text(F_HEAD, 31.0, x + 26.0, y + 44.0, if best > 0u64 { FISH[i].name.clone() } else { "Not caught" }, if best > 0u64 { BONE_C } else { DIM_C.dim(0.6) })
+                if best > 0u64 { let _ = a.u.wrap(F_TEXT, 21.0, x + 26.0, y + 74.0, w - 230.0, FISH[i].note, DIM_C, false); a.u.right(F_BOLD, 27.0, x + w - 26.0, y + 44.0, "${best / 1000u64}.${best / 100u64 % 10u64} kg", GOLD_C) } else { a.u.text(F_TEXT, 21.0, x + 26.0, y + 74.0, "Shoals in ${SEA[i / 2u64].name}", DIM_C) }
+            }
+        }
+    }
+    let x = a.u.hint(96.0, if a.u.pad { "A" } else { "Enter" }, if a.tab == 0u64 { "Wear or take off" } else { "Look" })
+    let _ = a.u.hint(x, if a.u.pad { "B" } else { "Esc" }, "Back")
+    if a.back { a.go(SC_TITLE) }
+}
+pub fn ones(m: u64) -> u64 { let n: u64 = 0u64; for i in 0..64 { if bit(m, i) { n += 1u64 } }; n }
+
+// ---- home again -------------------------------------------------------------------------------------
+
+fn home_ui(mut a: App) {
+    let u = a.u.w
+    let h = a.u.h
+    let lost = a.q.kept == 0.0
+    a.u.fill(0.0, 0.0, u, h, ink(0.02, 0.022, 0.03, 0.72), ink(0.02, 0.022, 0.03, 0.88))
+    a.u.text(F_HEAD, 84.0, 96.0, 128.0, if lost { "The sea kept the ship" } else { "Home with the tide" }, if lost { BONE_C } else { GOLD_C })
+    a.u.fill(96.0, 152.0, 150.0, 4.0, RED_C, RED_C)
+    a.u.text(F_TEXT, 29.0, 98.0, 196.0, if lost { "They will build another. What you read, you still know. What you found for the first time, you were holding." } else { "Everybody is wet and somebody is singing." }, BONE_C.dim(0.85))
+    let top: f32 = 240.0
+    let ph = h - top - 150.0
+    a.u.plate(96.0, top, 460.0, ph, PLATE, EDGE)
+    a.u.text(F_HEAD, 60.0, 122.0, top + 84.0, "+${a.gain}", ink(0.85, 0.87, 0.92, 1.0))
+    a.u.text(F_BOLD, 20.0, 124.0, top + 114.0, "SILVER", DIM_C)
+    let rows = [("Out for", clock(a.q.t)), ("Sailed", "${(a.q.far / 1000.0 * 10.0).to_u64() / 10u64}.${(a.q.far / 100.0).to_u64() % 10u64} km"), ("Top speed", "${(a.q.top * 1.1).to_u64()} knots"), ("Longest flight", "${tenth(a.q.air_best)} s"), ("Clean landings in a row", "${a.q.best_chain}"), ("Ships sent back down", "${a.q.sunk}"), ("Serpents", "${a.q.wyrms}"), ("Wisdom", "${wisdom(a.p)} of 70")]
+    for i in 0..rows.len() { let (k, v) = rows[i].clone(); pair(mut a.u, 122.0, top + 168.0 + i.to_f32() * 42.0, 408.0, k, v) }
+    let x2: f32 = 582.0
+    let w2 = (u - x2 - 96.0 - 26.0) * 0.5
+    a.u.plate(x2, top, w2, ph, PLATE, EDGE)
+    a.u.text(F_HEAD, 34.0, x2 + 28.0, top + 54.0, "Brought home", GOLD_C)
+    let y = top + 100.0
+    if a.landed.len() == 0u64 { a.u.text(F_TEXT, 24.0, x2 + 28.0, y, "Nothing but the smell.", DIM_C) }
+    for id in a.landed { if y > top + ph - 70.0 { break }; a.u.text(F_BOLD, 26.0, x2 + 28.0, y, FIND[id].name, BONE_C); a.u.right(F_BOLD, 20.0, x2 + w2 - 26.0, y, if a.p.finds[id] == 1u64 { "New" } else { "Rank ${a.p.finds[id]}" }, GOLD_C); a.u.text(F_TEXT, 21.0, x2 + 28.0, y + 27.0, find_line(id, a.p.finds[id]), DIM_C); y += 68.0 }
+    let x3 = x2 + w2 + 26.0
+    a.u.plate(x3, top, w2, ph, PLATE, EDGE)
+    a.u.text(F_HEAD, 34.0, x3 + 28.0, top + 54.0, if a.fresh.len() > 0u64 { "Boasts" } else { "Still out there" }, GOLD_C)
+    y = top + 100.0
+    if a.fresh.len() > 0u64 { for q in a.fresh { if y > top + ph - 60.0 { break }; a.u.text(F_BOLD, 24.0, x3 + 28.0, y, QUEST[q].name, BONE_C); a.u.right(F_BOLD, 20.0, x3 + w2 - 26.0, y, gift_name(q), GOLD_C); a.u.text(F_TEXT, 20.0, x3 + 28.0, y + 25.0, QUEST[q].line, DIM_C); y += 64.0 } }
+    else {
+        let n = a.q.n
+        for o in a.q.isles { if y > top + ph - 60.0 { break }; if bit(a.p.tales, o.id) && a.p.finds[n * 6u64 + o.id % 7u64 % 5u64] > 0u64 { continue }; a.u.text(F_BOLD, 24.0, x3 + 28.0, y, if o.seen { ISLE_NAME[o.id].clone() } else { "An isle nobody has seen" }, BONE_C); a.u.text(F_TEXT, 20.0, x3 + 28.0, y + 25.0, if bit(a.p.tales, o.id) { "It still has something of yours" } else { "Its stone is unread" }, DIM_C); y += 62.0 }
+        if y < top + ph - 60.0 && !bit(a.p.wardens, n) { a.u.text(F_BOLD, 24.0, x3 + 28.0, y, SEA[n].warden, RED_C.mix(BONE_C, 0.4)); a.u.text(F_TEXT, 20.0, x3 + 28.0, y + 25.0, "Still thinks this is their sea", DIM_C) }
+    }
+    let ready = a.end_t > 0.6
+    if a.u.button(1u64, 96.0, h - 116.0, 300.0, 58.0, "Out again", true) && ready { let n = a.q.n; a.cast_off(n); return }
+    if a.u.button(2u64, 416.0, h - 116.0, 300.0, 58.0, "The hoard", true) && ready { a.harbour(); a.go(SC_HOARD); return }
+    if a.u.button(3u64, 736.0, h - 116.0, 300.0, 58.0, "Ashore", true) && ready { a.harbour() }
+}

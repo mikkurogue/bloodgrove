@@ -241,7 +241,7 @@ pub struct Ghost { hero: u8 = 255u8, relic: u8 = 0u8, level: u16 = 0u16, realm: 
 
 /// What the player brings to a run: chosen hero, seed, and what has been unlocked.
 @derive(Copy)
-pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = ALL_WEAPONS, passives: u64 = ALL_PASSIVES, relics: u64 = ALL_RELICS, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64, hall: [u8; 28] = [0u8; 28], mastery: u8 = 0u8, ghost: Ghost = Ghost {} }
+pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = ALL_WEAPONS, passives: u64 = ALL_PASSIVES, relics: u64 = ALL_RELICS, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64, hall: [u8; 28] = [0u8; 28], mastery: u8 = 0u8, ghost: Ghost = Ghost {}, worn: [u8; 3] = [255u8; 3], worn_n: [u8; 3] = [0u8; 3] }
 
 /// The hero's strength after every passive, blessing, relic and god has had its say.
 @derive(Copy)
@@ -440,6 +440,10 @@ pub struct Sim {
 
     // the world
     hgrid: Vec<f32> = []
+    /// Corners along one side of the ground, how far a body may walk, and how high the sea runs. No sea, no swell.
+    hn: u64 = 145u64
+    rim: f32 = WORLD_R
+    swell: f32 = 0.0
     mesas: Vec<Mesa> = []
     props: Vec<Prop> = []
     sites: Vec<Site> = []

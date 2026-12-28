@@ -66,6 +66,22 @@ pub struct Progress {
     /// The last one to fall: hero, relic, level, realm. No hero, no ghost.
     ghost: Vec<u64> = [255u64, 0u64, 0u64, 0u64]
     board: Vec<Score> = []
+    // the voyage: tales and riddles by number, isles sighted, treasures and their ranks, up to three worn
+    tales: u64 = 0u64
+    known: u64 = 0u64
+    isles: u64 = 0u64
+    wardens: u64 = 0u64
+    voyages: u64 = 0u64
+    sunk: u64 = 0u64
+    sailed: u64 = 0u64
+    chain: u64 = 0u64
+    knots: u64 = 0u64
+    finds: Vec<u64> = []
+    worn: Vec<u64> = []
+    yard: Vec<u64> = []
+    /// Heaviest of each fish in grams, fastest race in each sea in milliseconds.
+    fish: Vec<u64> = []
+    races: Vec<u64> = []
     set: Settings = Settings {}
 }
 
@@ -80,6 +96,10 @@ pub fn new_progress() -> Progress {
     for _ in 0..FOES { p.slain.push(0u64) }
     for _ in 0..HALLS { p.halls.push(0u64) }
     for _ in 0..HEROES { p.mastery.push(0u64) }
+    for _ in 0..FINDS { p.finds.push(0u64) }
+    for _ in 0..YARDS { p.yard.push(0u64) }
+    for _ in 0..FISHES { p.fish.push(0u64) }
+    for _ in 0..SEAS { p.races.push(0u64) }
     p.set.binds = default_binds()
     p
 }
@@ -153,6 +173,8 @@ pub fn check_quests(mut p: Progress, s: Sim) -> Vec<u64> {
     }
     out
 }
+/// Voyages answer their own boasts, when the ship is tied up.
+pub fn sea_quests(mut p: Progress) -> Vec<u64> { let out: Vec<u64> = []; let _ = p.runs; out }
 pub fn gift_name(q: u64) -> str {
     let id = QUEST[q].id
     match QUEST[q].gift {
@@ -213,7 +235,11 @@ pub fn setup_for(p: Progress, seed: u64, daily: bool) -> Setup {
     let hall: [u8; 28] = [0u8; 28]
     for h in 0..HALLS { hall[h] = p.halls[h].to_u8() }
     let g = p.ghost
+    let worn: [u8; 3] = [255u8; 3]
+    let worn_n: [u8; 3] = [0u8; 3]
+    for i in 0..p.worn.len() { if i < 3u64 && p.worn[i] < FINDS { worn[i] = p.worn[i].to_u8(); worn_n[i] = p.finds[p.worn[i]].to_u8() } }
     Setup {
+        worn, worn_n
         hall, mastery: mastery_rank(p, p.hero).to_u8()
         ghost: Ghost { hero: g[0].to_u8(), relic: g[1].to_u8(), level: g[2].to_u16(), realm: g[3].to_u8() }
         seed, hero: p.hero.to_u8(), weapons: p.weapons, passives: p.passives, relics: p.relics
@@ -257,6 +283,12 @@ pub fn save_text(p: Progress) -> str {
     line(mut o, "halls", p.halls.view_of())
     line(mut o, "mastery", p.mastery.view_of())
     line(mut o, "ghost", p.ghost.view_of())
+    line(mut o, "sea", [p.tales, p.known, p.isles, p.wardens, p.voyages, p.sunk, p.sailed, p.chain, p.knots])
+    line(mut o, "finds", p.finds.view_of())
+    line(mut o, "worn", p.worn.view_of())
+    line(mut o, "yard", p.yard.view_of())
+    line(mut o, "fish", p.fish.view_of())
+    line(mut o, "races", p.races.view_of())
     for r in p.board { line(mut o, "score", [r.hero, r.time, r.kills, r.level, r.realm, r.wave, r.god, r.won, r.daily]) }
     let t = p.set
     line(mut o, "set", [t.mode, t.size, yes(t.vsync), t.cap, t.quality, milli(t.fov), milli(t.sens), milli(t.pad_sens), yes(t.invert), milli(t.master), milli(t.music), milli(t.sfx), milli(t.shake), milli(t.flash), yes(t.rumble), yes(t.numbers), t.danger, milli(t.scale), yes(t.fps)])
@@ -316,6 +348,22 @@ pub fn parse_save(text: str) -> Option<Progress> {
         else if w[0] == "slain" { fill(mut p.slain, v) }
         else if w[0] == "halls" { fill(mut p.halls, v); for h in 0..HALLS { if p.halls[h] > HALL[h].max.to_u64() { p.halls[h] = HALL[h].max.to_u64() } } }
         else if w[0] == "mastery" { fill(mut p.mastery, v) }
+        else if w[0] == "sea" && n >= 9u64 {
+            p.tales = v[0] & ((1u64 << TALES) - 1u64)
+            p.known = v[1] & p.tales
+            p.isles = v[2]
+            p.wardens = v[3]
+            p.voyages = v[4]
+            p.sunk = v[5]
+            p.sailed = v[6]
+            p.chain = v[7]
+            p.knots = v[8]
+        }
+        else if w[0] == "finds" { fill(mut p.finds, v); for i in 0..FINDS { if p.finds[i] > FIND_MAX { p.finds[i] = FIND_MAX } } }
+        else if w[0] == "worn" { for i in v { if i < FINDS && p.worn.len() < 3u64 && !p.worn.contains(i) { p.worn.push(i) } } }
+        else if w[0] == "yard" { fill(mut p.yard, v); for i in 0..YARDS { if p.yard[i] > YARD[i].max.to_u64() { p.yard[i] = YARD[i].max.to_u64() } } }
+        else if w[0] == "fish" { fill(mut p.fish, v) }
+        else if w[0] == "races" { fill(mut p.races, v) }
         else if w[0] == "ghost" && n == 4u64 && v[1] < RELICS && v[2] < 60000u64 && v[3] < REALMS && (v[0] < HEROES || v[0] == 255u64) { p.ghost = v }
         else if w[0] == "score" && n >= 9u64 && v[0] < HEROES && v[4] < REALMS && p.board.len() < BOARD { p.board.push(Score { hero: v[0], time: v[1], kills: v[2], level: v[3], realm: v[4], wave: v[5], god: v[6], won: v[7], daily: v[8] }) }
         else if w[0] == "set" && n >= 19u64 {

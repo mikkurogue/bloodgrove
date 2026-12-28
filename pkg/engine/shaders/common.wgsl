@@ -75,10 +75,25 @@ fn height(p: vec2<f32>) -> f32 {
   if (f.x >= f.y) { return h00 + f.x * (h10 - h00) + f.y * (h11 - h10); }
   return h00 + f.y * (h01 - h00) + f.x * (h11 - h01);
 }
+// ---- the sea: the same sum of waves the simulation floats on -------------------------------------------
+// shockp[0].zw swell, whirlpools; shockp[1..2].zw where they are; shockp[3].zw and shockp[4].z colour; shockp[4].w time
+const WV = array<vec4<f32>, 4>(vec4(0.8, 0.6, 0.118, 1.02), vec4(0.95, -0.31, 0.207, 1.36), vec4(0.24, 0.97, 0.36, 1.82), vec4(-0.7, 0.71, 0.63, 2.4));
+const WA = array<f32, 4>(1.0, 0.5, 0.22, 0.09);
+fn at_sea() -> bool { return F.shockp[0].z > 0.0; }
+// height, and how it leans along x and z
+fn wave(p: vec2<f32>, floor_y: f32) -> vec3<f32> {
+  var h = vec3(0.0);
+  for (var i = 0; i < 4; i++) { let w = WV[i]; let a = dot(w.xy, p) * w.z - F.shockp[4].w * w.w; let c = cos(a) * w.z * WA[i]; h += vec3(sin(a) * WA[i], c * w.x, c * w.y); }
+  h *= F.shockp[0].z * (0.12 + 0.88 * smoothstep(-0.3, 7.0, -floor_y));
+  for (var i = 0; i < i32(F.shockp[0].w); i++) { let d = p - F.shockp[i + 1].zw; let e = 5.5 * exp(-dot(d, d) / 70.0); h += vec3(-e, d * e * 2.0 / 70.0); }
+  return h;
+}
 fn ground_n(p: vec2<f32>) -> vec3<f32> {
   let e = 0.7;
   return normalize(vec3(height(p - vec2(e, 0.0)) - height(p + vec2(e, 0.0)), 2.0 * e, height(p - vec2(0.0, e)) - height(p + vec2(0.0, e))));
 }
+// Whatever is on top: the ground, or the water over it.
+fn top(p: vec2<f32>) -> f32 { let g = height(p); if (!at_sea()) { return g; } return max(g, wave(p, g).x); }
 // r blood, g burn, b cut or trampled, a frost
 fn mask(p: vec2<f32>) -> vec4<f32> { return textureSampleLevel(maskt, samp, p / (2.0 * F.world.w) + 0.5, 0.0); }
 
@@ -96,6 +111,7 @@ fn ground_albedo(p: vec2<f32>, n: vec3<f32>, h: f32, m: vec4<f32>, facet: f32) -
   c = mix(c, F.gcol4.rgb * (0.94 + 0.1 * facet), cover);
   c = mix(c, vec3(0.86, 0.93, 1.0) * 0.8, m.a * 0.75);
   c = mix(c, c * 0.3 + vec3(0.02, 0.016, 0.014), m.g * 0.8);
+  if (at_sea()) { c = mix(c, vec3(0.27, 0.225, 0.155) * (0.86 + 0.28 * small) * (1.0 - 0.45 * smoothstep(0.5, -0.1, h)), smoothstep(1.35, 0.85, h + (small - 0.5) * 0.5)); }
   let bl = smoothstep(0.2, 0.42, m.r + (vnoise(p * 3.1) - 0.5) * 0.3 + (small - 0.5) * 0.12);
   c = mix(c, vec3(0.085, 0.003, 0.005) * (0.7 + 0.6 * small), bl * 0.88);
   return c;

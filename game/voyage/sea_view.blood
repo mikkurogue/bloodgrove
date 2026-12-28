@@ -1,0 +1,420 @@
+namespace bloodgame
+
+// What the voyage looks like. The islands, the hero and everything in the air come from the hunt's own picture;
+// this adds the water, the ship and whatever is swimming.
+
+/// The sky over each sea. Night and trouble arrive together.
+pub fn sea_env(q: Sea) -> Env {
+    let late = smooth(1.5, 6.0, q.level.to_f32() + q.wrath)
+    let e = match q.n {
+        0 => DAWN.mix(STORM, late * 0.75)
+        1 => STORM.mix(BLOODMOON, late * 0.7)
+        2 => FROST.mix(FROSTNIGHT, late)
+        3 => HEL.mix(HELNIGHT, late)
+        _ => FROSTNIGHT.mix(BLOODMOON, late * 0.35)
+    }
+    // Open water wants a long view.
+    e.v[6][3] = e.v[6][3] * [0.3f32, 0.42, 0.36, 0.5, 0.3][q.n]
+    e.v[7][2] = 24.0
+    if q.n == 0u64 { e.v[0][1] = 0.36; e.v[0][0] = -0.6 }
+    if q.n == 4u64 { e.v[0][2] = e.v[0][2] * 1.5 }
+    e
+}
+const DEEP: [[f32; 3]; 5] = [[0.008, 0.07, 0.085], [0.012, 0.045, 0.06], [0.02, 0.1, 0.13], [0.012, 0.07, 0.05], [0.014, 0.03, 0.062]]
+
+/// Tells the shaders about the sea, in the corners of the frame they do not use for anything else.
+pub fn fill_sea(mut o: Vec<f32>, q: Sea, s: Sim, back: f32) {
+    let c = DEEP[q.n]
+    o[210] = s.swell
+    o[211] = q.whirls.len().to_f32()
+    for i in 0..q.whirls.len() { o[214u64 + i * 4u64] = q.whirls[i].x; o[215u64 + i * 4u64] = q.whirls[i].z }
+    o[222] = c[0]
+    o[223] = c[1]
+    o[226] = c[2]
+    o[227] = q.t - back
+    // The wake, from the stern back. Its strength rides where a height would go.
+    let n: u64 = 0u64
+    let k = clamp(q.v / 14.0, 0.0, 1.0)
+    if q.mode == SM_SAIL && !q.air { four(mut o, 240u64, q.x + cos(q.face) * 1.5, k, q.z + sin(q.face) * 1.5, 1.1); n = 1u64 }
+    for i in 0..q.wake.len() { if n < 15u64 { let w = q.wake[i]; four(mut o, 240u64 + n * 4u64, w.x, clamp(w.v / 14.0, 0.0, 1.0), w.z, 1.5 + i.to_f32() * 0.42); n += 1u64 } }
+    while n < 16u64 { four(mut o, 240u64 + n * 4u64, 0.0, 0.0, 0.0, 0.0); n += 1u64 }
+}
+
+/// How a hull sits on the water at a point.
+fn float_at(s: Sim, q: Sea, x: f32, z: f32, face: f32, len: f32) -> Basis {
+    let c = cos(face)
+    let i = sin(face)
+    let along = (wave_h(s, q, x + c * len, z + i * len) - wave_h(s, q, x - c * len, z - i * len)) / (2.0 * len)
+    let side = (wave_h(s, q, x - i * 1.6, z + c * 1.6) - wave_h(s, q, x + i * 1.6, z - c * 1.6)) / 3.2
+    basis(face).tilt(-std.f32.atan(along) * 0.85).roll(std.f32.atan(side) * 0.6)
+}
+
+pub fn draw_sea(mut f: Frame, mut v: View, s: Sim, q: Sea, p: Progress, danger: Rgb, a: f32) {
+    let back = (1.0 - a) * DT
+    let t = v.t
+    f.cls = 4u64
+    f.put(M_SEA, v3(q.x, 0.0, q.z), v3(1.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), v3(0.0, 0.0, 1.0), WHITE, 0.0, 0.0, MAT_WATER, 0.0)
+    draw_world(mut f, mut v, s, danger, a)
+
+    // Our ship.
+    let x = q.x - cos(q.face) * q.v * back
+    let z = q.z - sin(q.face) * q.v * back
+    let (rank, _) = ship_rank(p)
+    let big = 0.7 + 0.075 * rank.to_f32()
+    if f.visible(v3(q.x, q.y + 2.0, q.z), 9.0) {
+        let b = if q.air { basis(q.face).tilt(clamp(-q.vy * 0.035, -0.5, 0.55)) } else { float_at(s, q, x, z, q.face, 3.0) }
+        b = b.roll(q.lean).tilt(if q.surge > 0.0 { -0.1 } else { 0.0 })
+        if q.mode == SM_SINK { b = b.tilt(-0.5 * fmin(q.die_t, 1.6)).roll(0.3 * q.die_t) }
+        let y = q.y - q.vy * back - 0.42 * big
+        f.cls = 0u64
+        f.lo = false
+        if q.safe > 0.0 && q.mode == SM_SAIL && sin(t * 40.0) > 0.5 { f.hue = rgb(1.5, 1.4, 1.3) }
+        draw_ship(mut f, v3(x, y, z), b, t, rank, 0u8, if q.mode == SM_SAIL { clamp(q.v / 12.0, 0.25, 1.3) } else { -1.0 })
+        f.hue = WHITE
+        // Whoever has joined comes along. The one who steers is yours.
+        let at: u64 = 0u64
+        let places = [v3(-3.0, 0.62, 0.0), v3(2.1, 0.62, 0.45), v3(0.9, 0.62, -0.5), v3(-0.6, 0.62, 0.55), v3(-1.5, 0.62, -0.45)]
+        for k in 0..HEROES {
+            let me = k == p.hero
+            if (me && q.mode == SM_ASHORE) || !bit(p.heroes, k) || (!me && at >= 4u64) { continue }
+            let pl = if me { places[0] } else { at += 1u64; places[at] }
+            let c = b.at(v3(x, y, z), pl.x * big, pl.y * big, pl.z * big)
+            draw_hero(mut f, k.to_u8(), c, q.face + (if me { 0.0 } else { 0.25 * sin(t * 0.7 + k.to_f32()) }), Pose { t: t + k.to_f32(), cast: if me { 0.3 } else if q.arm > 0.9 && at == 1u64 { 1.0 } else { 0.12 }, air: if q.air { 0.5 } else { 0.0 }, bank: q.lean, drag: v3(-0.05 * q.v * cos(q.face), 0.0, -0.05 * q.v * sin(q.face)), dye: if me { p.dye.to_u8() } else { 0u8 } })
+        }
+        f.light(v3(x, q.y + 3.0, z), 12.0, rgb(1.0, 0.75, 0.5), 0.8)
+    }
+
+    // Friends, foes and flotsam.
+    for i in 0..q.flots.len() {
+        let o = q.flots[i]
+        let y = wave_h(s, q, o.x, o.z)
+        let c = v3(o.x, y, o.z)
+        if !f.visible(c, 2.0) || f.cls == 3u64 { continue }
+        if o.k == 2u8 {
+            // A shoal: silver backs turning over, and one that jumps.
+            for k in 0..9 { let an = t * 0.8 + k.to_f32() * 0.7 + o.x; let r = 1.2 + 2.6 * hash01(k); let px = o.x + cos(an) * r; let pz = o.z + sin(an) * r; let up = if k < 2u64 { 1.3 * sin(t * 2.2 + k.to_f32() * 2.0) - 0.5 } else { 0.05 }; if up < -0.1 { continue }; f.shape(M_SPHERE_LO, v3(px, wave_h(s, q, px, pz) + up, pz), basis(an + 1.57).tilt(-cos(t * 2.2 + k.to_f32() * 2.0) * (if k < 2u64 { 0.9 } else { 0.0 })), 0.34, 0.12, 0.09, rgb(0.62, 0.7, 0.76), MAT_METAL) }
+            f.decal(o.x, o.z, 4.6, t * 0.2, rgb(0.8, 0.95, 1.0), 0.35, 1.0, 0.0, 0.05, 0.6)
+        } else {
+            let b = float_at(s, q, o.x, o.z, o.t * 0.2 + o.x, 0.6).roll(0.3 * sin(t * 1.3 + o.x))
+            if o.k == 1u8 { f.part(P_CHEST, c.add(v3(0.0, -0.2, 0.0)), b, 1.25, 0.0); f.part(P_CHEST_LID, b.at(c.add(v3(0.0, -0.2, 0.0)), -0.52, 0.78, 0.0), b, 1.25, 0.0); f.pillar(c, 7.0, 0.2, rgb(1.0, 0.8, 0.4), 0.3) } else { f.part(P_BARREL, c.add(v3(0.0, 0.05, 0.0)), b.roll(1.35), 1.15, 0.0) }
+        }
+    }
+    for e in q.foes { draw_sea_foe(mut f, s, q, e, t, back) }
+    for h in q.shots {
+        let c = v3(h.x - h.vx * back, h.y - h.vy * back, h.z - h.vz * back)
+        if !f.visible(c, 1.0) { continue }
+        let d = v3(h.vx, h.vy, h.vz).norm()
+        if h.foe { f.rock(c, basis(t * 4.0).tilt(t * 5.0), 0.5, 0.45, 0.5, rgb(0.3, 0.32, 0.34), 1.0, 0.0); f.orb(c, 0.9, danger, 0.4) }
+        else { f.part(P_SPEAR, c, Basis { fw: d.cross(v3(0.0, 1.0, 0.0)).norm(), up: d, sd: v3(0.0, 1.0, 0.0).cross(d).cross(d).norm() }, 1.2, 0.0) }
+    }
+    for m in q.marks {
+        let k = clamp(m.t / m.dur, 0.0, 1.0)
+        if m.shape == Z_LANE { f.decal(m.x, m.z, m.r, m.rot, danger, 1.0, 4.0, k, m.p / m.r, 0.25) } else { f.decal(m.x, m.z, m.r, 0.0, danger, 1.0, 0.0, k, 0.0, 0.25) }
+    }
+    draw_course(mut f, s, q, t)
+    for i in 0..q.isles.len() { draw_isle(mut f, s, q, i, t) }
+    draw_home(mut f, s, t)
+    if q.raven_t > 0.0 { let c = v3(q.raven.x, 7.0 + sin(t * 1.4), q.raven.z); let _ = f.visible(c, 2.0); draw_raven(mut f, c, atan2(q.raven_to.z - q.raven.z, q.raven_to.x - q.raven.x), 1.5, t, 0.0) }
+    draw_whale(mut f, s, q, t)
+    // The end of the world has scales.
+    if hyp(q.x, q.z) > SEA_R - 46.0 {
+        let an = atan2(q.z, q.x)
+        for k in 0..13 {
+            let u = (k.to_f32() - 6.0) * 0.075 + std.f32.floor(an / 0.15) * 0.15
+            let arch = sin(u * 9.0 - t * 0.5) * 3.2
+            let r = SEA_R + 17.0
+            let c = v3(cos(u) * r, arch - 1.6, sin(u) * r)
+            let d = v3(cos(u + 0.09) * r, sin((u + 0.09) * 9.0 - t * 0.5) * 3.2 - 1.6, sin(u + 0.09) * r)
+            if !f.visible(c, 14.0) { continue }
+            f.bone(P_NIDHOGG_SEG, c, d, v3(0.0, -1.0, 0.0), 0.5, 7.5, 1.0, 0.0)
+        }
+    }
+}
+
+fn draw_sea_foe(mut f: Frame, s: Sim, q: Sea, e: SeaFoe, t: f32, back: f32) {
+    let x = e.x - cos(e.face) * e.v * back
+    let z = e.z - sin(e.face) * e.v * back
+    let c = v3(x, e.y, z)
+    if !f.visible(c.add(v3(0.0, 2.0, 0.0)), if e.k == SF_WARDEN { 16.0 } else { 8.0 }) { return }
+    let fl = clamp(e.flash, 0.0, 1.0)
+    if e.k == SF_SHIP {
+        let b = float_at(s, q, x, z, e.face, 3.0)
+        f.hue = rgb(0.5, 0.62, 0.58).mix(rgb(1.8, 1.7, 1.6), fl)
+        draw_ship(mut f, c.add(v3(0.0, -0.4, 0.0)), b, t, 1u64, 1u8, 0.7)
+        f.hue = WHITE
+        for k in 0..3 { let _ = draw_draugr(mut f, b.at(c, 1.8 - 1.7 * k.to_f32(), 0.1, 0.2), basis(e.face), 0.72, t + k.to_f32(), k.to_f32(), 0u64, fl) }
+        f.light(c.add(v3(0.0, 2.0, 0.0)), 9.0, rgb(0.3, 1.0, 0.6), 1.6)
+        return
+    }
+    if e.k == SF_WYRM {
+        f.hue = [rgb(0.55, 0.95, 1.0), rgb(0.5, 0.75, 1.0), rgb(0.9, 1.2, 1.5), rgb(0.7, 1.2, 0.8), rgb(0.8, 0.7, 1.4)][q.n].mix(rgb(2.0, 1.9, 1.7), fl)
+        let dive = if e.st == 2u8 { 0.9 * cos(PI * (1.0 - e.t / 0.72)) } else if e.st == 0u8 { 0.0 } else { -0.2 }
+        draw_serpent(mut f, c.add(v3(0.0, if e.st == 0u8 { -1.1 } else { -0.6 }, 0.0)), basis(e.face).tilt(-dive * 0.7), 1.75, 9u64, e.age * (if e.st == 0u8 { 2.0 } else { 1.0 }), if e.st == 0u8 { 0.1 } else { 0.9 }, false, 0.0)
+        f.hue = WHITE
+        return
+    }
+    let b = basis(e.face)
+    let up = if e.st == 1u8 { 1.0 } else { 0.0 }
+    f.hue = WHITE.mix(rgb(1.6, 1.5, 1.4), fl)
+    match q.n {
+        0 => {
+            // Hafgufa: a mouth with a sea in it.
+            let r: f32 = 7.6
+            let shut = if e.st == 2u8 { smooth(3.9, 4.6, e.t) * 0.0 + 0.35 * (1.0 - smooth(0.0, 0.8, e.t)) } else { 0.0 }
+            for k in 0..20 {
+                let an = k.to_f32() * TAU / 20.0
+                let side = 1.0 + 0.35 * std.f32.abs(cos(an))
+                let g = v3(x + cos(an) * r, e.y - 1.2, z + sin(an) * r)
+                let h = (2.4 + 2.2 * sq(cos(an))) * side
+                f.rock(g, basis(an), 2.0, h, 1.7, rgb(0.24, 0.3, 0.3), k.to_f32(), fl)
+                f.spike(g.add(v3(-cos(an) * 0.7, h * 0.8, -sin(an) * 0.7)), g.add(v3(-cos(an) * (2.2 + 3.0 * shut), h * 0.8 + 2.3, -sin(an) * (2.2 + 3.0 * shut))), 0.42, BONE, fl, 0.0, 0.0)
+            }
+            f.shape(M_SPHERE, c.add(v3(0.0, -2.0, 0.0)), b, 6.6, 1.6, 6.6, rgb(0.42, 0.06, 0.08), MAT_SKIN)
+            f.shape(M_SPHERE, c.add(v3(0.0, -1.0, 0.0)), b, 4.4, 0.9, 2.4, rgb(0.6, 0.16, 0.16).mul(1.0 + 0.1 * sin(t * 6.0)), MAT_SKIN)
+            f.light(c.add(v3(0.0, 2.0, 0.0)), 14.0, rgb(1.0, 0.35, 0.25), 2.0)
+        }
+        1 => {
+            f.hue = rgb(0.45, 0.85, 1.05).mix(rgb(1.6, 1.5, 1.4), fl)
+            draw_witch(mut f, c.add(v3(0.0, -3.2, 0.0)), b, 5.2, e.age, 0.2 + 0.8 * up, true, 0.0)
+            f.hue = WHITE
+            // The net.
+            for k in 0..9 { let u = (k.to_f32() - 4.0) * 0.8; f.tube(b.at(c, 4.0, 5.2 + 3.4 * up, u), b.at(c, 5.4, -0.4, u * 1.8), 0.05, 0.05, rgb(0.75, 0.62, 0.35), 0.0, 0.0, 0.0) }
+            for k in 0..5 { let y = 4.6 - 1.1 * k.to_f32() + 3.0 * up; f.tube(b.at(c, 4.2 + 0.25 * k.to_f32(), y, -3.4 - 0.7 * k.to_f32()), b.at(c, 4.2 + 0.25 * k.to_f32(), y, 3.4 + 0.7 * k.to_f32()), 0.05, 0.05, rgb(0.75, 0.62, 0.35), 0.0, 0.0, 0.0) }
+        }
+        2 => { let _ = draw_giant(mut f, c.add(v3(0.0, -4.4, 0.0)), b, 4.0, e.age * 0.4, 2u64, up, 0.0) }
+        3 => {
+            f.hue = rgb(0.95, 0.9, 0.72).mix(rgb(1.8, 1.7, 1.6), fl)
+            let g = float_at(s, q, x, z, e.face, 6.0)
+            let k: f32 = 2.5
+            draw_ship(mut f, c.add(v3(0.0, -0.9, 0.0)), Basis { fw: g.fw.scale(k), up: g.up.scale(k), sd: g.sd.scale(k) }, t, 1u64, 2u8, 0.6)
+            f.hue = WHITE
+            for i in 0..6 { let _ = draw_draugr(mut f, g.at(c, 5.4 - 2.2 * i.to_f32(), 1.0, if i % 2u64 == 0u64 { 0.9 } else { -0.9 }), basis(e.face), 1.0, t + i.to_f32(), i.to_f32(), 0u64, fl) }
+            f.light(c.add(v3(0.0, 5.0, 0.0)), 18.0, rgb(0.4, 1.0, 0.6), 2.5)
+        }
+        _ => {
+            f.hue = rgb(0.7, 0.85, 1.25).mix(rgb(1.9, 1.8, 1.7), fl)
+            draw_serpent(mut f, c.add(v3(0.0, -3.0, 0.0)), b, 5.6, 6u64, e.age * 0.4, 0.3 + 0.7 * up, true, 0.0)
+            for k in 0..4 { let an = k.to_f32() * 1.7 + 0.8; let o = v3(x + cos(an) * 15.0, -2.4, z + sin(an) * 15.0); for j in 0..7 { let u0 = j.to_f32() / 7.0 * PI; let u1 = (j + 1u64).to_f32() / 7.0 * PI; let d = v3(-sin(an), 0.0, cos(an)); f.bone(P_NIDHOGG_SEG, o.add(d.scale(cos(u0) * 6.0)).add(v3(0.0, sin(u0) * (5.0 + sin(t + an)), 0.0)), o.add(d.scale(cos(u1) * 6.0)).add(v3(0.0, sin(u1) * (5.0 + sin(t + an)), 0.0)), v3(cos(an), 0.0, sin(an)), 0.5, 4.0, 1.0, 0.0) } }
+        }
+    }
+    f.hue = WHITE
+}
+
+/// Hugi's race: pairs of poles, the next pair lit.
+fn draw_course(mut f: Frame, s: Sim, q: Sea, t: f32) {
+    for i in 0..q.gates.len() {
+        let on = if q.gate == 99u64 { i == 0u64 } else { i == q.gate }
+        if q.gate == 99u64 && i > 0u64 { continue }
+        if q.gate != 99u64 && (i < q.gate || i > q.gate + 2u64) { continue }
+        let g = q.gates[i]
+        let n = q.gates[if i + 1u64 < q.gates.len() { i + 1u64 } else { i - 1u64 }]
+        let b = basis(atan2(n.z - g.z, n.x - g.x))
+        if !f.visible(v3(g.x, 3.0, g.z), 8.0) { continue }
+        let c = if on { rgb(1.0, 0.78, 0.35) } else { rgb(0.6, 0.62, 0.6) }
+        for k in 0..2 {
+            let p0 = b.at(v3(g.x, 0.0, g.z), 0.0, 0.0, 6.6 * side_of(k))
+            let p = v3(p0.x, wave_h(s, q, p0.x, p0.z), p0.z)
+            f.part(P_BARREL, p.add(v3(0.0, -0.1, 0.0)), b, 1.3, 0.0)
+            f.tube(p, p.add(v3(0.0, 5.2, 0.0)), 0.11, 0.07, WOOD, 0.0, 0.0, 0.0)
+            f.vw.clear()
+            for r in 0..2 { for w in 0..5 { let u = w.to_f32() / 4.0; f.vw.push(b.at(p, -u * 2.0, 5.1 - r.to_f32() * 1.1 * (1.0 - u * 0.6) + 0.12 * sin(t * 5.0 - u * 5.0) * u, 0.2 * sin(t * 4.0 - u * 4.0) * u)) } }
+            f.cloth(5u64, 2u64, if on { rgb(0.85, 0.16, 0.12) } else { rgb(0.4, 0.36, 0.3) }, rgb(0.95, 0.75, 0.3), 9u64, 0.0)
+            if on { f.pillar(p.add(v3(0.0, 5.0, 0.0)), 18.0, 0.4, c, 0.4) }
+        }
+        if on { f.decal(g.x, g.z, 6.2, t * 0.4, c, 0.6, 1.0, 0.0, 0.05, 0.7) }
+    }
+}
+
+fn draw_isle(mut f: Frame, s: Sim, q: Sea, i: u64, t: f32) {
+    let o = q.isles[i]
+    if !f.visible(v3(o.x, o.h * 0.5, o.z), o.r + 8.0) { return }
+    let far = f.cls == 2u64
+    let near = hyp(o.x - f.cam.eye.x, o.z - f.cam.eye.z) < o.r + 70.0
+    // The stone, painted like the ones on Gotland.
+    let c = v3(o.sx, ground_h(s, o.sx, o.sz) - 0.1, o.sz)
+    let face = atan2(o.z - o.sz, o.x - o.sx) + PI
+    let b = basis(face)
+    let read = o.read || bit(q.tales, o.id)
+    let _ = f.visible(c, 4.0)
+    f.part(P_PICTURE, c, b, 1.0, 0.0)
+    if !read { f.pillar(c.add(v3(0.0, 2.6, 0.0)), 16.0, 0.35, rgb(0.5, 0.8, 1.0), 0.32); f.light(b.at(c, 1.4, 1.6, 0.0), 6.0, rgb(0.5, 0.8, 1.0), 1.3) }
+    if !near { return }
+    draw_mark(mut f, s, o, TALE[o.id].mark, t)
+    let y = ground_h(s, o.dx, o.dz)
+    let d = v3(o.dx, y, o.dz)
+    let _ = f.visible(d, 6.0)
+    match o.k {
+        IK_DIG => {
+            let close = dist2(s.px, s.pz, o.dx, o.dz) < 90.0
+            if !o.done { let an = t * 1.3 + o.ph; draw_raven(mut f, d.add(v3(cos(an) * 2.2, 4.2 + 0.4 * sin(t), sin(an) * 2.2)), an + 1.57, 0.7, t, 0.0) }
+            if close || o.done { for k in 0..6 { let e = k.to_f32() * 1.05; f.rock(d.add(v3(cos(e) * (0.7 + 0.5 * q.dug), 0.05, sin(e) * (0.7 + 0.5 * q.dug))), basis(e), 0.4, 0.2 + 0.2 * q.dug, 0.36, rgb(0.27, 0.19, 0.13), e, 0.0) } }
+            if o.done { f.part(P_CHEST, d.add(v3(0.0, -0.3, 0.0)), basis(o.ph), 1.0, 0.0); f.part(P_CHEST_LID, basis(o.ph).at(d, -0.42, 0.32, 0.0), basis(o.ph).tilt(-1.7), 1.0, 0.0) }
+        }
+        IK_RUNES => {
+            for k in 0..5 {
+                let (x, z) = rune_spot(o, k)
+                let g = v3(x, ground_h(s, x, z), z)
+                let lit = o.done || (o.lit >> k.to_u8()) & 1u8 == 1u8
+                f.pile(P_MENHIR, g.add(v3(0.0, 2.3, 0.0)), g.add(v3(0.0, -0.3, 0.0)), 5.0, 0.5, rgb(0.52, 0.55, 0.58))
+                let to = v3(f.cam.eye.x - x, 0.0, f.cam.eye.z - z).norm()
+                f.glyph(o.runes[k].to_u64(), g.add(v3(0.0, 1.35, 0.0)).add(to.scale(0.5)), v3(-to.z, 0.0, to.x), v3(0.0, 1.0, 0.0), 0.8, 0.045, if lit { rgb(1.0, 0.8, 0.35) } else { rgb(0.7, 0.85, 0.95) }, if lit { 2.4 } else { 0.7 })
+                f.decal(x, z, 1.5, 0.0, if lit { rgb(1.0, 0.8, 0.35) } else { rgb(0.55, 0.75, 0.9) }, 0.6, 1.0, 0.0, 0.05, 0.8)
+            }
+            f.part(P_CHEST, d, basis(o.ph), 1.2, 0.0)
+            f.part(P_CHEST_LID, basis(o.ph).at(d, -0.5, 0.75, 0.0), basis(o.ph).tilt(if o.done { -1.7 } else { 0.0 }), 1.2, 0.0)
+        }
+        IK_NISSE => if !o.done { let at = v3(q.nx, ground_h(s, q.nx, q.nz), q.nz); let who = q.mode == SM_ASHORE && q.on == i; draw_nisse(mut f, if who { at } else { d }, basis(q.nface), 0.62, t, 30.0, 0.0); f.pillar((if who { at } else { d }).add(v3(0.0, 1.5, 0.0)), 8.0, 0.2, rgb(0.5, 0.9, 1.0), 0.35) }
+        IK_BEACON => {
+            for k in 0..9 { let e = k.to_f32() * TAU / 9.0; f.tube(d.add(v3(cos(e) * 1.1, 0.0, sin(e) * 1.1)), d.add(v3(cos(e + 0.5) * 0.15, 2.3, sin(e + 0.5) * 0.15)), 0.13, 0.09, WOOD.mul(0.8), 0.0, 0.0, 0.0) }
+            if o.done { for k in 0..8 { let e = k.to_f32() * 0.9; let h = 1.6 + 1.4 * std.f32.abs(sin(t * 5.0 + e * 3.0)); f.spike(d.add(v3(cos(e) * 0.6, 1.0, sin(e) * 0.6)), d.add(v3(cos(e) * 0.2, 1.6 + h, sin(e) * 0.2)), 0.5, rgb(1.0, 0.45, 0.1), 0.0, 0.0, 1.5) }; f.light(d.add(v3(0.0, 3.0, 0.0)), 22.0, rgb(1.0, 0.55, 0.2), 6.0); f.pillar(d.add(v3(0.0, 3.0, 0.0)), 34.0, 1.2, rgb(1.0, 0.6, 0.3), 0.45) }
+        }
+        _ => {
+            f.part(P_TRADER, d, basis(atan2(s.pz - o.dz, s.px - o.dx)).tilt(0.03 * sin(t)), 1.12, 0.0)
+            if !far { f.part(P_SPEAR, d.add(v3(0.3, 0.9, 0.6)), basis(0.3), 1.2, 0.0); draw_raven(mut f, d.add(v3(0.0, 2.6, 0.0)), t * 0.2, 0.5, t, 0.0) }
+            if !o.done { f.pillar(d.add(v3(0.0, 2.4, 0.0)), 14.0, 0.3, rgb(1.0, 0.85, 0.5), 0.3) }
+        }
+    }
+}
+
+/// One thing on each isle that belongs to its tale, big enough to steer by.
+fn draw_mark(mut f: Frame, s: Sim, o: Isle, k: u8, t: f32) {
+    let a = atan2(o.sz - o.z, o.sx - o.x) + 1.25
+    let x = o.x + cos(a) * o.r * 0.42
+    let z = o.z + sin(a) * o.r * 0.42
+    let c = v3(x, ground_h(s, x, z), z)
+    if !f.visible(c.add(v3(0.0, 3.0, 0.0)), 8.0) { return }
+    let b = basis(o.ph)
+    let stone = rgb(0.5, 0.52, 0.55)
+    match k {
+        MK_RING => for i in 0..7 { let e = i.to_f32() * TAU / 7.0; let g = v3(x + cos(e) * 3.2, ground_h(s, x + cos(e) * 3.2, z + sin(e) * 3.2), z + sin(e) * 3.2); f.pile(P_MENHIR, g.add(v3(0.0, 2.6 + 0.8 * hash01(i + o.id), 0.0)), g.add(v3(0.0, -0.3, 0.0)), 5.0, 0.6, stone) }
+        MK_TREE => {
+            f.tube(c.add(v3(0.0, -0.4, 0.0)), b.at(c, 0.6, 6.5, 0.0), 1.15, 0.6, rgb(0.3, 0.24, 0.19), 0.0, 0.0, 0.0)
+            for i in 0..5 { let e = i.to_f32() * TAU / 5.0; f.spike(c.add(v3(cos(e) * 0.5, 0.8, sin(e) * 0.5)), c.add(v3(cos(e) * 3.0, -0.3, sin(e) * 3.0)), 0.5, rgb(0.3, 0.24, 0.19), 0.0, 0.0, 0.0); f.tube(b.at(c, 0.5, 5.6, 0.0), c.add(v3(cos(e) * 3.0, 8.4, sin(e) * 3.0)), 0.4, 0.14, rgb(0.3, 0.24, 0.19), 0.0, 0.0, 0.0) }
+            for i in 0..9 { let e = i.to_f32() * 0.9; let r: f32 = if i == 0u64 { 0.0 } else { 2.9 }; f.dyed(P_LEAVES, c.add(v3(cos(e) * r, 8.4 + 1.6 * hash01(i), sin(e) * r)), basis(e), 2.5, 1.9, 2.5, rgb(0.3, 0.42, 0.16).mix(rgb(0.8, 0.5, 0.15), hash01(i + 9u64) * 0.6), 0.0, MAT_LEAF) }
+        }
+        MK_WRECK => { f.part(P_SHIP_HULL, c.add(v3(0.0, -0.5, 0.0)), b.roll(0.75).tilt(0.12), 0.95, 0.0); f.part(P_SHIP_STEM, b.roll(0.75).tilt(0.12).at(c.add(v3(0.0, -0.5, 0.0)), 4.5, 0.33, 0.0), b.roll(0.75).tilt(0.12), 0.95, 0.0); f.tube(b.at(c, 0.0, 0.2, 1.0), b.at(c, 0.8, 3.8, 3.4), 0.15, 0.1, WOOD, 0.0, 0.0, 0.0) }
+        MK_HAMMER => f.part(P_MJOLNIR, c.add(v3(0.0, 0.9, 0.0)), b.tilt(2.75).roll(0.2), 4.2, 0.0)
+        MK_SPEAR => f.part(P_SPEAR, c.add(v3(0.0, 2.0, 0.0)), b.tilt(2.95), 4.6, 0.0)
+        MK_BONES => { for i in 0..7 { for g in 0..2 { let sg = side_of(g); let u = (i.to_f32() - 3.0) * 1.15; let h = 3.3 - 0.22 * sq(u); let m = b.at(c, u, h * 0.75, 2.1 * sg); f.tube(b.at(c, u, -0.4, 1.5 * sg), m, 0.24, 0.2, BONE.mul(0.9), 0.0, 0.0, 0.0); f.spike(m, b.at(c, u + 0.2, h + 0.5, 0.3 * sg), 0.2, BONE.mul(0.9), 0.0, 0.0, 0.0) } }; f.part(P_SKULL, b.at(c, 5.4, 0.7, 0.0), b.tilt(0.25), 1.5, 0.0) }
+        MK_WELL => { for i in 0..11 { let e = i.to_f32() * TAU / 11.0; f.rock(c.add(v3(cos(e) * 1.7, 0.35, sin(e) * 1.7)), basis(e), 0.5, 0.6, 0.55, stone, i.to_f32(), 0.0) }; f.shape(M_TUBE, c.add(v3(0.0, 0.45, 0.0)), b, 1.45, 0.05, 1.45, rgb(0.2, 0.6, 0.8), MAT_METAL); f.glowball(c.add(v3(0.3, 0.55, 0.1)), 0.16, rgb(0.6, 0.9, 1.0), 2.2); f.light(c.add(v3(0.0, 1.4, 0.0)), 7.0, rgb(0.4, 0.8, 1.0), 1.6) }
+        MK_WOLF => { let h = f.hue; f.hue = rgb(0.75, 0.8, 0.85); f.mat = MAT_ICE; f.mat = 0.0; draw_wolf(mut f, c.add(v3(0.0, -0.1, 0.0)), b, 2.3, 0.0, 0u8, 0u64, 0.0); f.hue = h; for i in 0..3 { f.tube(b.at(c, -0.5, 1.9, 0.6 - 0.6 * i.to_f32()), b.at(c, -3.2, -0.2, 2.4 - 2.4 * i.to_f32()), 0.05, 0.05, rgb(0.9, 0.85, 0.7), 0.0, 0.0, 0.0) } }
+        MK_FORGE => { f.part(P_ANVIL, c, b, 2.2, 0.0); f.part(P_HAMMER, b.at(c, 0.3, 2.3, 1.1), b.roll(1.45), 2.0, 0.0); f.glowball(b.at(c, 2.4, 0.35, 0.0), 0.35, rgb(1.0, 0.45, 0.12), 1.8); f.light(b.at(c, 2.4, 1.2, 0.0), 8.0, rgb(1.0, 0.5, 0.2), 2.0) }
+        MK_RAVENS => for i in 0..2 { let p = b.at(c, 0.0, 0.0, 1.8 * side_of(i)); f.tube(p, p.add(v3(0.0, 4.4, 0.0)), 0.2, 0.13, WOOD, 0.0, 0.0, 0.0); draw_raven(mut f, p.add(v3(0.0, 4.9, 0.0)), o.ph + 0.5 * side_of(i), 1.15, 0.24 + 0.02 * sin(t * 2.0), 0.0) }
+        MK_FIRE => { for i in 0..6 { let e = i.to_f32() * 1.05; f.spike(c.add(v3(cos(e) * 0.4, 0.0, sin(e) * 0.4)), c.add(v3(cos(e) * 0.1, 1.5 + 0.7 * std.f32.abs(sin(t * 6.0 + e * 2.0)), sin(e) * 0.1)), 0.35, rgb(1.0, 0.45, 0.1), 0.0, 0.0, 1.5); f.rock(c.add(v3(cos(e) * 1.2, 0.1, sin(e) * 1.2)), basis(e), 0.4, 0.34, 0.4, stone, e, 0.0) }; f.light(c.add(v3(0.0, 2.0, 0.0)), 12.0, rgb(1.0, 0.55, 0.2), 3.5) }
+        _ => { f.part(P_CAULDRON, c.add(v3(0.0, 0.2, 0.0)), b, 2.6, 0.0); f.light(c.add(v3(0.0, 3.0, 0.0)), 8.0, rgb(1.0, 0.75, 0.35), 1.6) }
+    }
+}
+
+fn draw_home(mut f: Frame, s: Sim, t: f32) {
+    if !f.visible(v3(0.0, 3.0, 0.0), 26.0) { return }
+    let y = ground_h(s, -3.0, 4.5)
+    f.part(P_LONGHOUSE, v3(-3.0, y - 0.1, 4.5), basis(-0.5), 1.0, 0.0)
+    f.part(P_LONGHOUSE, v3(-7.5, ground_h(s, -7.5, -6.0) - 0.1, -6.0), basis(0.5), 0.7, 0.0)
+    for k in 0..4 { let x = 13.0 + 3.1 * k.to_f32(); f.part(P_JETTY, v3(x, 0.55, -2.0), basis(0.0), 1.0, 0.0) }
+    for k in 0..3 { let x = 14.0 + 4.4 * k.to_f32(); let c = v3(x, 2.5, -3.2); f.tube(c.add(v3(0.0, -2.4, 0.0)), c, 0.09, 0.07, WOOD, 0.0, 0.0, 0.0); f.glowball(c, 0.17, rgb(1.0, 0.62, 0.25), 2.2 + 0.2 * sin(t * 9.0 + x)); f.light(c, 9.0, rgb(1.0, 0.6, 0.25), 2.2) }
+    f.light(v3(1.0, y + 2.4, 1.0), 13.0, rgb(1.0, 0.6, 0.28), 3.0)
+}
+
+/// A whale going about its business. It means no harm. It is larger than your house.
+fn draw_whale(mut f: Frame, s: Sim, q: Sea, t: f32) {
+    let k = q.t * 0.035 + q.n.to_f32() * 2.0
+    let x = cos(k) * 176.0 + 26.0 * sin(k * 5.0)
+    let z = sin(k) * 176.0 + 26.0 * cos(k * 4.0)
+    if ground_h(s, x, z) > -9.0 { return }
+    let cyc = std.f32.rem_euclid(q.t, 15.0)
+    let up = if cyc < 5.0 { sin(cyc / 5.0 * PI) } else { 0.0 }
+    let c = v3(x, wave_h(s, q, x, z) - 4.6 + 5.4 * up, z)
+    if !f.visible(c, 10.0) { return }
+    f.part(P_WHALE, c, basis(k + PI * 0.5).tilt(-0.42 * cos(cyc / 5.0 * PI) * (if up > 0.0 { 1.0 } else { 0.0 })), 1.5, 0.0)
+    let _ = t
+}
+
+// ---- treasures, held up to the light ------------------------------------------------------------------
+
+/// Looks 13 and 11 borrow what the game already had.
+pub fn draw_find(mut f: Frame, look: u8, p: V3, b: Basis, s: f32) {
+    let m = match look { 0 => P_T_MOUTH, 1 => P_T_KING, 2 => P_T_HARP, 3 => P_T_BRAID, 4 => P_T_CRYSTAL, 5 => P_T_TOOTH, 6 => P_T_RING, 7 => P_T_NET, 8 => P_T_CUP, 9 => P_T_JAR, 10 => P_T_CLOTH, 11 => P_T_COINS, 12 => P_T_SKI, 13 => P_SHIELD, 14 => P_T_NAIL, 15 => P_T_SPLINTER, 16 => P_T_KNIFE, 17 => P_T_SPRIG, 18 => P_T_GLOVE, 19 => P_T_SWORD, 20 => P_T_SHOE, _ => P_T_SCALE }
+    f.cls = 4u64
+    f.lo = false
+    f.fine = true
+    if look == 13u8 { f.painted(m, p, b.tilt(1.4), s * 0.9, rgb(0.72, 0.78, 0.86), 0.0) } else { f.part(m, p, b, s, 0.0) }
+    f.fine = false
+}
+
+// ---- what the eye makes of what happened -----------------------------------------------------------
+
+const FOAM: Rgb = Rgb { r: 0.8, g: 0.88, b: 0.92 }
+pub fn View.splash(mut v: View, p: V3, k: f32) {
+    let n = (10.0 + 26.0 * k).to_u64()
+    for i in 0..n {
+        let a = i.to_f32() * 2.4
+        let r = v.rn(0.4, 1.0) * k
+        let up = v.rn(3.0, 8.5) * (0.5 + 0.6 * k)
+        let life = v.rn(0.5, 1.1)
+        let size = v.rn(0.14, 0.42) * (0.7 + 0.5 * k)
+        v.part(p.add(v3(cos(a) * 1.4 * r, 0.2, sin(a) * 1.4 * r)), v3(cos(a) * 5.0 * r, up, sin(a) * 5.0 * r), life, FOAM, size, 15.0, 0.6, if i % 3u64 == 0u64 { 1.0 } else { 2.0 })
+    }
+    v.ring(p.x, p.z, 4.0 + 5.0 * k, 0.7, FOAM, 1.0, 0.6)
+}
+
+pub fn View.hear_sea(mut v: View, s: Sim, q: Sea) {
+    for e in q.ev {
+        let p = v3(e.x, e.y, e.z)
+        match e.k {
+            SE_LAND => {
+                v.splash(p, e.a)
+                if e.id == 1u64 {
+                    v.kick = v.kick.add(v3(cos(q.face) * 0.5, 0.0, sin(q.face) * 0.5))
+                    v.ring(e.x, e.z, 7.0, 0.5, rgb(1.0, 0.85, 0.45), 1.0, 0.9)
+                    if q.chain > 1u32 { v.say("Clean x${q.chain}", "", 0.9, rgb(1.0, 0.85, 0.45), false) }
+                }
+            }
+            SE_HOP => v.splash(p, 0.45)
+            SE_SURGE => { v.splash(p, 0.8); v.rumble(0.2, 0.4); v.kick = v.kick.add(v3(cos(e.a), 0.1, sin(e.a))) }
+            SE_HIT => { v.burst(p, 9u64, 5.0, 4.0, 0.7, rgb(0.55, 0.12, 0.1), 0.14, 14.0, 0.8, 2.0); v.nums.push(Num { p: p.add(v3(0.0, 1.0, 0.0)), vx: 0.4, val: e.a, k: if e.a > 30.0 { 1u8 } else { 0u8 }, t: 0.0 }); if e.a > 30.0 { v.shake = fmin(v.shake + 0.25, 0.6); v.stop = fmax(v.stop, 0.05); v.splash(p, 0.7) } }
+            SE_HURT => { v.hurt = 1.0; v.shake = fmin(v.shake + 0.35, 0.7); v.rumble(0.6, 0.5); for _ in 0..8 { let a = v.rn(0.0, TAU); let up = v.rn(3.0, 7.0); let sz = v.rn(0.1, 0.24); v.chunk(p.add(v3(0.0, 1.2, 0.0)), v3(cos(a) * 4.0, up, sin(a) * 4.0), 1.6, rgb(0.36, 0.22, 0.12), sz, 0.0) } }
+            SE_SUNK => { v.splash(p, 1.5); v.glow(p.add(v3(0.0, 2.0, 0.0)), 16.0, rgb(1.0, 0.7, 0.4), 4.0, 0.7); v.shake = fmin(v.shake + 0.4, 0.8); for _ in 0..16 { let a = v.rn(0.0, TAU); let sp = v.rn(2.0, 7.0); let up = v.rn(4.0, 10.0); let sz = v.rn(0.14, 0.4); v.chunk(p.add(v3(0.0, 1.0, 0.0)), v3(cos(a) * sp, up, sin(a) * sp), 2.4, rgb(0.3, 0.2, 0.13), sz, 0.0) }; if e.id == 2u64 { v.slow = 1.2; v.say("${SEA[q.n].warden} goes under", "This sea is yours for a while", 4.0, rgb(1.0, 0.8, 0.4), true) } }
+            SE_LOOT => { v.burst(p.add(v3(0.0, 1.5, 0.0)), 8u64, 2.5, 4.0, 0.7, rgb(1.0, 0.85, 0.5), 0.12, 8.0, 0.8, 0.0); v.nums.push(Num { p: p.add(v3(0.0, 3.4, 0.0)), vx: 0.0, val: e.a, k: 1u8, t: 0.0 }) }
+            SE_GATE => { v.ring(e.x, e.z, 9.0, 0.6, rgb(1.0, 0.8, 0.4), 1.0, 1.0); v.say("${e.id} to go", clock2(q.race_t), 0.9, rgb(1.0, 0.85, 0.5), false) }
+            SE_RACE => if e.id == 9u64 { v.say("Hugi's race", "Thor's servant lost this one to a thought. Keep your landings clean", 2.6, rgb(1.0, 0.85, 0.5), false) } else { v.say(["Hugi is not impressed", "Bronze", "Silver", "Gold"][e.id].clone(), clock2(e.a), 3.0, rgb(1.0, 0.85, 0.5), true) }
+            SE_SEEN => v.say(ISLE_NAME[e.id].clone(), "sighted", 2.2, rgb(0.8, 0.9, 1.0), false)
+            SE_RAVEN => v.say("The raven knows", "Follow it. Floki found Iceland this way", 2.2, rgb(0.8, 0.9, 1.0), false)
+            SE_ROAR => { v.splash(p, if e.id == 2u64 { 1.6 } else { 0.8 }); if e.id == 0u64 { v.say("A dead man's sail", "", 1.8, rgb(0.6, 1.0, 0.7), false) } }
+            SE_BITE => { v.splash(p, 2.4); v.shake = 0.7; v.shock(p, 14.0, 1.0, 0.7) }
+            SE_BUMP => { v.shake = fmin(v.shake + 0.03 * e.a, 0.6); v.splash(p, 0.4) }
+            SE_RUNE => if e.id == 1u64 { v.ring(e.x, e.z, 3.0, 0.6, rgb(1.0, 0.8, 0.4), 2.0, 1.0) } else { v.say("That was not the order", "It starts over", 1.8, rgb(1.0, 0.5, 0.4), false) }
+            SE_DIG => { let y = ground_h(s, e.x, e.z); for _ in 0..12 { let a = v.rn(0.0, TAU); let up = v.rn(3.0, 6.5); let sz = v.rn(0.08, 0.2); v.chunk(v3(e.x, y + 0.2, e.z), v3(cos(a) * 2.2, up, sin(a) * 2.2), 1.4, rgb(0.22, 0.15, 0.1), sz, 0.0) }; v.cast = 1.0 }
+            SE_BEACON => { let y = ground_h(s, e.x, e.z); v.glow(v3(e.x, y + 3.0, e.z), 30.0, rgb(1.0, 0.6, 0.3), 8.0, 1.4); v.say("The beacon burns", "Every isle in this sea is on your chart", 3.0, rgb(1.0, 0.75, 0.4), true) }
+            SE_DOWN => v.say("The sea takes her", "Ran keeps what she catches. Not the stories", 3.4, rgb(0.7, 0.85, 1.0), true)
+            SE_WRATH => v.say("The sea is ${WRATH[(e.id - 1u64) % 9u64]}", "Everything out here is worth 20% more", 2.6, rgb(1.0, 0.7, 0.5), false)
+            SE_CATCH => if e.id == 99u64 { v.say("It got away", "It was this big", 2.0, rgb(0.8, 0.85, 0.9), false) } else { v.splash(v3(q.x, q.y, q.z), 0.8); v.say(FISH[e.id].name.clone(), FISH[e.id].note.clone(), 4.0, rgb(1.0, 0.85, 0.5), true) }
+            SE_SERPENT => { v.shake = 0.5; v.say("The Midgard Serpent", "It lies around the whole world. This is the inside. Turn round", 3.6, rgb(0.6, 1.0, 0.75), true) }
+            SE_WARDEN => { v.shake = 0.6; v.say(SEA[q.n].warden.clone(), SEA[q.n].wline.clone(), 4.0, rgb(1.0, 0.45, 0.35), true) }
+            _ => {}
+        }
+    }
+}
+pub const WRATH: [str; 9] = ["restless", "awake", "annoyed", "hungry", "angry", "very angry", "looking for you", "personal about it", "Ran's own hands"]
+/// Seconds with a tenth.
+pub fn clock2(t: f32) -> str { let k = (t * 10.0).to_u64(); "${k / 10u64}.${k % 10u64} seconds" }
+
+/// The sea is never still, so neither is this.
+pub fn View.sea_air(mut v: View, s: Sim, q: Sea, dt: f32) {
+    v.aboard = q.mode != SM_ASHORE
+    v.sea = s.swell * 1.5
+    if q.mode == SM_SAIL && !q.air && q.v > 6.0 {
+        // Spray off the bow, more of it the harder she goes.
+        let n = (q.v * dt * 9.0 + v.rn(0.0, 1.0)).to_u64()
+        let c = cos(q.face)
+        let i = sin(q.face)
+        for _ in 0..n {
+            let sg = if v.rn(0.0, 1.0) > 0.5 { 1.0 } else { -1.0 }
+            let out = v.rn(1.5, 4.5) * sg
+            let up = v.rn(1.5, 4.0) * (0.5 + q.v * 0.035)
+            let life = v.rn(0.4, 0.8)
+            let size = v.rn(0.1, 0.32)
+            v.part(v3(q.x + c * 3.4 - i * 0.6 * sg, q.y + 0.3, q.z + i * 3.4 + c * 0.6 * sg), v3(c * q.v * 0.55 - i * out, up, i * q.v * 0.55 + c * out), life, FOAM, size, 13.0, 0.8, if v.rn(0.0, 1.0) > 0.6 { 1.0 } else { 2.0 })
+        }
+    }
+    for e in q.foes { if e.k == SF_WARDEN && e.st != 0u8 && v.rn(0.0, 1.0) < dt * 12.0 { let a = v.rn(0.0, TAU); v.splash(v3(e.x + cos(a) * 8.0, 0.0, e.z + sin(a) * 8.0), 0.5) } }
+}

@@ -67,21 +67,24 @@ pub fn build_terrain(mut s: Sim) {
 
 /// Ground height at (x, z), on the same triangles the renderer draws.
 pub fn ground_h(s: Sim, x: f32, z: f32) -> f32 {
-    if s.hgrid.len() < HN * HN { return 0.0 }
-    let fx = clamp((x + HW) / HS, 0.0, 143.999)
-    let fz = clamp((z + HW) / HS, 0.0, 143.999)
+    let n = s.hn
+    if s.hgrid.len() < n * n { return 0.0 }
+    let half = (n - 1u64).to_f32() * HS * 0.5
+    let top = (n - 1u64).to_f32() - 0.001
+    let fx = clamp((x + half) / HS, 0.0, top)
+    let fz = clamp((z + half) / HS, 0.0, top)
     let ix = fx.to_u64()
     let iz = fz.to_u64()
     let u = fx - ix.to_f32()
     let v = fz - iz.to_f32()
-    let at = iz * HN + ix
+    let at = iz * n + ix
     let h00 = s.hgrid[at]
-    let h11 = s.hgrid[at + HN + 1u64]
+    let h11 = s.hgrid[at + n + 1u64]
     if u >= v {
         let h10 = s.hgrid[at + 1u64]
         h00 + u * (h10 - h00) + v * (h11 - h10)
     } else {
-        let h01 = s.hgrid[at + HN]
+        let h01 = s.hgrid[at + n]
         h00 + v * (h01 - h00) + u * (h11 - h01)
     }
 }
@@ -91,6 +94,6 @@ pub fn slope(s: Sim, x: f32, z: f32) -> (f32, f32) {
 }
 /// Low ground that is filled with something, and what: 0 dry, 1 ice, 2 lava, 3 river.
 pub fn wet_at(s: Sim, x: f32, z: f32) -> u8 {
-    if s.realm == REALM_GROVE || ground_h(s, x, z) > WET_Y { return 0u8 }
+    if s.swell > 0.0 || s.realm == REALM_GROVE || ground_h(s, x, z) > WET_Y { return 0u8 }
     s.realm
 }

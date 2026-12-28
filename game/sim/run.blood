@@ -203,9 +203,9 @@ pub fn collide(mut s: Sim, x: f32, z: f32, r: f32) -> (f32, f32, bool) {
         }
     }
     let d = hyp(nx, nz)
-    if d > WORLD_R - r {
-        nx = nx / d * (WORLD_R - r)
-        nz = nz / d * (WORLD_R - r)
+    if d > s.rim - r {
+        nx = nx / d * (s.rim - r)
+        nz = nz / d * (s.rim - r)
         hit = true
     }
     (nx, nz, hit)

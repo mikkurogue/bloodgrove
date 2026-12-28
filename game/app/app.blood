@@ -77,6 +77,16 @@ pub struct App {
     fps: f32 = 0.0
     o: Vec<f32> = []
     built: u64 = 99u64
+    // the voyage
+    q: Sea = Sea {}
+    sea_at: u64 = 0u64
+    /// Paused at sea.
+    hove: bool = false
+    /// When the panel on screen came up, so the press that opened it does not also close it.
+    q_at: f32 = 0.0
+    /// Treasures the last voyage added.
+    landed: Vec<u64> = []
+    shelf: u64 = 0u64
 }
 
 pub fn daily_seed(day: u64) -> u64 { std.rand.splitmix_mix(day * 7919u64 + 13u64) }
@@ -86,7 +96,8 @@ pub fn App.go(mut a: App, sc: u64) {
     a.scroll = 0.0
     a.tab = 0u64
     a.bind = 0u64
-    a.u.focus = match sc { SC_HEROES => 200u64 + a.p.hero, SC_TITLE => 100u64, _ => 0u64 }
+    a.u.focus = match sc { SC_HEROES => 200u64 + a.p.hero, SC_TITLE => 100u64, SC_CHART => 500u64 + a.sea_at, SC_HOARD => 600u64, _ => 0u64 }
+    if sc == SC_CHART { let n = a.sea_at; a.pick_sea(n) }
 }
 /// Opens the landing place behind the menus.
 pub fn App.harbour(mut a: App) {
@@ -160,20 +171,11 @@ pub fn App.update(mut a: App, dt: f32) needs { engine.Engine } {
     a.sel_t += dt
     a.say = a.u.beep
     a.back = a.pad.back() && a.bind == 0u64
+    if a.screen == SC_SEA { a.sea_update(dt); return }
     let live = a.screen == SC_PLAY
-    if !live { a.v.t += dt; a.end_t += dt; if a.screen < SC_PLAY && a.from != SC_PAUSE { a.hub_camera(dt) }; return }
+    if !live { a.v.t += dt; a.end_t += dt; if !a.ashore() && !a.at_sea() { a.hub_camera(dt) }; return }
     let t = a.p.set
-    let y: f32 = if t.invert { -1.0 } else { 1.0 }
-    if a.s.mode != .Cards {
-        a.v.yaw += a.pad.dx * 0.0024 * t.sens
-        a.v.pitch += a.pad.dy * 0.0019 * t.sens * y
-        let rx = a.pad.axis[2]
-        let ry = a.pad.axis[3]
-        let m = hyp(rx, ry)
-        if m > 0.16 { let k = sq((m - 0.16) / 0.84) / m * t.pad_sens * dt; a.v.yaw += rx * k * 3.4; a.v.pitch += ry * k * 2.1 * y }
-        a.v.pitch = clamp(a.v.pitch, -0.12, 1.2)
-        a.v.dist = clamp(a.v.dist - a.pad.wheel * 0.7, 5.6, 16.0)
-    }
+    if a.s.mode != .Cards { a.turn_head(dt) }
     if (a.pad.acted(t.binds, A_PAUSE) || (a.pad.lost && !a.bot)) && a.s.mode != .Dead && a.s.mode != .Won { a.back = false; a.pad.eat(); a.go(SC_PAUSE); return }
     a.jump = a.jump || a.pad.acted(t.binds, A_JUMP)
     a.dash = a.dash || a.pad.acted(t.binds, A_DASH)
@@ -212,6 +214,20 @@ pub fn App.update(mut a: App, dt: f32) needs { engine.Engine } {
     if a.s.mode == .Dead || a.s.mode == .Won { a.end_t += dt; if a.end_t > (if a.s.mode == .Won { 2.6 } else { 0.8 }) { a.finish_run(); a.go(SC_END); a.end_t = 0.0 } }
 }
 
+/// Mouse and right stick turn the camera.
+fn App.turn_head(mut a: App, dt: f32) {
+    let t = a.p.set
+    let y: f32 = if t.invert { -1.0 } else { 1.0 }
+    a.v.yaw += a.pad.dx * 0.0024 * t.sens
+    a.v.pitch += a.pad.dy * 0.0019 * t.sens * y
+    let rx = a.pad.axis[2]
+    let ry = a.pad.axis[3]
+    let m = hyp(rx, ry)
+    if m > 0.16 { let k = sq((m - 0.16) / 0.84) / m * t.pad_sens * dt; a.v.yaw += rx * k * 3.4; a.v.pitch += ry * k * 2.1 * y }
+    a.v.pitch = clamp(a.v.pitch, -0.12, 1.2)
+    a.v.dist = clamp(a.v.dist - a.pad.wheel * 0.7, 5.6, 16.0)
+}
+
 /// The menu camera drifts around the fire, and walks over to whoever is chosen.
 fn App.hub_camera(mut a: App, dt: f32) {
     let t = a.v.t
@@ -243,13 +259,14 @@ fn App.hub_cam(mut a: App, aspect: f32) -> Cam {
 }
 
 /// Whether the world on screen is the run (or its frozen last moment) and not the landing place.
-fn App.ashore(a: App) -> bool { a.screen >= SC_PLAY || (a.screen == SC_SET && a.from == SC_PAUSE) }
+fn App.ashore(a: App) -> bool { (a.screen >= SC_PLAY && a.screen <= SC_END) || (a.screen == SC_SET && a.from == SC_PAUSE) }
 
 /// Draws one frame, menus and all.
 pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     let set = a.p.set
     let q = PRESET[set.quality]
-    let realm = a.s.realm.to_u64()
+    let sea = a.at_sea()
+    let realm = if sea { 100u64 + a.q.n } else { a.s.realm.to_u64() }
     if a.built != realm { let _ = load_terrain(a.s); a.built = realm; engine.Engine.clear_parts() }
     let aspect = w / h
     let dc = DANGER[set.danger]
@@ -257,12 +274,17 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     a.v.flash_k = set.flash
     a.v.numbers = set.numbers
     a.v.fov = set.fov * PI / 180.0
-    let cam = if a.ashore() { a.v.camera(a.s, aspect) } else { a.hub_cam(aspect) }
+    let hoard = a.screen == SC_HOARD
+    let cam = if a.ashore() || sea { a.v.camera(a.s, aspect) } else if hoard { a.v.eye = SHELF; a.v.look = v3(7.0, SHELF.y, 0.0); a.v.hero_y = -40.0; hoard_cam(aspect) } else { a.hub_cam(aspect) }
     a.cam = cam
     a.f.begin(cam, a.v.t)
-    if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero, a.screen == SC_HEROES) }
-    let e = env_for(a.s.realm, a.s.rt, a.v.doom)
+    a.f.land = if sea { M_SEABED } else { M_TERRAIN }
+    if sea { draw_sea(mut a.f, mut a.v, a.s, a.q, a.p, dc, a.acc / DT); if a.q.talk == TK_FIND { draw_find(mut a.f, FIND[a.q.talk_id].look, cam.eye.add(cam.fw.scale(3.2)).add(cam.up.scale(0.28)), basis(a.v.yaw + a.u.t * 0.9), 0.62); a.f.light(cam.eye.add(cam.fw.scale(1.6)).add(cam.up.scale(1.3)), 5.0, rgb(1.0, 0.86, 0.66), 6.0) } }
+    else if hoard { draw_hoard(mut a.f, a.u, cam, a.p, a.tab, a.shelf, a.v.t) }
+    else if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero, a.screen == SC_HEROES) }
+    let e = if sea { sea_env(a.q) } else { env_for(a.s.realm, a.s.rt, a.v.doom) }
     let (sx, sy, sk) = fill_frame(mut a.o, a.v, a.s, a.f, e, w, h, q.shadow.to_f32(), true)
+    if sea { fill_sea(mut a.o, a.q, a.s, (1.0 - a.acc / DT) * DT) }
     a.f.finish(a.o[168], a.o[169])
     a.u.begin(w, h, set.scale)
     if !a.clean { a.screens(cam, dc) }
@@ -277,7 +299,7 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
         a.v.y0 = MASK_N
         a.v.y1 = 0u64
     }
-    let opt = [if q.grass { 1.0f32 } else { 0.0f32 }, if q.far { 1.0f32 } else { 0.0f32 }, a.o[165] * q.weather, sx, sy, sk]
+    let opt = [if q.grass && !hoard { 1.0f32 } else { 0.0f32 }, if q.far && !sea && !hoard { 1.0f32 } else { 0.0f32 }, if hoard { 0.0 } else { a.o[165] * q.weather }, sx, sy, sk]
     engine.Engine.frame(a.o.view_of(), a.f.insts.view_of(), a.f.draws.view_of(), a.f.solid.view_of(), a.f.blend.view_of(), a.f.decals.view_of(), a.f.lights.view_of(), a.f.grid.view_of(), a.u.q.view_of(), opt)
 }
 
@@ -291,6 +313,10 @@ fn App.screens(mut a: App, cam: Cam, dc: Rgb) {
         SC_SET => settings_ui(mut a)
         SC_PAUSE => pause_ui(mut a)
         SC_END => end_ui(mut a)
+        SC_CHART => chart_ui(mut a)
+        SC_SEA => a.sea_screen(cam, dc)
+        SC_HOARD => hoard_ui(mut a)
+        SC_HOME => home_ui(mut a)
         _ => {
             draw_hud(mut a.u, a.s, a.v, cam, a.p, dc)
             if a.s.mode == .Cards { cards_ui(mut a) } else if !a.bot { a.teach() }

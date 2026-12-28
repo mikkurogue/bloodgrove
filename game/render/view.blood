@@ -27,6 +27,9 @@ pub struct View {
     lift: f32 = 0.0
     /// Extra room for a build that has outgrown the screen.
     wide: f32 = 0.0
+    /// On the ship the camera stands further off and the hero is somebody else's to draw. No sea, no height.
+    aboard: bool = false
+    sea: f32 = -99.0
     kick: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 }
     shake: f32 = 0.0
     shake_k: f32 = 1.0
@@ -490,7 +493,7 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     let red: f32 = if s.ragnarok { 1.0 } else if s.moon > 0.0 { 0.8 } else { 0.0 }
     v.doom = if v.doom < red { fmin(v.doom + dt * 0.35, red) } else { fmax(v.doom - dt * 0.3, red) }
     // Step back as the build grows, slowly, so nobody ever feels it happen.
-    let room = clamp((build_reach(s) - 6.5) * 0.85, 0.0, 15.0)
+    let room = if v.aboard { 8.5 } else { clamp((build_reach(s) - 6.5) * 0.85, 0.0, 15.0) }
     v.wide = if dt <= 0.0 { room } else { ease(v.wide, room, 0.7, dt) }
     v.pflash = fmax(v.pflash - dt * 6.0, 0.0)
     v.cast = fmax(v.cast - dt * 5.5, 0.0)
@@ -513,7 +516,7 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     let want = v3(-s.vx * 0.085, clamp(-s.vy * 0.07, -0.6, 1.0), -s.vz * 0.085)
     v.drag = v.drag.mix(want, fmin(7.0 * dt, 1.0))
     // Camera: a loose leash that trails the hero, looks a little ahead, and sits lower the faster you go.
-    let ahead = v3(x + s.vx * 0.09, hy + 1.35, z + s.vz * 0.09)
+    let ahead = v3(x + s.vx * 0.09, if v.aboard { hy * 0.55 + 3.0 } else { hy + 1.35 }, z + s.vz * 0.09)
     let k = fmin(13.0 * dt, 1.0)
     v.look = v3(v.look.x + (ahead.x - v.look.x) * k, v.look.y + (ahead.y - v.look.y) * fmin(8.0 * dt, 1.0), v.look.z + (ahead.z - v.look.z) * k)
     if dist2(v.look.x, v.look.z, x, z) > 100.0 { v.look = ahead }
