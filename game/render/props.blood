@@ -26,7 +26,7 @@ fn draw_prop(mut f: Frame, o: Prop, y: f32, realm: u8, far: bool) {
             f.mat = 0.0
         }
         1 => {
-            let needle = if realm == REALM_HEL { rgb(0.16, 0.24, 0.24) } else { rgb(0.13, 0.29, 0.25).mix(rgb(0.2, 0.38, 0.26), v) }
+            let needle = if realm == REALM_HEL { rgb(0.26, 0.37, 0.37) } else { rgb(0.13, 0.29, 0.25).mix(rgb(0.2, 0.38, 0.26), v) }
             let snow: f32 = if realm == REALM_JOTUN { 0.62 } else if realm == REALM_GROVE { 0.04 } else { 0.0 }
             f.tube(base, base.add(v3(0.0, o.h * 0.35, 0.0)), 0.22 * s, 0.15 * s, rgb(0.32, 0.22, 0.16), 0.0, 0.0, 0.0)
             f.dyed(P_SPRUCE, base, b, s * 1.05, o.h / 6.0, s * 1.05, needle.mul(1.1).mix(rgb(0.86, 0.92, 1.0), snow), 0.0, MAT_LEAF)
@@ -57,7 +57,7 @@ fn draw_prop(mut f: Frame, o: Prop, y: f32, realm: u8, far: bool) {
         }
         _ => {
             // Basalt teeth.
-            let c = rgb(0.17, 0.14, 0.15)
+            let c = rgb(0.36, 0.28, 0.29)
             for k in 0..4 { let a = k.to_f32() * 1.7 + o.rot; let d: f32 = if k == 0u64 { 0.0 } else { 0.55 * s }; let h = o.h * (if k == 0u64 { 1.0 } else { 0.35 + 0.12 * k.to_f32() }); let r0 = base.add(v3(cos(a) * d, 0.0, sin(a) * d)); f.pile(P_BASALT, r0.add(v3(cos(a) * d * 0.7 + 0.3 * (v - 0.5) * s, h, sin(a) * d * 0.7)), r0, 4.0, 0.6 * s * (if k == 0u64 { 1.0 } else { 0.7 }), c.mul(1.1 + 0.2 * hash01(k))) }
             if !far { f.glowball(base.add(v3(0.0, 0.2, 0.0)), 0.16 * s, rgb(1.0, 0.4, 0.08), 1.6) }
         }

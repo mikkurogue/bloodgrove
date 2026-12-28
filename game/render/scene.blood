@@ -102,7 +102,7 @@ fn Frame.veil(f: Frame, x: f32, z: f32, r: f32, top: f32, s: Sim, hero_y: f32) -
     let sz = s.pz - f.cam.eye.z
     // Leaves and branches never press against the lens.
     let lens = hyp(x - f.cam.eye.x, z - f.cam.eye.z) - fmin(r * 2.6, 2.4) - 0.8
-    if lens < 2.4 && top > f.cam.eye.y - 2.5 { return clamp(lens / 2.4, 0.08, 1.0) }
+    if lens < 4.5 && top > f.cam.eye.y - 2.5 { return clamp(lens / 4.5, 0.08, 1.0) }
     let sl = fmax(hyp(sx, sz), 0.1)
     let al = ((x - f.cam.eye.x) * sx + (z - f.cam.eye.z) * sz) / sl
     let near = std.f32.abs((x - f.cam.eye.x) * sz - (z - f.cam.eye.z) * sx) / sl - r
@@ -247,7 +247,8 @@ fn draw_after(mut f: Frame, mut v: View, s: Sim, danger: Rgb) {
     for p in s.pools {
         let k = fmin(p.life * 2.0, 1.0) * smooth(0.0, 0.25, p.max - p.life)
         let c = if p.k == POOL_FIRE { rgb(1.5, 0.42, 0.08) } else if p.k == POOL_ICE { rgb(0.45, 0.85, 1.3) } else { rgb(0.4, 1.0, 0.15) }
-        f.decal(p.x, p.z, p.r * 1.15, 0.0, c, 0.62 * k, 5.0, 0.0, 0.0, 0.7)
+        // Painted on, not added up: ninety patches on one spot are as bright as one.
+        f.decal(p.x, p.z, p.r * 1.15, 0.0, c.mul(0.5), 0.8 * k, 5.0, 0.0, 0.0, 0.0)
         if p.foe { f.decal(p.x, p.z, p.r, 0.0, danger, 0.8 * k, 1.0, 0.0, 0.05, 0.2) }
         f.light(v3(p.x, ground_h(s, p.x, p.z) + 0.6, p.z), p.r * 2.6, c, 0.8 * k * (0.85 + 0.15 * sin(t * 17.0 + p.x)))
     }

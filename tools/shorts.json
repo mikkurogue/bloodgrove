@@ -348,7 +348,7 @@
   "name": "number",
   "who": "berserk",
   "mood": "slowly losing it, quiet disbelief",
-  "say": "First hit I did in this game, it said twelve. I was proud of that. Twelve. Now I've got four hundred lads on a hill, and I sneeze, and it says eleven million. I don't know what I am any more.",
+  "say": "My first ever hit in this game said twelve. I was proud of that. Twelve. Now I've got four hundred lads on a hill, and I sneeze, and it says eleven million. I don't know what I am any more.",
   "film": [
    "--seed 64 --warp 8",
    "--rich --god --seed 65 --realm 2 --hero 0 --warp 420 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
@@ -408,7 +408,7 @@
   "name": "play-as-rooster",
   "who": "shield",
   "mood": "fast, delighted",
-  "say": "You can play this game as a chicken. No, listen. Eight heroes. Berserker, shieldmaiden, seer. And a rooster. He can jump three times, he glides, and he screams, and the screaming does damage. I'm not playing anyone else. Ever.",
+  "say": "So you can play this game as a chicken. No, listen. Eight heroes. Berserker, shieldmaiden, seer. And a rooster. He can jump three times, he glides, and he screams, and the screaming does damage. I'm not playing anyone else. Ever.",
   "film": [
    "--rich --god --seed 74 --realm 0 --hero 7 --warp 240",
    "--rich --god --seed 75 --realm 2 --hero 7 --warp 300",

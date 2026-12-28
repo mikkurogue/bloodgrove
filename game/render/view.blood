@@ -594,8 +594,12 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     }
     // Places in the world that smoke and glitter by themselves.
     if v.rng.unit_f32() < dt * 26.0 { let ang = v.rn(0.0, TAU); let d = v.rn(3.0, 18.0); let px = x + cos(ang) * d; let pz = z + sin(ang) * d; v.part(v3(px, ground_h(s, px, pz) + v.rng.range_f32(0.2, 2.2), pz), v3(0.2, 0.15, 0.1), 3.0, match s.realm { 0 => rgb(0.7, 0.95, 0.35), 1 => rgb(0.7, 0.9, 1.2), 2 => rgb(1.6, 0.55, 0.12), _ => rgb(0.3, 1.1, 0.7) }, 0.045, -0.06, 0.4, 3.0) }
+    // Flames are shared out over everything that burns, or a big build hides the fight behind them.
+    let hot: f32 = 0.0
+    for p in s.pools { hot += p.r }
+    let share = 22.0 * fmin(1.0, 30.0 / fmax(hot, 1.0))
     for p in s.pools {
-        if v.rng.unit_f32() > dt * 22.0 * p.r { continue }
+        if v.rng.unit_f32() > dt * share * p.r { continue }
         let q = v.rn(0.0, TAU)
         let d = p.r * std.f32.sqrt(v.rn(0.0, 1.0))
         let at = v3(p.x + cos(q) * d, ground_h(s, p.x + cos(q) * d, p.z + sin(q) * d) + 0.1, p.z + sin(q) * d)
