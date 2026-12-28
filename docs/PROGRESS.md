@@ -55,7 +55,7 @@ Laptop: i7-10750H, RTX 2060, Vulkan, High quality, 2560x1440, offscreen.
 
 28 December, 467 foes on screen: tick p50 0.17 and p99 0.30 ms, CPU frame p99 2.4 ms, GPU frame p50 8.2 and p99 10.3 ms. The target was a p99 frame under 8.3 ms with 500 foes. The tick and the CPU meet it easily, the GPU on High does not on this card.
 
-Hunts played by the bot, everything unlocked, 60 runs: a tenth are over by 4:30, half by 12:31, a tenth last past 25:56. 43% leave the first realm and 5% win. About 12 perfect dodges a run.
+Hunts played by the bot, everything unlocked, 60 runs: a tenth are over by 4:30, half by 12:31, a tenth last past 25:56. 43% leave the first realm and 5% win. About 12 perfect dodges a run. A fresh save, 40 runs: half are over by 12:11, 47% leave the first realm, 7% reach Muspelheim, none win.
 
 Voyages played by the bot, ten a sea. With no upgrades it sinks after about 6 minutes in the Skerries, 3 in Aegir's Deep, and one and a half to two in the last three, bringing 140 to 240 silver. The bot sails straight at things and does not dodge, so a person should last longer.
 

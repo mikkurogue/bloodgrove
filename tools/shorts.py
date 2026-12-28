@@ -10,6 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 RAW, VOICE, OUT, FPS = "out/raw", "out/voice", "out/shorts", 30
 LEAD, TAIL = 0.25, 1.5
+GAME = os.path.abspath("out/bloodgrove" + (".exe" if os.name == "nt" else ""))
 for d in (RAW, OUT):
     os.makedirs(d, exist_ok=True)
 
@@ -37,7 +38,7 @@ def film(clip):
             run("ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", str(want), "-i", args[6:], "-f", "lavfi", "-t", str(want), "-i", "anullsrc=r=48000:cl=stereo", "-vf",
                 "crop=ih*9/16:ih,scale=2160:3840,zoompan=z='1+0.0008*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=1080x1920:fps=30", "-c:v", "libx264", "-crf", "16", "-c:a", "aac", out)
             continue
-        said = run("out/bloodgrove", "--film", f"{RAW}/x.bgra", "--listen", f"{RAW}/x.wav", "--secs", str(want), "--w", "1080", "--h", "1920", "--clean", *args.split())
+        said = run(GAME, "--film", f"{RAW}/x.bgra", "--listen", f"{RAW}/x.wav", "--secs", str(want), "--w", "1080", "--h", "1920", "--clean", *args.split())
         if not os.path.exists(f"{RAW}/x.bgra"):
             sys.exit(said)
         run("ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", "1080x1920", "-r", str(FPS), "-i", f"{RAW}/x.bgra", "-i", f"{RAW}/x.wav",
@@ -111,7 +112,7 @@ Format: Layer, Start, End, Style, Text
                 continue
             text = " ".join(("{\\c&H4AB9F2&}" + want[j] + "{\\c&HFFFFFF&}") if j == i else want[j] for j in g)
             pop = "{\\fscx88\\fscy88\\t(0,90,\\fscx100\\fscy100)}" if k == 0 else ""
-            out.append(f"Dialogue: 0,{stamp(a)},{stamp(b)},Say,{{\\pos(540,1230)}}{pop}{text}\n")
+            out.append(f"Dialogue: 0,{stamp(a)},{stamp(b)},Say,{{\\pos(540,1400)}}{pop}{text}\n")
     out.append(f"Dialogue: 1,{stamp(total - TAIL + 0.35)},{stamp(total)},End,{{\\pos(540,820)\\fad(160,0)}}BLOODGROVE\n")
     path = f"{OUT}/{clip['name']}.ass"
     open(path, "w", encoding="utf8", newline="\n").write("".join(out))

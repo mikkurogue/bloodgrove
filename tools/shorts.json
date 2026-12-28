@@ -8,7 +8,8 @@
    "--rich --god --seed 3 --realm 1 --hero 0 --warp 260",
    "--rich --god --seed 4 --realm 1 --hero 0 --warp 330 --give 8,8,4,4",
    "--rich --god --seed 8 --realm 1 --hero 0 --warp 200"
-  ]
+  ],
+  "post": "The time Thor was the bride"
  },
  {
   "name": "loki-horse",
@@ -19,7 +20,8 @@
    "--rich --sea 2 --seed 3 --warp 25",
    "--rich --god --seed 11 --realm 1 --hero 5 --warp 240",
    "--rich --sea 2 --seed 6 --warp 50"
-  ]
+  ],
+  "post": "Ask who the mother is"
  },
  {
   "name": "nail-ship",
@@ -30,7 +32,8 @@
    "--rich --sea 3 --seed 2 --at warden --warp 3",
    "--rich --sea 3 --seed 4 --warp 30 --wrath 5",
    "--rich --sea 3 --seed 5 --at warden --warp 8"
-  ]
+  ],
+  "post": "When did you last cut your nails"
  },
  {
   "name": "serpent-fishing",
@@ -41,7 +44,8 @@
    "--rich --sea 4 --seed 2 --at warden --warp 3",
    "--rich --sea 4 --seed 3 --warp 25 --wrath 4",
    "--rich --sea 4 --seed 7 --at warden --warp 9"
-  ]
+  ],
+  "post": "Thor's worst fishing trip"
  },
  {
   "name": "whale-island",
@@ -52,7 +56,8 @@
    "--rich --sea 0 --seed 3 --at isle --isle 2",
    "--rich --sea 0 --seed 4 --at warden --warp 4",
    "--rich --sea 0 --seed 8 --warp 20"
-  ]
+  ],
+  "post": "Count your islands twice"
  },
  {
   "name": "rude-squirrel",
@@ -63,7 +68,8 @@
    "--rich --god --seed 5 --realm 0 --hero 2 --warp 230",
    "--rich --god --seed 21 --realm 3 --hero 2 --warp 300",
    "--rich --god --seed 6 --realm 0 --hero 2 --warp 280"
-  ]
+  ],
+  "post": "His whole job is insults"
  },
  {
   "name": "odin-eye",
@@ -74,7 +80,8 @@
    "--rich --sea 4 --seed 5 --warp 20",
    "--rich --god --seed 7 --realm 0 --hero 2 --warp 260",
    "--rich --sea 4 --seed 9 --warp 45"
-  ]
+  ],
+  "post": "One drink. One eye"
  },
  {
   "name": "thors-glove",
@@ -85,7 +92,8 @@
    "--rich --god --seed 9 --realm 1 --hero 0 --warp 340 --give 8,8",
    "--rich --god --seed 10 --realm 1 --hero 0 --warp 300",
    "--rich --god --seed 12 --realm 1 --hero 0 --warp 250"
-  ]
+  ],
+  "post": "He asked if a leaf fell on him"
  },
  {
   "name": "old-age",
@@ -96,7 +104,8 @@
    "--rich --god --seed 13 --realm 1 --hero 1 --warp 270",
    "--rich --god --seed 14 --realm 3 --hero 6 --warp 300",
    "--rich --god --seed 15 --realm 1 --hero 1 --warp 350"
-  ]
+  ],
+  "post": "The only fight Thor lost"
  },
  {
   "name": "fenrir-ribbon",
@@ -107,7 +116,8 @@
    "--rich --god --seed 16 --realm 3 --hero 5 --warp 310 --give 10,10",
    "--rich --god --seed 17 --realm 2 --hero 5 --warp 280 --give 10,10",
    "--rich --god --seed 18 --realm 0 --hero 5 --warp 300 --give 10,10"
-  ]
+  ],
+  "post": "You have never heard a cat walk"
  },
  {
   "name": "tyrs-hand",
@@ -118,7 +128,8 @@
    "--rich --god --seed 19 --realm 3 --hero 5 --warp 330",
    "--rich --god --seed 20 --realm 1 --hero 5 --warp 260 --give 10,10",
    "--rich --god --seed 22 --realm 3 --hero 0 --warp 280"
-  ]
+  ],
+  "post": "Everybody else looked at the floor"
  },
  {
   "name": "mistletoe",
@@ -129,7 +140,8 @@
    "--rich --god --seed 23 --realm 0 --hero 2 --warp 120",
    "--rich --god --seed 24 --realm 3 --hero 2 --warp 260",
    "--rich --sea 4 --seed 11 --warp 30"
-  ]
+  ],
+  "post": "Nobody asked the mistletoe"
  },
  {
   "name": "bad-poets",
@@ -140,7 +152,8 @@
    "--rich --sea 2 --seed 7 --warp 25",
    "--rich --god --seed 25 --realm 1 --hero 3 --warp 300",
    "--rich --god --seed 26 --realm 0 --hero 3 --warp 260"
-  ]
+  ],
+  "post": "Where bad poetry comes from"
  },
  {
   "name": "hel-dinner",
@@ -151,7 +164,8 @@
    "--rich --god --seed 27 --realm 3 --hero 6 --warp 260",
    "--rich --god --seed 28 --realm 3 --hero 6 --warp 340",
    "--rich --god --seed 29 --realm 3 --hero 0 --warp 300 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "Her plate is called Hunger"
  },
  {
   "name": "world-from-corpse",
@@ -162,7 +176,8 @@
    "--rich --sea 0 --seed 5 --warp 25",
    "--rich --sea 2 --seed 9 --warp 30",
    "--rich --sea 0 --seed 9 --warp 50"
-  ]
+  ],
+  "post": "That explains the weather"
  },
  {
   "name": "cow",
@@ -173,7 +188,8 @@
    "--rich --god --seed 30 --realm 1 --hero 1 --warp 200",
    "--rich --sea 2 --seed 10 --warp 20",
    "--rich --god --seed 31 --realm 1 --hero 1 --warp 280"
-  ]
+  ],
+  "post": "Nobody thanked the cow"
  },
  {
   "name": "skadi-feet",
@@ -184,7 +200,8 @@
    "--rich --sea 1 --seed 3 --warp 25",
    "--rich --god --seed 32 --realm 1 --hero 1 --warp 270",
    "--rich --sea 1 --seed 5 --warp 45"
-  ]
+  ],
+  "post": "She chose him by his feet"
  },
  {
   "name": "nine-steps",
@@ -195,7 +212,8 @@
    "--rich --sea 4 --seed 13 --at warden --warp 5",
    "--rich --god --seed 33 --realm 3 --hero 0 --warp 330 --give 8,8,4,4",
    "--rich --god --seed 34 --realm 2 --hero 0 --warp 360 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "Nine steps"
  },
  {
   "name": "after-the-end",
@@ -206,7 +224,8 @@
    "--rich --sea 4 --seed 15 --warp 15",
    "--rich --sea 0 --seed 11 --at isle --isle 0",
    "--rich --sea 0 --seed 12 --warp 15"
-  ]
+  ],
+  "post": "The part nobody tells you"
  },
  {
   "name": "ran-net",
@@ -217,7 +236,8 @@
    "--rich --sea 1 --seed 7 --at warden --warp 4",
    "--rich --sea 1 --seed 8 --warp 30 --wrath 5",
    "--rich --sea 1 --seed 9 --at warden --warp 9"
-  ]
+  ],
+  "post": "Always carry gold on a ship"
  },
  {
   "name": "goose-chose-me",
@@ -227,7 +247,8 @@
   "film": [
    "--rich --god --seed 41 --realm 0 --hero 0 --warp 240 --give 224,224,224,224",
    "--rich --god --seed 42 --realm 0 --hero 0 --warp 300 --give 224,224,224,224"
-  ]
+  ],
+  "post": "It chose me"
  },
  {
   "name": "died-again",
@@ -238,7 +259,8 @@
    "--rich --god --seed 43 --realm 0 --hero 0 --warp 0 --phase ghost",
    "--rich --god --seed 44 --realm 0 --hero 0 --warp 0 --phase ghost",
    "--rich --god --seed 45 --realm 0 --hero 0 --warp 280"
-  ]
+  ],
+  "post": "I had to fight myself for my stuff"
  },
  {
   "name": "blood-moon",
@@ -249,7 +271,8 @@
    "--rich --god --seed 5 --realm 0 --hero 0 --warp 206",
    "--rich --god --seed 46 --realm 0 --hero 0 --warp 212",
    "--rich --god --seed 47 --realm 0 --hero 0 --warp 225 --stress 300"
-  ]
+  ],
+  "post": "Lovely evening though"
  },
  {
   "name": "tie-shoe",
@@ -260,7 +283,8 @@
    "--rich --god --seed 48 --realm 0 --hero 0 --warp 60",
    "--rich --god --seed 49 --realm 0 --hero 0 --warp 200",
    "--rich --god --seed 50 --realm 2 --hero 0 --warp 330 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "Tip for beginners"
  },
  {
   "name": "shield-hill",
@@ -271,7 +295,8 @@
    "--rich --god --seed 51 --realm 0 --hero 5 --warp 260",
    "--rich --god --seed 52 --realm 1 --hero 5 --warp 300",
    "--rich --god --seed 53 --realm 0 --hero 5 --warp 330"
-  ]
+  ],
+  "post": "Best thing vikings ever invented"
  },
  {
   "name": "swore-an-oath",
@@ -281,7 +306,8 @@
   "film": [
    "--seed 54 --oaths 7 --warp 30",
    "--seed 55 --oaths 7 --warp 60 --stress 200"
-  ]
+  ],
+  "post": "Eleven seconds"
  },
  {
   "name": "perfect-dodge",
@@ -292,7 +318,8 @@
    "--rich --god --seed 56 --realm 0 --hero 1 --warp 300 --fame 5",
    "--rich --god --seed 57 --realm 1 --hero 1 --warp 320 --fame 6",
    "--rich --god --seed 58 --realm 3 --hero 1 --warp 300 --fame 7"
-  ]
+  ],
+  "post": "Do not dash early"
  },
  {
   "name": "jump-slam",
@@ -303,7 +330,8 @@
    "--rich --god --seed 59 --realm 0 --hero 0 --warp 300",
    "--rich --god --seed 60 --realm 2 --hero 0 --warp 300",
    "--rich --god --seed 61 --realm 1 --hero 0 --warp 330"
-  ]
+  ],
+  "post": "My knees are gone"
  },
  {
   "name": "troll-inside",
@@ -313,7 +341,8 @@
   "film": [
    "--rich --god --seed 62 --realm 0 --hero 0 --warp 250",
    "--rich --god --seed 63 --realm 0 --hero 0 --warp 310"
-  ]
+  ],
+  "post": "There were two men in the troll"
  },
  {
   "name": "number",
@@ -324,7 +353,8 @@
    "--seed 64 --warp 8",
    "--rich --god --seed 65 --realm 2 --hero 0 --warp 420 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
    "--rich --god --seed 66 --realm 3 --hero 0 --warp 460 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "My first hit said twelve"
  },
  {
   "name": "bought-a-boat",
@@ -335,7 +365,8 @@
    "--rich --sea 0 --seed 14 --warp 25",
    "--rich --sea 1 --seed 11 --warp 25",
    "--rich --sea 4 --seed 17 --warp 25"
-  ]
+  ],
+  "post": "It is not a phase"
  },
  {
   "name": "fishing",
@@ -346,7 +377,8 @@
    "--rich --sea 0 --seed 15 --at fish",
    "--rich --sea 2 --seed 13 --at fish",
    "--rich --sea 0 --seed 16 --warp 20"
-  ]
+  ],
+  "post": "Leave me alone, there is fishing"
  },
  {
   "name": "ragnarok-late",
@@ -357,7 +389,8 @@
    "--rich --god --seed 67 --realm 0 --hero 0 --warp 300 --phase ragnarok --stress 420",
    "--rich --god --seed 68 --realm 2 --hero 0 --warp 400 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380 --phase ragnarok",
    "--rich --god --seed 69 --realm 3 --hero 0 --warp 430 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380 --phase ragnarok"
-  ]
+  ],
+  "post": "One more minute"
  },
  {
   "name": "why-goose",
@@ -368,7 +401,8 @@
    "--rich --god --seed 71 --realm 0 --hero 1 --warp 240 --give 224,224,224,224",
    "--rich --god --seed 72 --realm 1 --hero 1 --warp 280 --give 224,224,224,224",
    "--rich --god --seed 73 --realm 0 --hero 1 --warp 320 --give 224,224,224,224"
-  ]
+  ],
+  "post": "Why does this game have a goose"
  },
  {
   "name": "play-as-rooster",
@@ -379,7 +413,8 @@
    "--rich --god --seed 74 --realm 0 --hero 7 --warp 240",
    "--rich --god --seed 75 --realm 2 --hero 7 --warp 300",
    "--rich --god --seed 76 --realm 3 --hero 7 --warp 330"
-  ]
+  ],
+  "post": "You can play as a chicken"
  },
  {
   "name": "tiny-hat",
@@ -387,9 +422,10 @@
   "mood": "giggling, trying to explain",
   "say": "There is a relic called Very Small Hat. It makes everything you own smaller, but it hits way harder. So I took nine of them. I'm now attacking with something you can't see. And people are just falling over.",
   "film": [
-   "--rich --god --seed 77 --realm 0 --hero 1 --warp 260 --give 226,226,226,226,226,226",
-   "--rich --god --seed 78 --realm 1 --hero 1 --warp 300 --give 226,226,226,226,226,226"
-  ]
+   "--rich --god --seed 77 --realm 0 --hero 1 --warp 260 --give 226,226,226,226,226,226,226,226,226",
+   "--rich --god --seed 78 --realm 1 --hero 1 --warp 300 --give 226,226,226,226,226,226,226,226,226"
+  ],
+  "post": "Nine very small hats"
  },
  {
   "name": "good-boy",
@@ -399,7 +435,8 @@
   "film": [
    "--rich --god --seed 79 --realm 0 --hero 1 --warp 0 --showcase 19 --wide --give 0,3",
    "--rich --god --seed 80 --realm 3 --hero 1 --warp 300"
-  ]
+  ],
+  "post": "Who is a good boy"
  },
  {
   "name": "one-more",
@@ -410,7 +447,8 @@
    "--rich --god --seed 81 --realm 0 --hero 1 --warp 240",
    "--rich --god --seed 82 --realm 1 --hero 1 --warp 300",
    "--rich --god --seed 83 --realm 2 --hero 1 --warp 340"
-  ]
+  ],
+  "post": "One run and then sleep"
  },
  {
   "name": "boat-jumps",
@@ -421,7 +459,8 @@
    "--rich --sea 4 --seed 19 --warp 25",
    "--rich --sea 1 --seed 13 --warp 30",
    "--rich --sea 0 --seed 18 --at warden --warp 6"
-  ]
+  ],
+  "post": "Nobody told me the boat jumps"
  },
  {
   "name": "nisse",
@@ -431,7 +470,8 @@
   "film": [
    "--rich --god --seed 84 --realm 0 --hero 1 --warp 250",
    "--rich --god --seed 5 --realm 0 --hero 1 --warp 212"
-  ]
+  ],
+  "post": "I ignored a giant for this man"
  },
  {
   "name": "pick-a-god",
@@ -442,7 +482,8 @@
    "--rich --god --seed 85 --realm 0 --hero 1 --warp 300 --give 4,4",
    "--rich --god --seed 86 --realm 2 --hero 1 --warp 310",
    "--rich --god --seed 87 --realm 1 --hero 1 --warp 320 --give 12,12"
-  ]
+  ],
+  "post": "The gods are all red flags"
  },
  {
   "name": "skeleton-singer",
@@ -452,7 +493,8 @@
   "film": [
    "--rich --god --seed 88 --realm 0 --hero 1 --warp 300",
    "--rich --god --seed 89 --realm 0 --hero 1 --warp 340"
-  ]
+  ],
+  "post": "Kill the singer first"
  },
  {
   "name": "all-code",
@@ -463,7 +505,8 @@
    "--rich --god --seed 91 --realm 0 --hero 0 --warp 200",
    "--rich --god --seed 92 --realm 0 --hero 1 --warp 240",
    "--rich --god --seed 93 --realm 0 --hero 0 --warp 260 --give 224,224,224,224"
-  ]
+  ],
+  "post": "This viking is maths"
  },
  {
   "name": "weird-language",
@@ -474,7 +517,8 @@
    "--rich --god --seed 94 --realm 2 --hero 0 --warp 400 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
    "--rich --sea 4 --seed 21 --warp 25",
    "--rich --god --seed 95 --realm 3 --hero 0 --warp 420 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "Made in a language nobody knows"
  },
  {
   "name": "bot-plays",
@@ -485,7 +529,8 @@
    "--rich --god --seed 96 --realm 0 --hero 0 --warp 300",
    "--rich --god --seed 97 --realm 1 --hero 0 --warp 330",
    "--rich --god --seed 98 --realm 2 --hero 0 --warp 360"
-  ]
+  ],
+  "post": "This is not a person playing"
  },
  {
   "name": "before-after",
@@ -496,7 +541,8 @@
    "still docs/before/hunt.png",
    "--rich --god --seed 99 --realm 0 --hero 0 --warp 250",
    "--rich --god --seed 100 --realm 3 --hero 0 --warp 400 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "That was the hero"
  },
  {
   "name": "ocean",
@@ -507,7 +553,8 @@
    "--rich --sea 0 --seed 20 --warp 15",
    "--rich --sea 2 --seed 15 --warp 30",
    "--rich --sea 3 --seed 9 --at warden --warp 6"
-  ]
+  ],
+  "post": "It got a bit out of hand"
  },
  {
   "name": "true-stories",
@@ -518,7 +565,8 @@
    "--rich --sea 0 --seed 21 --at stone",
    "--rich --sea 3 --seed 11 --at stone --isle 1",
    "--rich --sea 4 --seed 23 --warp 25"
-  ]
+  ],
+  "post": "You are learning something by accident"
  },
  {
   "name": "five-hundred",
@@ -529,7 +577,8 @@
    "--rich --god --seed 101 --realm 2 --hero 0 --warp 300 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
    "--rich --god --seed 102 --realm 0 --hero 0 --warp 340 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
    "--rich --god --seed 103 --realm 3 --hero 0 --warp 380 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
-  ]
+  ],
+  "post": "Can we add more"
  },
  {
   "name": "238-boasts",
@@ -540,6 +589,7 @@
    "--rich --god --seed 104 --realm 0 --hero 7 --warp 300 --give 224,224,224,224",
    "--rich --god --seed 105 --realm 1 --hero 0 --warp 330",
    "--rich --sea 1 --seed 15 --warp 30"
-  ]
+  ],
+  "post": "This is how it gets you"
  }
 ]
