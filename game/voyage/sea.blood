@@ -882,8 +882,8 @@ fn Sea.act(mut q: Sea, mut s: Sim) {
             q.z += sin(a) * back
             q.face = a
             q.y = wave_h(s, q, q.x, q.z)
-            s.px = q.x + cos(a) * (d - back + 0.8)
-            s.pz = q.z + sin(a) * (d - back + 0.8)
+            s.px = q.x + cos(a) * (d - back + 3.5) - sin(a) * 3.4
+            s.pz = q.z + sin(a) * (d - back + 3.5) + cos(a) * 3.4
             s.py = 0.0
             s.vx = 0.0
             s.vz = 0.0

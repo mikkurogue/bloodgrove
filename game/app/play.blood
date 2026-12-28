@@ -281,16 +281,9 @@ fn run_bench(args: [str]) needs { std.sys.Stdio, engine.Engine } {
 
 fn put_le(mut out: Vec<u8>, v: u64, n: u64) { let x = v; for _ in 0..n { out.push((x & 255u64).to_u8()); x = x >> 8u64 } }
 
-/// --listen out.wav --secs N [--title]: what a hunt sounds like, mixed without a sound card, so it can be heard and measured later.
-fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
-    let a = App {}
-    a.p = new_progress()
-    a.p.taught = 255u64
-    let quiet = a.snd.load(dir_of(1u64), false)
-    if quiet != "" { say(quiet); return }
-    a.prepare(args)
-    let ticks = arg_n(args, "--secs", 60u64) * TICKS
-    let bytes = ticks * 3200u64
+/// The sound so far as a WAV file.
+fn wav(pcm: Vec<i32>) -> Vec<u8> {
+    let bytes = pcm.len() * 2u64
     let out: Vec<u8> = []
     for b in std.bytes.of_str("RIFF").view_of() { out.push(b) }
     put_le(mut out, 36u64 + bytes, 4u64)
@@ -304,18 +297,73 @@ fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     put_le(mut out, 16u64, 2u64)
     for b in std.bytes.of_str("data").view_of() { out.push(b) }
     put_le(mut out, bytes, 4u64)
-    let buf = Vec.filled(1600u64, 0.0f32)
-    let cam = a.cam
-    for _ in 0..ticks {
-        let inp = bot_think(a.s, mut a.b)
-        a.step(inp)
-        a.snd.update(a.s, if flag(args, "--title") { 0u64 } else if a.s.mode == .Cards { 2u64 } else { 1u64 }, cam, a.p.set, true, DT)
-        engine.Engine.mix(mut buf.slice_mut(0u64, 1600u64))
-        for v in buf { let q = (clamp(v, -1.0, 1.0) * 32767.0).to_i32(); put_le(mut out, (if q < 0i32 { q + 65536i32 } else { q }).to_u64(), 2u64) }
+    for q in pcm { put_le(mut out, (if q < 0i32 { q + 65536i32 } else { q }).to_u64(), 2u64) }
+    out
+}
+
+/// --listen out.wav --secs N [--title]: what a hunt sounds like, mixed without a sound card, so it can be heard and measured later.
+/// --film out.bgra --listen out.wav --secs N: the same with a picture for every second tick, 30 a second. The bot plays, hunt or voyage.
+/// Prints the moments worth cutting to, with their second. --orbit DEG turns the camera by that much a second.
+fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
+    let film = arg(args, "--film") ?? ""
+    let w = arg_n(args, "--w", 1080u64)
+    let h = arg_n(args, "--h", 1920u64)
+    let a = App {}
+    a.p = if flag(args, "--rich") { rich_progress() } else { new_progress() }
+    a.p.taught = 255u64
+    if film != "" {
+        a.p.set.quality = arg_n(args, "--quality", 2u64) % 4u64
+        let q = PRESET[a.p.set.quality]
+        if engine.Engine.open(std.bytes.of_str("Bloodgrove").view_of(), w.to_u32(), h.to_u32(), 1u32, 0u32, q.msaa, q.shadow) != 0i32 { say("open: ${engine_error()}"); return }
+        let bad = a.load()
+        if bad != "" { say(bad); return }
     }
-    std.sys.Fs.write_atomic(arg(args, "--listen") ?? "listen.wav", out.view_of()) catch { _ => { say("the file could not be written") } }
+    let quiet = a.snd.load(dir_of(1u64), false)
+    if quiet != "" { say(quiet); return }
+    a.prepare(args)
+    a.key_names()
+    if arg(args, "--yaw") is .Some(_) { a.v.yaw = arg_n(args, "--yaw", 270u64).to_f32() * PI / 180.0 }
+    if arg(args, "--pitch") is .Some(_) { a.v.pitch = arg_n(args, "--pitch", 24u64).to_f32() * PI / 180.0 }
+    if arg(args, "--dist") is .Some(_) { a.v.dist = arg_n(args, "--dist", 84u64).to_f32() / 10.0 }
+    let orbit = arg_n(args, "--orbit", 0u64).to_f32() * PI / 180.0
+    let ticks = arg_n(args, "--secs", 60u64) * TICKS
+    let pcm: Vec<i32> = []
+    let buf = Vec.filled(1600u64, 0.0f32)
+    let sea = a.at_sea()
+    if film != "" { let _ = a.draw(w.to_f32(), h.to_f32()) }
+    for i in 0..ticks {
+        a.u.t += DT
+        a.v.t += DT
+        if sea {
+            let inp = sea_bot(a.q, a.s)
+            a.sea_tick(inp)
+            a.v.sea_air(a.s, a.q, DT)
+            a.v.yaw += turn(a.v.yaw, a.q.face) * 0.012
+        } else if a.screen == SC_PLAY || film == "" {
+            // Nobody wants to watch a bot read cards.
+            if a.clean { for _ in 0..8 { if a.s.mode == .Cards { let p = bot_think(a.s, mut a.b); a.step(p) } } }
+            let inp = bot_think(a.s, mut a.b)
+            a.step(inp)
+            if a.s.mode == .Cards { a.card_t += DT }
+            for e in a.s.events { film_note(e, i) }
+        } else { a.end_t += DT }
+        a.v.yaw += orbit * DT
+        if film != "" && (a.screen == SC_PLAY || sea) { a.v.update(a.s, DT, 1.0) }
+        a.snd.update(a.s, if flag(args, "--title") { 0u64 } else if a.s.mode == .Cards { 2u64 } else { 1u64 }, a.cam, a.p.set, true, DT)
+        engine.Engine.mix(mut buf.slice_mut(0u64, 1600u64))
+        for v in buf { pcm.push((clamp(v, -1.0, 1.0) * 32767.0).to_i32()) }
+        if film != "" && i % 2u64 == 1u64 {
+            let r = a.draw(w.to_f32(), h.to_f32())
+            if r != 0i32 || engine.Engine.shot(std.bytes.of_str(film).view_of()) != 0i32 { say("frame $r: ${engine_error()}"); return }
+        }
+    }
+    std.sys.Fs.write_atomic(arg(args, "--listen") ?? "listen.wav", wav(pcm).view_of()) catch { _ => { say("the file could not be written") } }
     for m in a.snd.missing { say("no sound called $m") }
     say(trace_line(a.s))
+}
+fn film_note(e: Ev, tick: u64) needs { std.sys.Stdio } {
+    let what = match e.k { EV_BOSS => "boss ${e.a} ${e.v}", EV_EVOLVE => "evolve ${e.a}", EV_PERFECT => "perfect", EV_SLAM => "slam", EV_CHEST => "chest", EV_DEATH => "death", EV_WAVE => "wave", EV_FAME => "fame", _ => "" }
+    if what != "" { say("@ ${tick / 60u64}.${tick % 60u64 / 6u64} $what") }
 }
 
 /// The game itself.

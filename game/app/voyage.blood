@@ -87,6 +87,8 @@ fn App.dock(mut a: App) {
 pub fn sea_bot(q: Sea, s: Sim) -> Input {
     let to = Pt { x: 0.0, z: 0.0 }
     let best: f32 = 1.0e9
+    // Everything read: a round trip for the view.
+    if q.isles.len() > 0u64 { let o = q.isles[(q.t / 40.0).to_u64() % q.isles.len()]; to = Pt { x: o.x, z: o.z } }
     for o in q.isles { let d = dist2(o.x, o.z, q.x, q.z); if d < best && d > 3600.0 && !bit(q.tales, o.id) { best = d; to = Pt { x: o.x, z: o.z } } }
     sea_steer(q, s, to)
 }

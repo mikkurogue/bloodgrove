@@ -594,6 +594,13 @@ int32_t eng_shot(const uint8_t *path, size_t pn) {
     while (!state) wgpuDevicePoll(E.dev, true, NULL);
     int32_t rc = -2;
     if (state == 2) {
+        // A path ending in .bgra collects bare frames one after the other, for a film.
+        size_t len = SDL_strlen(p); static SDL_IOStream *film; const uint8_t *px = wgpuBufferGetConstMappedRange(b, 0, size);
+        if (len > 5 && !SDL_strcmp(p + len - 5, ".bgra")) {
+            if (!film) film = SDL_IOFromFile(p, "wb");
+            rc = film ? 0 : -3; for (uint32_t y = 0; y < E.h && !rc; y++) if (SDL_WriteIO(film, px + (size_t)y * stride, E.w * 4) != E.w * 4) rc = -3;
+            wgpuBufferUnmap(b); wgpuBufferRelease(b); return rc;
+        }
         SDL_Surface *f = SDL_CreateSurfaceFrom((int)E.w, (int)E.h, SDL_PIXELFORMAT_BGRX32, (void *)wgpuBufferGetConstMappedRange(b, 0, size), (int)stride);
         if (f) { SDL_Surface *g = SDL_ConvertSurface(f, SDL_PIXELFORMAT_RGB24); rc = g && SDL_SavePNG(g, p) ? 0 : -3; if (rc) SDL_strlcpy(E.err, SDL_GetError(), sizeof E.err); SDL_DestroySurface(g); SDL_DestroySurface(f); }
         wgpuBufferUnmap(b);

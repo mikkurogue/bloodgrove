@@ -274,7 +274,19 @@ fn found_ui(mut a: App) -> bool {
     let had = if id < a.p.finds.len() { a.p.finds[id] } else { 0u64 }
     let now = fmin((had + a.q.haul.count { h => h == id }).to_f32(), FIND_MAX.to_f32()).to_u64()
     a.u.fill(0.0, 0.0, u, a.u.h, ink(0.01, 0.012, 0.018, 0.35), ink(0.01, 0.012, 0.018, 0.5))
-    let y = a.u.h * 0.64
+    // A ring of flat rays around the treasure, turning slowly.
+    let t = a.u.t - a.q_at
+    let open = smooth(0.12, 0.6, t)
+    let cy = a.u.h * 0.335
+    for i in 0..28 {
+        let r = i.to_f32() * TAU / 28.0 + a.u.t * 0.09
+        let near: f32 = 212.0 + 60.0 * (1.0 - open)
+        let long: f32 = near + (if i % 2u64 == 0u64 { 74.0 } else { 34.0 }) * open
+        let c = cos(r)
+        let s = sin(r)
+        a.u.quad([u * 0.5 + c * near - s * 5.0, cy + s * near + c * 5.0, u * 0.5 + c * long, cy + s * long, u * 0.5 + c * near + s * 5.0, cy + s * near - c * 5.0, u * 0.5 + c * (near - 9.0), cy + s * (near - 9.0)], GOLD_C.dim(0.75 * open))
+    }
+    let y = a.u.h * 0.69
     a.u.fill(0.0, y - 76.0, u, a.u.h - y + 76.0, ink(0.02, 0.02, 0.028, 0.0), ink(0.02, 0.02, 0.028, 0.92))
     a.u.mid(F_BOLD, 24.0, u * 0.5, y - 26.0, if had == 0u64 && now == 1u64 { "FOUND" } else { "ANOTHER PIECE OF IT, RANK $now OF 5" }, GOLD_C)
     a.u.rim(F_HEAD, 66.0, u * 0.5, y + 42.0, FIND[id].name, BONE_C)
