@@ -338,7 +338,9 @@ fn run_listen(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
             let inp = sea_bot(a.q, a.s)
             a.sea_tick(inp)
             a.v.sea_air(a.s, a.q, DT)
-            a.v.yaw += turn(a.v.yaw, a.q.face) * 0.012
+            let eye = a.q.face
+            for e in a.q.foes { if e.k == SF_WARDEN && dist2(e.x, e.z, a.q.x, a.q.z) < 8100.0 { eye = atan2(e.z - a.q.z, e.x - a.q.x) } }
+            a.v.yaw += turn(a.v.yaw, eye) * 0.03
         } else if a.screen == SC_PLAY || film == "" {
             // Nobody wants to watch a bot read cards.
             if a.clean { for _ in 0..8 { if a.s.mode == .Cards { let p = bot_think(a.s, mut a.b); a.step(p) } } }

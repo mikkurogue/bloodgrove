@@ -87,21 +87,29 @@ fn App.dock(mut a: App) {
 pub fn sea_bot(q: Sea, s: Sim) -> Input {
     let to = Pt { x: 0.0, z: 0.0 }
     let best: f32 = 1.0e9
-    // Everything read: a round trip for the view.
-    if q.isles.len() > 0u64 { let o = q.isles[(q.t / 40.0).to_u64() % q.isles.len()]; to = Pt { x: o.x, z: o.z } }
+    // Everything read: a round trip for the view, or circles around the warden once it is up.
+    let mid = Pt { x: 0.0, z: 0.0 }
+    let ring: f32 = SEA_R * 0.5
+    for e in q.foes { if e.k == SF_WARDEN { mid = Pt { x: e.x, z: e.z }; ring = e.r + 26.0 } }
+    let on = atan2(q.z - mid.z, q.x - mid.x) + 0.5
+    to = Pt { x: mid.x + cos(on) * ring, z: mid.z + sin(on) * ring }
     for o in q.isles { let d = dist2(o.x, o.z, q.x, q.z); if d < best && d > 3600.0 && !bit(q.tales, o.id) { best = d; to = Pt { x: o.x, z: o.z } } }
     sea_steer(q, s, to)
 }
 /// Makes for a place, around whatever is in the way, using the waves.
 pub fn sea_steer(q: Sea, s: Sim, to: Pt) -> Input {
     let a = atan2(to.z - q.z, to.x - q.x)
-    // Feel ahead for rock.
-    for k in 0..10 {
+    // Feel all round for rock, and take the clearest way that is still roughly the right one.
+    let best: f32 = -99.0
+    let way = a
+    for k in 0..22 {
         let b = a + (if k % 2u64 == 0u64 { 1.0 } else { -1.0 }) * 0.28 * ((k + 1u64) / 2u64).to_f32()
-        let free = true
-        for d in 1..6 { if ground_h(s, q.x + cos(b) * d.to_f32() * 8.0, q.z + sin(b) * d.to_f32() * 8.0) > -2.5 { free = false } }
-        if free { a = b; break }
+        let open: f32 = 0.0
+        for d in 1..7 { if ground_h(s, q.x + cos(b) * d.to_f32() * 7.0, q.z + sin(b) * d.to_f32() * 7.0) > -2.5 { break }; open += 1.0 }
+        let score = open - 0.13 * k.to_f32()
+        if score > best { best = score; way = b }
     }
+    a = way
     let fx = cos(q.face)
     let fz = sin(q.face)
     let hill = wave_h(s, q, q.x + fx * 3.0, q.z + fz * 3.0) - wave_h(s, q, q.x - fx * 3.0, q.z - fz * 3.0)

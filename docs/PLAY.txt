@@ -15,6 +15,11 @@ Dash                Shift or right mouse    X or right bumper
 Thunder             E or F                  Right trigger or Y
 Pause               Esc or P                Start
 
+Dash at the last moment, as a blow lands, and time slows down. Slide while you are in the air to slam into the ground.
+
+At sea: move to steer, jump off a wave and land level to go faster, dash to surge, and use the thunder key to land, read,
+dig, fish and let the raven go. Sail back to the jetty to keep what you found.
+
 Hold jump to keep hopping without losing speed. Slide down a hill to surf your shield.
 Every control can be changed under Settings.
 
