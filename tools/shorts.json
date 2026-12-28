@@ -574,9 +574,9 @@
   "mood": "fast, proud",
   "say": "There's about four hundred and fifty enemies on this screen. All of them think, all of them walk around each other, and it takes a third of a millisecond. That's nothing. So the question was never, can we add more. It was, should we. And we did.",
   "film": [
-   "--rich --god --seed 101 --realm 2 --hero 0 --warp 300 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
-   "--rich --god --seed 102 --realm 0 --hero 0 --warp 340 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380",
-   "--rich --god --seed 103 --realm 3 --hero 0 --warp 380 --give 0,0,4,4,5,5,8,8,12,12,100,101,102,103,104 --stress 380"
+   "--rich --god --seed 106 --realm 0 --hero 2 --warp 28 --stress 460",
+   "--rich --god --seed 107 --realm 1 --hero 3 --warp 26 --stress 460",
+   "--rich --god --seed 108 --realm 0 --hero 1 --warp 34 --stress 460"
   ],
   "post": "Can we add more"
  },

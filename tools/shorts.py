@@ -94,7 +94,7 @@ PlayResX: 1080
 PlayResY: 1920
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV
-Style: Say,Alegreya Sans ExtraBold,104,&H00FFFFFF,&H00100C0A,&H80000000,0,1,8,3,5,90,90,0
+Style: Say,Alegreya Sans ExtraBold,134,&H00FFFFFF,&H00100C0A,&H80000000,0,1,8,3,5,90,90,0
 Style: End,Germania One,150,&H00D8E6EE,&H00100C0A,&H80000000,0,1,6,3,5,60,60,0
 [Events]
 Format: Layer, Start, End, Style, Text

@@ -275,6 +275,8 @@ fn blade(vi: u32, ii: u32, side: u32, cell: f32, width: f32, ring: f32) -> GO {
   else if (k == 5) { // soft orbs of light
     let e = length(uv * 2.0 - 1.0); a *= pow(max(1.0 - e, 0.0), 2.2);
   }
+  // A blade or a beam that crosses the lens must not blind anybody.
+  a *= smoothstep(1.0, 6.0, distance(F.eye.xyz, v.wp));
   if (v.par.y > 0.5) { a = clamp(a, 0.0, 1.0) * 0.6; return vec4(min(c, vec3(1.7)) * a, a * 0.35); }
   return vec4(c * a, a * (1.0 - v.par.y));
 }

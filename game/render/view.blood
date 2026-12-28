@@ -34,6 +34,8 @@ pub struct View {
     shake: f32 = 0.0
     shake_k: f32 = 1.0
     flash_k: f32 = 1.0
+    /// Until the screen may flash again: storms overlap, and nobody should sit in front of a strobe.
+    blink: f32 = 0.0
     stop: f32 = 0.0
     slow: f32 = 0.0
     hurt: f32 = 0.0
@@ -198,6 +200,7 @@ fn View.gore(mut v: View, k: u8, p: V3, a: f32, n: u64, force: f32) {
 }
 pub fn bleeds(k: u8) -> bool { k != K_JOTUN && k != K_RIMLING && k != K_WRAITH && k != K_SKULL && k != K_HRIM && k != K_SURTR && k != K_MAGMA && k != K_ARCHER }
 
+fn View.flash(mut v: View, k: f32) { if v.blink > 0.0 { return }; v.white = k * v.flash_k; v.blink = 1.5 }
 /// Turns one tick's events into things to see. Sound listens to the same list.
 pub fn View.hear(mut v: View, s: Sim) {
     let kills: f32 = 0.0
@@ -316,7 +319,7 @@ pub fn View.hear(mut v: View, s: Sim) {
                 v.shock(c, 22.0, 1.3, 0.9)
                 v.glow(c, 18.0, weapon_tone(e.a), 10.0, 1.6)
                 for _ in 0..140 { let a = v.rn(0.0, TAU); let r = v.rn(2.0, 12.0); let up = v.rn(1.0, 11.0); v.part(c, v3(cos(a) * r, up, sin(a) * r), 1.6, weapon_tone(e.a), 0.07, 4.0, 1.2, 0.0) }
-                v.white = 0.55 * v.flash_k
+                v.flash(0.5)
                 v.slow = 0.7
                 v.rock(0.6)
             }
@@ -328,13 +331,13 @@ pub fn View.hear(mut v: View, s: Sim) {
                 v.say(REALM[e.a.to_u64()].title, REALM[e.a.to_u64()].line, 5.0, rgb(0.92, 0.9, 0.84), true)
             }
             EV_WAVE => {
-                if e.w < 1.5 { v.say("RAGNAROK", "It was always going to end like this", 5.0, rgb(1.0, 0.16, 0.12), true); v.rock(0.9); v.white = 0.35 * v.flash_k; v.shock(v3(s.px, v.hero_y, s.pz), 40.0, 1.2, 1.4) }
+                if e.w < 1.5 { v.say("RAGNAROK", "It was always going to end like this", 5.0, rgb(1.0, 0.16, 0.12), true); v.rock(0.9); v.flash(0.35); v.shock(v3(s.px, v.hero_y, s.pz), 40.0, 1.2, 1.4) }
                 else { v.say("RAGNAROK ${roman(e.w.to_u64())}", "", 2.2, rgb(1.0, 0.25, 0.18), false); v.rock(0.3) }
             }
             EV_DEATH => {
                 v.slow = 1.6
                 v.rock(0.9)
-                v.white = 0.4 * v.flash_k
+                v.flash(0.4)
                 v.grey = 1.0
                 v.gore(0u8, v3(s.px, v.hero_y + 1.0, s.pz), 0.0, 60u64, 7.0)
                 v.shock(v3(s.px, v.hero_y + 1.0, s.pz), 16.0, 1.0, 0.8)
@@ -344,12 +347,14 @@ pub fn View.hear(mut v: View, s: Sim) {
             EV_SPAWN => { v.burst(p, 24u64, 4.0, 5.0, 0.9, rgb(0.32, 0.26, 0.2), 0.4, 3.0, 2.0, 1.0); v.ring(e.x, e.z, e.w * 2.6, 0.8, rgb(1.5, 0.2, 0.15), 1.0, 0.8) }
             EV_CROW => { v.shock(v3(s.px, v.hero_y + 1.4, s.pz), 20.0, 1.0, 0.7); v.ring(s.px, s.pz, 20.0, 0.7, rgb(1.6, 1.2, 0.4), 1.0, 0.8); v.say("COCK-A-DOODLE-DOOM", "", 1.6, rgb(1.0, 0.8, 0.3), false); v.rock(0.35) }
             EV_THUNDER => {
-                v.white = 0.7 * v.flash_k
+                // The first strike of a storm gets the show. The ones on top of it get a few bolts each.
+                let first = v.blink <= 0.0
+                v.flash(0.4)
                 v.rock(1.0)
                 v.stop = fmax(v.stop, 0.09)
                 v.rumble(1.0, 1.0)
                 let c = v3(e.x, v.hero_y, e.z)
-                for _ in 0..13 {
+                for _ in 0..(if first { 11u64 } else { 2u64 }) {
                     let a = v.rn(0.0, TAU)
                     let d = e.w * std.f32.sqrt(v.rn(0.02, 1.0))
                     let q = v3(e.x + cos(a) * d, ground_h(s, e.x + cos(a) * d, e.z + sin(a) * d), e.z + sin(a) * d)
@@ -358,11 +363,12 @@ pub fn View.hear(mut v: View, s: Sim) {
                     v.burst(q, 10u64, 9.0, 6.0, 0.6, rgb(0.8, 1.2, 2.2), 0.05, 10.0, 1.0, 0.0)
                     v.stain(1u64, q.x, q.z, 1.6, 0.8)
                 }
-                v.ring(e.x, e.z, e.w, 0.55, rgb(0.8, 1.2, 2.2), 1.0, 1.0)
+                if !first { continue }
+                v.ring(e.x, e.z, e.w, 0.55, rgb(0.6, 0.9, 1.6), 1.0, 0.8)
                 v.shock(c, e.w * 1.5, 1.6, 0.8)
-                v.glow(c.add(v3(0.0, 3.0, 0.0)), 34.0, rgb(0.6, 0.85, 1.5), 9.0, 0.55)
+                v.glow(c.add(v3(0.0, 3.0, 0.0)), 34.0, rgb(0.5, 0.75, 1.5), 4.0, 0.55)
             }
-            EV_REVIVE => { v.say("NOT TODAY", "", 2.4, rgb(0.5, 1.0, 0.75), true); v.white = 0.6 * v.flash_k; v.rock(0.8); v.shock(p, 20.0, 1.3, 0.8); v.burst(p, 90u64, 10.0, 8.0, 1.2, rgb(0.4, 1.6, 1.0), 0.08, 0.0, 1.5, 3.0); v.slow = 0.8 }
+            EV_REVIVE => { v.say("NOT TODAY", "", 2.4, rgb(0.5, 1.0, 0.75), true); v.flash(0.5); v.rock(0.8); v.shock(p, 20.0, 1.3, 0.8); v.burst(p, 90u64, 10.0, 8.0, 1.2, rgb(0.4, 1.6, 1.0), 0.08, 0.0, 1.5, 3.0); v.slow = 0.8 }
             EV_BLOCK => v.burst(p, 5u64, 6.0, 3.0, 0.2, rgb(1.8, 1.4, 0.7), 0.03, 9.0, 1.0, 0.0)
             EV_GATE => { v.shock(p, 40.0, 1.5, 1.4); v.glow(p.add(v3(0.0, 4.0, 0.0)), 40.0, rgb(1.0, 0.85, 1.4), 9.0, 2.0) }
             EV_FREEZE => v.burst(p, 24u64, 5.0, 4.0, 0.8, rgb(0.7, 1.2, 1.7), 0.06, 4.0, 1.5, 0.0)
@@ -491,7 +497,7 @@ fn View.boss_fx(mut v: View, s: Sim, e: Ev, p: V3) {
     } else {
         v.stop = 0.16
         v.slow = 1.5
-        v.white = 0.6 * v.flash_k
+        v.flash(0.5)
         v.rock(1.1)
         v.shock(c, 36.0, 1.8, 1.3)
         v.glow(c, 30.0, rgb(1.6, 0.9, 0.4), 11.0, 1.4)
@@ -518,6 +524,7 @@ pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     v.word_t += dt
     v.famed = fmax(v.famed - dt * 1.6, 0.0)
     v.white = fmax(v.white - dt * 3.2, 0.0)
+    v.blink = fmax(v.blink - dt, 0.0)
     v.shake = fmax(v.shake - dt * 2.6, 0.0)
     v.kick = v.kick.scale(fmax(1.0 - 9.0 * dt, 0.0))
     v.intro = fmax(v.intro - dt * 0.55, 0.0)
