@@ -68,6 +68,11 @@ pub struct View {
     ghosts: Vec<Puff> = []
     trail: Vec<V3> = []
     banners: Vec<Banner> = []
+    /// One word shouted near the hero, and how fresh it is.
+    word: str = ""
+    word_t: f32 = 9.0
+    word_c: Rgb = Rgb { r: 1.0, g: 1.0, b: 1.0 }
+    famed: f32 = 0.0
     mask: Vec<u8> = []
     y0: u64 = 512u64
     y1: u64 = 0u64
@@ -114,6 +119,9 @@ pub fn View.say(mut v: View, text: str, sub: str, dur: f32, col: Rgb, big: bool)
     if !big { v.banners.retain { b => b.big } }
     v.banners.push(Banner { text: text.clone(), sub: sub.clone(), t: 0.0, dur, col, big })
 }
+
+/// One word near the hero. A new one pushes the last one out.
+fn View.cry(mut v: View, text: str, col: Rgb) { v.word = text.clone(); v.word_t = 0.0; v.word_c = col }
 
 pub fn View.wipe(mut v: View) {
     v.mask.clear()
@@ -243,6 +251,29 @@ pub fn View.hear(mut v: View, s: Sim) {
                 v.burst(v3(e.x, gy + 0.3, e.z), 12u64, 5.0, 1.0, 0.45, rgb(0.55, 0.5, 0.45), 0.26, -0.2, 3.0, 1.0)
                 v.kick = v3(cos(e.u) * 0.5, 0.0, sin(e.u) * 0.5)
                 v.rumble(0.2, 0.4)
+            }
+            EV_PERFECT => {
+                v.cry("Perfect", rgb(0.72, 0.9, 1.0))
+                v.shock(p, 9.0, 0.55, 0.7)
+                v.ring(e.x, e.z, 4.2, 0.45, rgb(0.6, 0.85, 1.2), 1.0, 0.6)
+                v.burst(p.add(v3(0.0, 1.0, 0.0)), 26u64, 9.0, 3.0, 0.5, rgb(0.8, 1.05, 1.5), 0.05, 0.0, 2.6, 2.0)
+                v.stop = fmax(v.stop, 0.07)
+                v.rumble(0.3, 0.8)
+            }
+            EV_SLAM => {
+                v.squash = 1.0
+                v.shock(p, e.w * 1.6, 0.5, 0.9)
+                v.ring(e.x, e.z, e.w, 0.4, rgb(1.0, 0.78, 0.5), 1.0, 0.7)
+                v.burst(p, (16.0 + e.v * 3.0).to_u64(), 7.0 + e.v * 0.5, 2.4, 0.8, rgb(0.5, 0.45, 0.38), 0.34, -0.4, 2.6, 1.0)
+                v.stain(1u64, e.x, e.z, e.w * 0.5, 0.5)
+                v.rock(fmin(0.14 + 0.022 * e.v, 0.4))
+                v.stop = fmax(v.stop, fmin(0.02 + 0.006 * e.v, 0.08))
+                v.rumble(0.8, 0.3)
+            }
+            EV_FAME => {
+                v.famed = 1.0
+                if e.v > 0.5 && e.a > 2u8 { v.cry(FAME[e.a.to_u64()], if e.a == 7u8 { rgb(1.0, 0.8, 0.36) } else { rgb(1.0, 0.9, 0.74) }) }
+                if e.v > 0.5 && e.a == 7u8 { v.shock(p, 24.0, 1.0, 1.0); v.burst(p.add(v3(0.0, 1.0, 0.0)), 70u64, 10.0, 7.0, 1.1, rgb(1.5, 1.1, 0.45), 0.07, 2.0, 1.6, 2.0) }
             }
             EV_STEP => { v.burst(p, 2u64, 1.2, 0.8, 0.45, rgb(0.45, 0.42, 0.36), 0.13, -0.2, 3.0, 1.0); v.stain(2u64, e.x, e.z, 0.45, 0.1) }
             EV_XP => { let c = xp_tone(e.w.to_u32()); v.burst(v3(e.x, s.py + gy + 1.0, e.z), 2u64, 1.5, 2.0, 0.35, c, 0.05, 0.0, 2.0, 3.0) }
@@ -484,6 +515,8 @@ pub fn xp_tone(v: u32) -> Rgb { if v >= 30u32 { rgb(1.7, 0.5, 0.3) } else if v >
 pub fn View.update(mut v: View, s: Sim, dt0: f32, a: f32) {
     let dt = fmin(dt0, 0.05)
     v.hurt = fmax(v.hurt - dt * 2.6, 0.0)
+    v.word_t += dt
+    v.famed = fmax(v.famed - dt * 1.6, 0.0)
     v.white = fmax(v.white - dt * 3.2, 0.0)
     v.shake = fmax(v.shake - dt * 2.6, 0.0)
     v.kick = v.kick.scale(fmax(1.0 - 9.0 * dt, 0.0))

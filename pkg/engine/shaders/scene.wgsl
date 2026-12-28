@@ -88,16 +88,16 @@ fn water(wp: vec3<f32>) -> vec3<f32> {
   let crest = smoothstep(0.1, 1.5, w.x / max(F.shockp[0].z, 0.1));
   // Light comes through the tops of the waves when the sun is behind them.
   let through = pow(max(dot(-v, F.sun.xyz), 0.0), 2.0) * 0.7 + 0.25;
-  var body = deepc * lit * (1.6 + 1.6 * vnoise(p * 0.03)) + deepc * vec3(0.9, 1.5, 1.25) * sun * crest * through * 1.5;
+  var body = deepc * lit * (1.6 + 1.6 * vnoise(p * 0.03)) + deepc * vec3(0.9, 1.5, 1.25) * sun * crest * through * 0.9;
   let caustic = pow(vnoise(p * 1.1 + vec2(t * 0.5, sin(t * 0.4))) * vnoise(p * 1.4 - vec2(t * 0.35, t * 0.2)) * 2.2, 2.0);
   let sand = vec3(0.3, 0.26, 0.18) * lit * (0.75 + 0.7 * caustic * sh);
   body = mix(mix(sand, sand * vec3(0.3, 0.95, 0.9), clamp(depth * 0.45, 0.0, 1.0)), body, 1.0 - exp(-max(depth - 0.15, 0.0) * 0.42));
   let fr = 0.03 + 0.97 * pow(clamp(1.0 - max(dot(n, v), 0.0), 0.0, 1.0), 4.5);
   var r = reflect(-v, n); r.y = abs(r.y) + 0.03;
   let sky = mix(sky_color(normalize(r)), F.skyhor.rgb, F.skyhor.a * 0.35);
-  var c = mix(body, min(sky, vec3(1.1)), min(fr, 0.72));
+  var c = mix(body, min(sky, vec3(0.75)), min(fr, 0.72));
   let h = normalize(F.sun.xyz + v); let nh = max(dot(n, h), 0.0);
-  c += sun * sh * (pow(nh, 420.0) * 1.5 + pow(nh, 70.0) * 0.06);
+  c += sun * sh * (pow(nh, 420.0) * 1.1 + pow(nh, 70.0) * 0.03);
   c += point_lights(wp, n, 0.5) * (0.05 + deepc * 2.0);
   // Foam: along the shore, on the crests, behind the ship and round the whirlpools. Drawn as torn lace, never as fog.
   let lace = vnoise(p * 0.9 + r1 * 0.2) * 0.55 + vnoise(p * 2.3 - vec2(t * 0.25, 0.0)) * 0.3 + vnoise(p * 5.1 + vec2(0.0, t * 0.3)) * 0.15;

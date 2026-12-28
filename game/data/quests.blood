@@ -2,7 +2,7 @@ namespace bloodgame
 
 // Things worth boasting about. Many of them open something new.
 
-pub const QUESTS: u64 = 160u64
+pub const QUESTS: u64 = 238u64
 pub const QS_KILLS: u8 = 0u8
 pub const QS_LIFE_KILLS: u8 = 1u8
 pub const QS_TIME: u8 = 2u8
@@ -40,6 +40,52 @@ pub const QS_PEAK: u8 = 33u8
 pub const QS_STACK: u8 = 34u8
 pub const QS_HALLS: u8 = 35u8
 pub const QS_MASTERY: u8 = 36u8
+pub const QS_DODGE: u8 = 37u8
+pub const QS_LIFE_DODGE: u8 = 38u8
+pub const QS_SLAMS: u8 = 39u8
+pub const QS_SLAM_HIT: u8 = 40u8
+pub const QS_SLAM_HIGH: u8 = 41u8
+pub const QS_FAME: u8 = 42u8
+pub const QS_LEGEND: u8 = 43u8
+pub const QS_SWORN: u8 = 44u8
+pub const QS_OATHS: u8 = 45u8
+pub const QS_WIN_OATHS: u8 = 46u8
+pub const QS_TALES: u8 = 47u8
+pub const QS_KNOWN: u8 = 48u8
+pub const QS_ISLES: u8 = 49u8
+pub const QS_WARDENS: u8 = 50u8
+pub const QS_FINDS: u8 = 51u8
+pub const QS_FIND_TOP: u8 = 52u8
+pub const QS_FIND_SUM: u8 = 53u8
+pub const QS_VOYAGES: u8 = 54u8
+pub const QS_SAILED: u8 = 55u8
+pub const QS_CHAIN: u8 = 56u8
+pub const QS_KNOTS: u8 = 57u8
+pub const QS_FISH: u8 = 58u8
+pub const QS_GOLDS: u8 = 59u8
+pub const QS_SUNK: u8 = 60u8
+pub const QS_YARD: u8 = 61u8
+
+/// The shelves of the boast hall.
+pub const SHELVES: u64 = 7u64
+pub const SHELF_NAME: [str; 7] = ["Slaughter", "Footwork", "The hunt", "The build", "Oaths and horns", "The sea", "A long life"]
+pub fn shelf_of(q: u64) -> u64 {
+    match QUEST[q].stat {
+        QS_KILLS | QS_LIFE_KILLS | QS_SLAIN | QS_COMBO | QS_HIT | QS_JARLS => 0u64
+        QS_SURF | QS_SPEED | QS_AIR | QS_JUMPS | QS_UNHURT | QS_DODGE | QS_LIFE_DODGE | QS_SLAMS | QS_SLAM_HIT | QS_SLAM_HIGH | QS_FAME | QS_LEGEND => 1u64
+        QS_TIME | QS_REALM | QS_WIN | QS_STONES | QS_CHESTS | QS_URNS | QS_BURIED | QS_WAVE | QS_MOONS | QS_GHOST | QS_SILVER | QS_PAID => 2u64
+        QS_LEVEL | QS_EVOLVE | QS_EVOS | QS_CURSES | QS_TRADES | QS_RELICS | QS_RUNIC | QS_PEAK | QS_STACK => 3u64
+        QS_WIN_HEAT | QS_SWORN | QS_OATHS | QS_WIN_OATHS => 4u64
+        QS_RUNS | QS_DAILY | QS_HALLS | QS_MASTERY => 6u64
+        _ => 5u64
+    }
+}
+/// What people call you, by how many boasts are true.
+/// The twelve boasts about single oaths, in the order of the oaths.
+pub const OATH_BOAST: u64 = 181u64
+pub const TITLES: u64 = 9u64
+pub const TITLE: [(u64, str); 9] = [(0u64, "Nobody's guest"), (10u64, "Known at the harbour"), (25u64, "Known in the valley"), (50u64, "Known along the coast"), (80u64, "Known over the water"), (115u64, "Known to the Jarls"), (155u64, "Known in Miklagard"), (200u64, "Known in Valhalla"), (238u64, "The last word")]
+pub fn title_of(n: u64) -> u64 { let r: u64 = 0u64; for k in 0..TITLES { let (need, _) = TITLE[k].clone(); if n >= need { r = k } }; r }
 
 pub const GIFT_SILVER: u8 = 0u8
 pub const GIFT_HERO: u8 = 1u8
@@ -49,7 +95,7 @@ pub const GIFT_RELIC: u8 = 4u8
 
 pub struct QuestDef { name: str, line: str, stat: u8, arg: u8, need: f32, gift: u8, id: u64 }
 
-pub const QUEST: [QuestDef; 160] = [
+pub const QUEST: [QuestDef; 238] = [
     QuestDef { name: "First Blood", line: "Kill 100 foes in one run", stat: QS_KILLS, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 40u64 }
     QuestDef { name: "Getting Warmed Up", line: "Kill 500 foes in one run", stat: QS_KILLS, arg: 0u8, need: 500.0, gift: GIFT_RELIC, id: 20u64 }
     QuestDef { name: "Harvest", line: "Kill 1500 foes in one run", stat: QS_KILLS, arg: 0u8, need: 1500.0, gift: GIFT_PASSIVE, id: 21u64 }
@@ -210,6 +256,84 @@ pub const QUEST: [QuestDef; 160] = [
     QuestDef { name: "Leads the Pack, Truly", line: "Reach mastery 15 with Ulf", stat: QS_MASTERY, arg: 5u8, need: 15.0, gift: GIFT_SILVER, id: 1500u64 }
     QuestDef { name: "On First Terms with Hel, Truly", line: "Reach mastery 15 with Asta", stat: QS_MASTERY, arg: 6u8, need: 15.0, gift: GIFT_SILVER, id: 1500u64 }
     QuestDef { name: "Crows About It, Truly", line: "Reach mastery 15 with somebody unexpected", stat: QS_MASTERY, arg: 7u8, need: 15.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Not There", line: "Dash through a blow as it lands", stat: QS_DODGE, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 60u64 }
+    QuestDef { name: "Still Not There", line: "Make 5 perfect dodges in one run", stat: QS_DODGE, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Smoke", line: "Make 15 perfect dodges in one run", stat: QS_DODGE, arg: 0u8, need: 15.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Weather Vane", line: "Make 40 perfect dodges in one run", stat: QS_DODGE, arg: 0u8, need: 40.0, gift: GIFT_SILVER, id: 1200u64 }
+    QuestDef { name: "Muscle Memory", line: "Make 100 perfect dodges over your life", stat: QS_LIFE_DODGE, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 800u64 }
+    QuestDef { name: "Somebody Else Entirely", line: "Make 1000 perfect dodges over your life", stat: QS_LIFE_DODGE, arg: 0u8, need: 1000.0, gift: GIFT_SILVER, id: 4000u64 }
+    QuestDef { name: "Down There", line: "Slam 5 times in one run", stat: QS_SLAMS, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 60u64 }
+    QuestDef { name: "Knock Knock", line: "Slam 40 times in one run", stat: QS_SLAMS, arg: 0u8, need: 40.0, gift: GIFT_SILVER, id: 300u64 }
+    QuestDef { name: "Bad Neighbour", line: "Slam 120 times in one run", stat: QS_SLAMS, arg: 0u8, need: 120.0, gift: GIFT_SILVER, id: 900u64 }
+    QuestDef { name: "Room for One", line: "Land one slam on 10 foes", stat: QS_SLAM_HIT, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 100u64 }
+    QuestDef { name: "Full House", line: "Land one slam on 25 foes", stat: QS_SLAM_HIT, arg: 0u8, need: 25.0, gift: GIFT_SILVER, id: 350u64 }
+    QuestDef { name: "Fire Code", line: "Land one slam on 60 foes", stat: QS_SLAM_HIT, arg: 0u8, need: 60.0, gift: GIFT_SILVER, id: 1200u64 }
+    QuestDef { name: "From a Height", line: "Slam from 6 metres up", stat: QS_SLAM_HIGH, arg: 0u8, need: 6.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "From the Sky", line: "Slam from 12 metres up", stat: QS_SLAM_HIGH, arg: 0u8, need: 12.0, gift: GIFT_SILVER, id: 800u64 }
+    QuestDef { name: "Somebody", line: "Become a Karl", stat: QS_FAME, arg: 0u8, need: 2.0, gift: GIFT_SILVER, id: 60u64 }
+    QuestDef { name: "A Good Table", line: "Become a Shieldbreaker", stat: QS_FAME, arg: 0u8, need: 4.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "They Know Your Name", line: "Become a Hero", stat: QS_FAME, arg: 0u8, need: 6.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "They Know Your Horse", line: "Become a Legend", stat: QS_FAME, arg: 0u8, need: 7.0, gift: GIFT_SILVER, id: 1000u64 }
+    QuestDef { name: "Ten Good Seconds", line: "Stay a Legend for 10 seconds in one run", stat: QS_LEGEND, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 800u64 }
+    QuestDef { name: "A Good Minute", line: "Stay a Legend for a minute in one run", stat: QS_LEGEND, arg: 0u8, need: 60.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Living Legend", line: "Stay a Legend for 5 minutes in one run", stat: QS_LEGEND, arg: 0u8, need: 300.0, gift: GIFT_SILVER, id: 6000u64 }
+    QuestDef { name: "Dry Month", line: "Cross the first bridge sworn to No Mead", stat: QS_SWORN, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Splinters", line: "Cross the first bridge sworn to Bare Feet", stat: QS_SWORN, arg: 1u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Monogamous", line: "Cross the first bridge sworn to One Blade", stat: QS_SWORN, arg: 2u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Laundry Day", line: "Cross the first bridge sworn to Paper Shirt", stat: QS_SWORN, arg: 3u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Pacing", line: "Cross the first bridge sworn to No Rest", stat: QS_SWORN, arg: 4u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Permanent Sunset", line: "Cross the first bridge sworn to Red Year", stat: QS_SWORN, arg: 5u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Catering", line: "Cross the first bridge sworn to Open Invitation", stat: QS_SWORN, arg: 6u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Too Many Chiefs", line: "Cross the first bridge sworn to A Crowd of Kings", stat: QS_SWORN, arg: 7u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "By Ear", line: "Cross the first bridge sworn to Blindfold", stat: QS_SWORN, arg: 8u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "House Rules", line: "Cross the first bridge sworn to Loki's Table", stat: QS_SWORN, arg: 9u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Late for Something", line: "Cross the first bridge sworn to Hurry", stat: QS_SWORN, arg: 10u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Good Press", line: "Cross the first bridge sworn to Famous or Dead", stat: QS_SWORN, arg: 11u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Man of Your Word", line: "Cross the first bridge under 2 oaths", stat: QS_OATHS, arg: 0u8, need: 2.0, gift: GIFT_SILVER, id: 600u64 }
+    QuestDef { name: "Talks Too Much", line: "Cross the first bridge under 4 oaths", stat: QS_OATHS, arg: 0u8, need: 4.0, gift: GIFT_SILVER, id: 1800u64 }
+    QuestDef { name: "Bound Hand and Foot", line: "Cross the first bridge under 7 oaths", stat: QS_OATHS, arg: 0u8, need: 7.0, gift: GIFT_SILVER, id: 6000u64 }
+    QuestDef { name: "Kept It", line: "Cross the last bridge under an oath", stat: QS_WIN_OATHS, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Kept Them", line: "Cross the last bridge under 3 oaths", stat: QS_WIN_OATHS, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 5000u64 }
+    QuestDef { name: "Kept Them All, Somehow", line: "Cross the last bridge under 6 oaths", stat: QS_WIN_OATHS, arg: 0u8, need: 6.0, gift: GIFT_SILVER, id: 20000u64 }
+    QuestDef { name: "Literate", line: "Read a carved stone", stat: QS_TALES, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 80u64 }
+    QuestDef { name: "Knows a Bit", line: "Read all seven stones of one sea", stat: QS_TALES, arg: 0u8, need: 7.0, gift: GIFT_SILVER, id: 250u64 }
+    QuestDef { name: "Knows a Lot", line: "Read 14 stones", stat: QS_TALES, arg: 0u8, need: 14.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Hard to Sit Next To", line: "Read 21 stones", stat: QS_TALES, arg: 0u8, need: 21.0, gift: GIFT_SILVER, id: 600u64 }
+    QuestDef { name: "The Whole Edda", line: "Read all 35 stones", stat: QS_TALES, arg: 0u8, need: 35.0, gift: GIFT_SILVER, id: 2500u64 }
+    QuestDef { name: "Right First Time", line: "Answer 5 of the stranger's riddles", stat: QS_KNOWN, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 200u64 }
+    QuestDef { name: "Mimir Nods", line: "Answer 15 riddles", stat: QS_KNOWN, arg: 0u8, need: 15.0, gift: GIFT_SILVER, id: 600u64 }
+    QuestDef { name: "What Did Odin Whisper", line: "Answer all 35 riddles", stat: QS_KNOWN, arg: 0u8, need: 35.0, gift: GIFT_SILVER, id: 3000u64 }
+    QuestDef { name: "Landfall", line: "Sight 7 isles", stat: QS_ISLES, arg: 0u8, need: 7.0, gift: GIFT_SILVER, id: 120u64 }
+    QuestDef { name: "Cartographer", line: "Sight 20 isles", stat: QS_ISLES, arg: 0u8, need: 20.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Off the Map", line: "Sight all 35 isles", stat: QS_ISLES, arg: 0u8, need: 35.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Wake the Water", line: "Best the warden of a sea", stat: QS_WARDENS, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Harbour Master", line: "Best three wardens", stat: QS_WARDENS, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Lord of Five Seas", line: "Best all five wardens", stat: QS_WARDENS, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 5000u64 }
+    QuestDef { name: "Finders", line: "Bring home 3 treasures", stat: QS_FINDS, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Keepers", line: "Bring home 10 treasures", stat: QS_FINDS, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Needs a Bigger Shelf", line: "Bring home 20 treasures", stat: QS_FINDS, arg: 0u8, need: 20.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "The Hoard of Fafnir", line: "Bring home all 30 treasures", stat: QS_FINDS, arg: 0u8, need: 30.0, gift: GIFT_SILVER, id: 5000u64 }
+    QuestDef { name: "All the Pieces", line: "Raise one treasure to rank 5", stat: QS_FIND_TOP, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 1000u64 }
+    QuestDef { name: "Every Last Piece", line: "Gather 100 ranks of treasure", stat: QS_FIND_SUM, arg: 0u8, need: 100.0, gift: GIFT_SILVER, id: 6000u64 }
+    QuestDef { name: "Wet Feet", line: "Finish a voyage", stat: QS_VOYAGES, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 60u64 }
+    QuestDef { name: "Sea Legs", line: "Finish 10 voyages", stat: QS_VOYAGES, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Salt in the Beard", line: "Finish 50 voyages", stat: QS_VOYAGES, arg: 0u8, need: 50.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Vinland or Bust", line: "Sail 25 kilometres in all", stat: QS_SAILED, arg: 0u8, need: 25.0, gift: GIFT_SILVER, id: 300u64 }
+    QuestDef { name: "Round the World", line: "Sail 150 kilometres in all", stat: QS_SAILED, arg: 0u8, need: 150.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Rolling", line: "Land 5 clean waves in a row", stat: QS_CHAIN, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Like a Seal", line: "Land 12 clean waves in a row", stat: QS_CHAIN, arg: 0u8, need: 12.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Njord Is Watching", line: "Land 25 clean waves in a row", stat: QS_CHAIN, arg: 0u8, need: 25.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "She Moves", line: "Reach 30 knots", stat: QS_KNOTS, arg: 0u8, need: 30.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "She Flies", line: "Reach 42 knots", stat: QS_KNOTS, arg: 0u8, need: 42.0, gift: GIFT_SILVER, id: 500u64 }
+    QuestDef { name: "Skidbladnir Is Jealous", line: "Reach 55 knots", stat: QS_KNOTS, arg: 0u8, need: 55.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Supper", line: "Catch 3 kinds of fish", stat: QS_FISH, arg: 0u8, need: 3.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Thor Would Be Proud", line: "Catch every kind of fish", stat: QS_FISH, arg: 0u8, need: 10.0, gift: GIFT_SILVER, id: 2000u64 }
+    QuestDef { name: "Beat a Thought", line: "Win gold in one of Hugi's races", stat: QS_GOLDS, arg: 0u8, need: 1.0, gift: GIFT_SILVER, id: 400u64 }
+    QuestDef { name: "Faster Than Thought", line: "Win gold in all five seas", stat: QS_GOLDS, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 3000u64 }
+    QuestDef { name: "Not a Harbour", line: "Send 5 ships back down", stat: QS_SUNK, arg: 0u8, need: 5.0, gift: GIFT_SILVER, id: 150u64 }
+    QuestDef { name: "Hazard to Shipping", line: "Send 60 ships back down", stat: QS_SUNK, arg: 0u8, need: 60.0, gift: GIFT_SILVER, id: 1500u64 }
+    QuestDef { name: "Carpenter", line: "Buy 8 ranks at the shipyard", stat: QS_YARD, arg: 0u8, need: 8.0, gift: GIFT_SILVER, id: 250u64 }
+    QuestDef { name: "Nothing Original Left", line: "Buy every rank at the shipyard", stat: QS_YARD, arg: 0u8, need: 40.0, gift: GIFT_SILVER, id: 3000u64 }
 ]
 
 /// The longship. Silver buys choices and, slowly, strength.

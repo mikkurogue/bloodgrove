@@ -20,6 +20,7 @@ pub fn start_run(mut s: Sim, setup: Setup) {
     s.setup.weapons = setup.weapons | (1u64 << w)
     s.setup.passives = setup.passives | (1u64 << WEAPON[w].key)
     s.rerolls += setup.rerolls
+    if sworn(s, O_MOON) { s.moon_at = 45.0 }
     s.weapons[w] = 1u32
     s.order.push(w)
     refresh(mut s)
@@ -323,7 +324,7 @@ fn deal(mut s: Sim, why: u8) {
     s.why = why
     let fine = s.luck
     s.cards = match why {
-        1 => roll_cards(mut s, s.st.cards, fine)
+        1 => roll_cards(mut s, if sworn(s, O_TABLE) { 1u64 } else { s.st.cards }, fine)
         5 => roll_cards(mut s, 3u64, true)
         3 => roll_relics(mut s, 1u64, true)
         4 => roll_relics(mut s, 3u64, false)
@@ -438,7 +439,7 @@ fn answer(mut s: Sim, pick: u8) {
 // ---- experience, health, silver ---------------------------------------------------------------------
 
 pub fn gain_xp(mut s: Sim, v: f32) {
-    s.xp += v * s.st.xp * (if s.moon > 0.0 { 1.5 } else { 1.0 })
+    s.xp += v * s.st.xp * (if s.moon > 0.0 { 1.5 } else { 1.0 }) * (1.0 + 0.05 * fame_rank(s).to_f32())
     while s.xp >= s.xp_next {
         s.xp -= s.xp_next
         s.level += 1u32
@@ -449,6 +450,7 @@ pub fn gain_xp(mut s: Sim, v: f32) {
     }
 }
 pub fn heal(mut s: Sim, n: f32) {
+    if sworn(s, O_MEAD) { return }
     let room = s.st.maxhp - s.hp
     let real = fmin(n, room)
     s.hp += real
@@ -457,7 +459,7 @@ pub fn heal(mut s: Sim, n: f32) {
     if n >= 1.0 && (real > 0.0 || has(s, R_FAFNIR)) { emit(mut s, Ev { k: EV_HEAL, x: s.px, y: s.py, z: s.pz, w: n }) }
 }
 pub fn gain_silver(mut s: Sim, n: u32) {
-    let v = n.to_f32() * s.st.silver * (if s.moon > 0.0 { 1.5 } else { 1.0 }) + s.change
+    let v = n.to_f32() * s.st.silver * (if s.moon > 0.0 { 1.5 } else { 1.0 }) * (1.0 + 0.08 * fame_rank(s).to_f32()) + s.change
     let whole = v.to_u32()
     s.change = v - whole.to_f32()
     s.silver += whole

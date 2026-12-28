@@ -537,7 +537,8 @@ pub fn Sea.worth(q: Sea) -> f32 { (1.0 + 0.2 * q.level.to_f32()) * (1.0 + 0.12 *
 
 fn Sea.hurt(mut q: Sea, d: f32, by: u64) {
     if q.safe > 0.0 || q.mode != SM_SAIL { return }
-    q.hp -= d
+    // Home water forgives. The Edge does not.
+    q.hp -= d * [0.6f32, 0.75, 0.9, 1.0, 1.1][q.n]
     q.safe = 0.7
     q.say(SeaEv { k: SE_HURT, x: q.x, y: q.y, z: q.z, a: d, id: by })
     if q.hp <= 0.0 { q.hp = 0.0; q.mode = SM_SINK; q.die_t = 0.0; q.air = false; q.say(SeaEv { k: SE_DOWN, x: q.x, y: q.y, z: q.z, id: by }) }
@@ -579,7 +580,7 @@ fn Sea.race(mut q: Sea, s: Sim) {
     }
 }
 /// 3 gold, 2 silver, 1 bronze. Gold wants clean landings all the way.
-pub fn race_medal(n: u64, t: f32) -> u64 { let k = [1.0f32, 1.0, 1.0, 1.0, 1.0][n]; if t < 17.5 * k { 3u64 } else if t < 21.0 * k { 2u64 } else if t < 27.0 * k { 1u64 } else { 0u64 } }
+pub fn race_medal(n: u64, t: f32) -> u64 { let k = [1.12f32, 0.95, 1.07, 0.9, 1.15][n]; if t < 17.5 * k { 3u64 } else if t < 21.0 * k { 2u64 } else if t < 27.0 * k { 1u64 } else { 0u64 } }
 
 // ---- trouble ----------------------------------------------------------------------------------------
 
@@ -588,7 +589,7 @@ fn Sea.fight(mut q: Sea, s: Sim) {
     q.spawn_t -= DT * (if home { 0.0 } else { 1.0 })
     let cap = 1u64 + q.level / 2u64 + (if q.n > 1u64 { 1u64 } else { 0u64 })
     if q.spawn_t <= 0.0 && q.warden != 1u8 {
-        q.spawn_t = fmax(17.0 - 1.4 * q.level.to_f32() - q.n.to_f32(), 6.0)
+        q.spawn_t = fmax((if q.n == 0u64 { 25.0 } else { 17.0 }) - 1.4 * q.level.to_f32() - q.n.to_f32(), 6.0)
         if q.foes.len() < cap {
             for _ in 0..12 {
                 let a = q.face + q.rn(-1.6, 1.6)

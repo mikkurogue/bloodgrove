@@ -95,7 +95,7 @@ fn boss_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
             else {
                 f.vx = cos(f.aim) * 23.0
                 f.vz = sin(f.aim) * 23.0
-                if d < f.r + 0.7 && s.py < 2.4 && f.mark == 0u32 { f.mark = 1u32; hurt_hero(mut s, dmg, f.k) }
+                if d < f.r + 0.7 && s.py < 2.4 && f.mark == 0u32 { f.mark = 1u32; strike_hero(mut s, dmg, f.k) }
                 if f.k == K_SURTR && s.tick % 6u64 == 0u64 { pool(mut s, f.x, f.z, 1.6, 4.0, POOL_FIRE, 9.0 * foe_damage(s), true) }
             }
         }
@@ -128,7 +128,7 @@ fn boss_think(mut s: Sim, mut f: Foe, v: f32, dmg: f32, d: f32, a: f32) {
                 f.vz = sin(f.aim) * 26.0
                 let k = clamp(1.0 - f.t / 1.15, 0.0, 1.0)
                 f.y = -4.5 + 8.0 * sin(PI * k)
-                if d < f.r + 0.8 && f.y > -2.0 && std.f32.abs(s.py - f.y) < 3.0 && f.mark == 0u32 { f.mark = 1u32; hurt_hero(mut s, dmg, f.k) }
+                if d < f.r + 0.8 && f.y > -2.0 && std.f32.abs(s.py - f.y) < 3.0 && f.mark == 0u32 { f.mark = 1u32; strike_hero(mut s, dmg, f.k) }
             }
         }
         _ => halt(mut f)

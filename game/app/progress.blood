@@ -59,6 +59,12 @@ pub struct Progress {
     first: u64 = 255u64
     realm: u64 = 0u64
     heat: u64 = 0u64
+    /// Oaths sworn for the next hunt, one bit each.
+    oaths: u64 = 0u64
+    dodges: u64 = 0u64
+    slams: u64 = 0u64
+    /// The highest fame reached.
+    fame: u64 = 0u64
     dye: u64 = 0u64
     taught: u64 = 0u64
     /// What each hero has learned, in mastery points.
@@ -144,8 +150,40 @@ fn quest_now(p: Progress, s: Sim, q: u64) -> f32 {
         QS_GHOST => if s.ghost_down { 1.0 } else { 0.0 }
         QS_PEAK => { let m: u32 = 0u32; for l in s.weapons { if l > m { m = l } }; m.to_f32() }
         QS_STACK => { let m: u32 = 0u32; for l in s.relics { if l > m { m = l } }; m.to_f32() }
-        _ => 0.0
+        QS_DODGE => s.dodges.to_f32()
+        QS_LIFE_DODGE => (p.dodges + s.dodges.to_u64()).to_f32()
+        QS_SLAMS => s.slams.to_f32()
+        QS_SLAM_HIT => s.slam_best.to_f32()
+        QS_SLAM_HIGH => s.slam_high
+        QS_FAME => s.fame_best.to_f32()
+        QS_LEGEND => s.legend
+        QS_SWORN => if s.realm > s.setup.realm && sworn(s, a) { 1.0 } else { 0.0 }
+        QS_OATHS => if s.realm > s.setup.realm { ones(s.setup.oaths.to_u64()).to_f32() } else { 0.0 }
+        QS_WIN_OATHS => if s.mode == .Won { ones(s.setup.oaths.to_u64()).to_f32() } else { 0.0 }
+        _ => sea_now(p, QUEST[q].stat)
     }
+}
+/// The same for what the voyages have brought. These are always totals over a life.
+fn sea_now(p: Progress, stat: u8) -> f32 {
+    let n: u64 = match stat {
+        QS_TALES => ones(p.tales)
+        QS_KNOWN => ones(p.known)
+        QS_ISLES => ones(p.isles)
+        QS_WARDENS => ones(p.wardens)
+        QS_FINDS => p.finds.count { n => n > 0u64 }
+        QS_FIND_TOP => { let m: u64 = 0u64; for f in p.finds { if f > m { m = f } }; m }
+        QS_FIND_SUM => { let m: u64 = 0u64; for f in p.finds { m += f }; m }
+        QS_VOYAGES => p.voyages
+        QS_SAILED => p.sailed / 1000u64
+        QS_CHAIN => p.chain
+        QS_KNOTS => p.knots * 11u64 / 10u64
+        QS_FISH => p.fish.count { g => g > 0u64 }
+        QS_GOLDS => { let m: u64 = 0u64; for i in 0..SEAS { if p.races[i] > 0u64 && race_medal(i, p.races[i].to_f32() / 1000.0) == 3u64 { m += 1u64 } }; m }
+        QS_SUNK => p.sunk
+        QS_YARD => { let m: u64 = 0u64; for y in p.yard { m += y }; m }
+        _ => 0u64
+    }
+    n.to_f32()
 }
 fn quest_reward(mut p: Progress, q: u64) {
     p.done[q] = 1u64
@@ -174,7 +212,15 @@ pub fn check_quests(mut p: Progress, s: Sim) -> Vec<u64> {
     out
 }
 /// Voyages answer their own boasts, when the ship is tied up.
-pub fn sea_quests(mut p: Progress) -> Vec<u64> { let out: Vec<u64> = []; let _ = p.runs; out }
+pub fn sea_quests(mut p: Progress) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for q in 0..QUESTS {
+        if p.done[q] != 0u64 || shelf_of(q) != 5u64 { continue }
+        p.have[q] = sea_now(p, QUEST[q].stat)
+        if p.have[q] >= QUEST[q].need { quest_reward(mut p, q); out.push(q) }
+    }
+    out
+}
 pub fn gift_name(q: u64) -> str {
     let id = QUEST[q].id
     match QUEST[q].gift {
@@ -188,7 +234,7 @@ pub fn gift_name(q: u64) -> str {
 /// Silver carried home: what was found, a little for the slain, more for depth and for a heavier horn.
 pub fn silver_home(s: Sim) -> u64 {
     let base = 9.0 * std.f32.sqrt(s.silver_all.to_f32()) + s.kills.to_f32() * 0.015 + 40.0 * s.jarls.to_f32() + 60.0 * (s.realm - s.setup.realm).to_f32() + (if s.mode == .Won { 300.0 } else { 0.0 })
-    (base * (1.0 + 0.3 * s.setup.heat.to_f32())).to_u64()
+    (base * (1.0 + 0.3 * s.setup.heat.to_f32()) * (1.0 + oath_worth(s.setup.oaths.to_u64()))).to_u64()
 }
 /// Folds a finished run into a life. Returns the quests it completed.
 pub fn bank(mut p: Progress, s: Sim) -> Vec<u64> {
@@ -196,6 +242,9 @@ pub fn bank(mut p: Progress, s: Sim) -> Vec<u64> {
     p.runs += 1u64
     if s.setup.daily { p.daily += 1u64 }
     p.kills += s.kills.to_u64()
+    p.dodges += s.dodges.to_u64()
+    p.slams += s.slams.to_u64()
+    if s.fame_best.to_u64() > p.fame { p.fame = s.fame_best.to_u64() }
     p.secs += s.time.to_u64()
     if s.mode == .Won { p.wins += 1u64 }
     if s.realm.to_u64() > p.deepest { p.deepest = s.realm.to_u64() }
@@ -203,7 +252,7 @@ pub fn bank(mut p: Progress, s: Sim) -> Vec<u64> {
     p.silver += silver_home(s)
     let row0 = s.kills.to_u64() / 25u64 + s.level.to_u64() * 2u64 + s.bosses.to_u64() * 25u64 + (s.realm - s.setup.realm).to_u64() * 60u64 + s.wave.to_u64() * 10u64
     if !s.setup.daily {
-        p.mastery[s.setup.hero.to_u64()] = p.mastery[s.setup.hero.to_u64()] + row0
+        p.mastery[s.setup.hero.to_u64()] = p.mastery[s.setup.hero.to_u64()] + (row0.to_f32() * (1.0 + oath_worth(s.setup.oaths.to_u64()))).to_u64()
         // Whoever fell with something in hand walks the same realm next time.
         if s.ghost_down { p.ghost[0] = 255u64 }
         if s.mode != .Won && s.level > 5u32 {
@@ -246,9 +295,12 @@ pub fn setup_for(p: Progress, seed: u64, daily: bool) -> Setup {
         first: if p.halls[HALL_RACK] > 0u64 && p.first < WEAPONS && bit(p.weapons, p.first) { p.first.to_u8() } else { 255u8 }
         realm: if p.halls[HALL_MOOR] > 0u64 && p.realm <= p.deepest { p.realm.to_u8() } else { 0u8 }
         heat: if p.halls[HALL_HORN] > 0u64 { p.heat.to_u8() } else { 0u8 }
+        oaths: if oaths_open(p) { p.oaths.to_u16() } else { 0u16 }
         rerolls: p.halls[HALL_REROLL].to_u32(), gods: 3u64 + p.halls[HALL_GODS]
     }
 }
+/// The oath ring comes out once a jarl has fallen.
+pub fn oaths_open(p: Progress) -> bool { p.done[16] != 0u64 }
 /// Buys the next rank of something on the longship.
 pub fn buy_hall(mut p: Progress, h: u64) -> bool {
     let r = p.halls[h]
@@ -274,7 +326,8 @@ pub fn save_text(p: Progress) -> str {
     let o = ""
     line(mut o, "bloodgrove", [SAVE_VERSION])
     line(mut o, "life", [p.silver, p.heroes, p.weapons, p.passives, p.relics, p.seen_foes, p.seen_relics, p.seen_evos, p.runs, p.kills, p.secs, p.wins, p.deepest, p.daily, p.taught])
-    line(mut o, "last", [p.hero, p.first, p.realm, p.heat, p.dye])
+    line(mut o, "last", [p.hero, p.first, p.realm, p.heat, p.dye, p.oaths])
+    line(mut o, "skill", [p.dodges, p.slams, p.fame])
     line(mut o, "done", p.done.view_of())
     let have: Vec<u64> = []
     for x in p.have { have.push(milli(x)) }
@@ -342,7 +395,9 @@ pub fn parse_save(text: str) -> Option<Progress> {
             p.realm = if v[2] < REALMS { v[2] } else { 0u64 }
             p.heat = if v[3] <= NOTCHES { v[3] } else { 0u64 }
             p.dye = if v[4] < DYES { v[4] } else { 0u64 }
+            if n > 5u64 { p.oaths = v[5] & ((1u64 << OATHS) - 1u64) }
         }
+        else if w[0] == "skill" && n >= 3u64 { p.dodges = v[0]; p.slams = v[1]; p.fame = v[2] }
         else if w[0] == "done" { fill(mut p.done, v) }
         else if w[0] == "have" { for i in 0..n { if i < p.have.len() { p.have[i] = v[i].to_f32() / 1000.0 } } }
         else if w[0] == "slain" { fill(mut p.slain, v) }

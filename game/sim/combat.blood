@@ -62,7 +62,7 @@ pub fn hurt_foe(mut s: Sim, i: u64, dmg0: f32, ang: f32, src: u8, force: f32) {
     if f.champion || is_big(f.k) { d *= s.st.jotun }
     if f.chill_t > 0.0 { d *= 1.0 + 0.08 * s.st.chill }
     if has(s, R_COIN) { d *= if chance(mut s, 0.5) { 2.6 } else { 0.0 } }
-    let crit = chance(mut s, s.st.crit)
+    let crit = chance(mut s, s.st.crit + (if s.edge_t > 0.0 { 0.5 } else { 0.0 }))
     if crit {
         // Past certainty, luck turns into weight.
         d *= s.st.critx * (1.0 + fmax(s.st.crit - 1.0, 0.0))
@@ -114,6 +114,9 @@ fn fell(mut s: Sim, i: u64, ang: f32, force: f32, src: u8) {
     s.slain[k] = s.slain[k] + 1u32
     s.combo += 1u32
     s.combo_t = 1.5
+    s.fame = fmin(s.fame + 0.05, FAME_STEP * 8.0 - 1.0)
+    if f.rank > 0u8 { renown(mut s, TRICK_PREY, 90.0) } else if f.champion || is_big(f.k) { renown(mut s, TRICK_PREY, 16.0) }
+    if src == SRC_RAM { renown(mut s, TRICK_RAM, 5.0) }
     s.best_combo = if s.combo > s.best_combo { s.combo } else { s.best_combo }
     s.charge += (if s.god_of == GOD_THOR { 2.0 } else { 1.0 }) * (if f.champion || is_big(f.k) { 0.08 } else { 0.0045 }) * (1.0 + s.st.storm)
     if s.st.hunger > 0.0 { s.hunger += 0.0004 * s.st.hunger }

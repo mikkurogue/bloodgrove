@@ -45,7 +45,7 @@ fn chart_ui(mut a: App) {
             coast(mut a.u, o, ox, oy, k, 0.0, if read { ink(0.78, 0.66, 0.4, 1.0) } else { ink(0.45, 0.42, 0.36, 1.0) })
             let ly = oy + o.r * k * 1.25 + 20.0
             a.u.mid(F_BOLD, 20.0, ox, ly, ISLE_NAME[o.id], BONE_C)
-            a.u.mid(F_TEXT, 18.0, ox, ly + 21.0, if read { TALE[o.id].title.clone() } else { "Unread" }, DIM_C)
+            if !read { a.u.mid(F_TEXT, 18.0, ox, ly + 21.0, "Unread", DIM_C) }
         } }
         a.u.text(F_HEAD, 30.0, x + 26.0, 300.0 + 46.0, if open { SEA[i].name.clone() } else { "Here be somebody" }, BONE_C)
         if a.p.races[i] > 0u64 { let t = a.p.races[i].to_f32() / 1000.0; a.u.right(F_BOLD, 22.0, x + cw - 26.0, 344.0, "Hugi's race, ${clock2(t)}", [DIM_C, ink(0.75, 0.5, 0.3, 1.0), ink(0.8, 0.82, 0.88, 1.0), GOLD_C][race_medal(i, t)]) }
@@ -171,7 +171,7 @@ fn hoard_ui(mut a: App) {
                 a.u.edge(96.0, y, 520.0, rh - 4.0, 3.0, if on { ink(0.2, 0.05, 0.05, 0.95) } else { PLATE }, if on { BONE_C } else { EDGE }, 1.2)
                 a.u.text(F_BOLD, 22.0, 116.0, y + 28.0, if have { TALE[i].title.clone() } else { "Unread" }, if have { BONE_C } else { DIM_C.dim(0.6) })
                 a.u.right(F_TEXT, 18.0, 600.0, y + 27.0, SEA[i / 7u64].name, DIM_C.dim(0.8))
-                if bit(a.p.known, i) { a.u.ring(424.0, y + 21.0, 5.0, 0.0, 1.0, GOLD_C) }
+                if bit(a.p.known, i) { a.u.ring(504.0, y + 21.0, 5.0, 0.0, 1.0, GOLD_C) }
             }
             a.u.clip = [0.0; 4]
             let i = a.shelf % TALES
@@ -236,6 +236,7 @@ fn home_ui(mut a: App) {
     else {
         let n = a.q.n
         for o in a.q.isles { if y > top + ph - 60.0 { break }; if bit(a.p.tales, o.id) && a.p.finds[n * 6u64 + o.id % 7u64 % 5u64] > 0u64 { continue }; a.u.text(F_BOLD, 24.0, x3 + 28.0, y, if o.seen { ISLE_NAME[o.id].clone() } else { "An isle nobody has seen" }, BONE_C); a.u.text(F_TEXT, 20.0, x3 + 28.0, y + 25.0, if bit(a.p.tales, o.id) { "It still has something of yours" } else { "Its stone is unread" }, DIM_C); y += 62.0 }
+        if y == top + 100.0 && bit(a.p.wardens, n) { let _ = a.u.wrap(F_TEXT, 24.0, x3 + 28.0, y, w2 - 56.0, "Nothing. Every stone read, every hiding place empty. What is left here is silver, and better versions of what you have.", DIM_C, false) }
         if y < top + ph - 60.0 && !bit(a.p.wardens, n) { a.u.text(F_BOLD, 24.0, x3 + 28.0, y, SEA[n].warden, RED_C.mix(BONE_C, 0.4)); a.u.text(F_TEXT, 20.0, x3 + 28.0, y + 25.0, "Still thinks this is their sea", DIM_C) }
     }
     let ready = a.end_t > 0.6

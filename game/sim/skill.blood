@@ -1,0 +1,95 @@
+namespace bloodgame
+
+// What the player does well, and what it earns. Weapons swing by themselves, so skill lives in the feet: a dash through
+// a blow, a fall turned into a slam, a hill turned into speed. Fame keeps the count, and it does not wait around.
+
+pub const TRICK_DODGE: u64 = 0u64
+pub const TRICK_SLAM: u64 = 1u64
+pub const TRICK_RAM: u64 = 2u64
+pub const TRICK_FLY: u64 = 3u64
+pub const TRICK_HOP: u64 = 4u64
+pub const TRICK_PREY: u64 = 5u64
+pub const FAMES: u64 = 8u64
+pub const FAME: [str; 8] = ["Nobody", "Thrall", "Karl", "Huscarl", "Shieldbreaker", "Jarl", "Hero", "Legend"]
+pub const FAME_STEP: f32 = 100.0
+
+pub fn fame_rank(s: Sim) -> u64 { fmin(s.fame / FAME_STEP, 7.0).to_u64() }
+pub fn sworn(s: Sim, k: u64) -> bool { (s.setup.oaths.to_u64() >> k) & 1u64 == 1u64 }
+
+/// Something worth telling. The same trick again and again is worth less every time.
+pub fn renown(mut s: Sim, trick: u64, v: f32) {
+    let r = fame_rank(s)
+    s.fame = fmin(s.fame + v / (1.0 + s.stale[trick]), FAME_STEP * 8.0 - 1.0)
+    s.stale[trick] = s.stale[trick] + 0.6
+    let n = fame_rank(s)
+    if n <= r { return }
+    if n.to_u32() > s.fame_best { s.fame_best = n.to_u32(); if n == 7u64 { s.bomb += 1u32 } }
+    emit(mut s, Ev { k: EV_FAME, a: n.to_u8(), x: s.px, y: s.py, z: s.pz, v: 1.0 })
+}
+/// Being hit costs more than a rank.
+pub fn disgrace(mut s: Sim) {
+    let r = fame_rank(s)
+    s.fame = fmax(s.fame - 130.0, 0.0)
+    if fame_rank(s) < r { emit(mut s, Ev { k: EV_FAME, a: fame_rank(s).to_u8(), x: s.px, y: s.py, z: s.pz }) }
+}
+fn update_skill(mut s: Sim) {
+    s.dash_w = fmax(s.dash_w - DT, 0.0)
+    s.dash_age += DT
+    s.edge_t = fmax(s.edge_t - DT, 0.0)
+    s.edge_cd = fmax(s.edge_cd - DT, 0.0)
+    for k in 0..6 { s.stale[k] = fmax(s.stale[k] - 0.25 * DT, 0.0) }
+    let r = fame_rank(s)
+    if r == 7u64 { s.legend += DT }
+    s.fame = fmax(s.fame - (2.5 + 2.2 * r.to_f32()) * DT, 0.0)
+    if sworn(s, O_REST) && s.still > 2.0 && s.tick % 30u64 == 0u64 { bleed(mut s, 0.04) }
+    if sworn(s, O_FAME) && s.time > 120.0 && r == 0u64 && s.tick % 60u64 == 0u64 { bleed(mut s, 0.03) }
+}
+/// Losing blood to one's own word: no blow to dodge and nothing to block it.
+fn bleed(mut s: Sim, part: f32) {
+    if s.god { return }
+    s.safe = 0.0
+    let ward = s.ward_up
+    let fame = s.fame
+    s.ward_up = false
+    hurt_hero(mut s, s.st.maxhp * part + s.st.armor, BY_OATH)
+    s.safe = 0.0
+    s.ward_up = ward
+    s.fame = fame
+}
+
+/// A blow somebody could see coming. A dash through it turns it into a gift.
+pub fn strike_hero(mut s: Sim, dmg: f32, by: u8) {
+    if s.dash_w > 0.0 { perfect(mut s); return }
+    hurt_hero(mut s, dmg, by)
+}
+/// Marked ground that lands where the hero stood a moment ago counts as well: that is how people really dodge.
+pub fn near_miss(mut s: Sim, z: Zone) { if s.dash_age < 0.26 && in_zone(z, s.dash_ox, s.dash_oz) { perfect(mut s) } }
+fn perfect(mut s: Sim) {
+    if s.edge_cd > 0.0 || s.mode != .Playing { return }
+    let more = 1.0 + worn(s, T_DODGE)
+    s.edge_cd = 0.7
+    s.edge_t = 2.5 * more
+    s.slow_t = fmax(s.slow_t, 0.65 * more)
+    s.dash_cd = 0.0
+    s.safe = fmax(s.safe, 0.35)
+    s.dodges += 1u32
+    renown(mut s, TRICK_DODGE, 60.0)
+    emit(mut s, Ev { k: EV_PERFECT, x: s.px, y: s.py, z: s.pz })
+}
+
+/// Comes down like a dropped anvil. The higher it starts, the worse it is for whoever is underneath.
+fn slam(mut s: Sim) {
+    let h = clamp(s.slam_h, 1.2, 18.0)
+    let r = (2.8 + 0.32 * h) * fmin(s.st.area, 2.0)
+    let n: u32 = 0u32
+    for i in around(s, s.px, s.pz, r + 2.5) { let f = s.foes[i.to_u64()]; if !hidden(f) && dist2(f.x, f.z, s.px, s.pz) < sq(r + f.r) { n += 1u32 } }
+    s.slams += 1u32
+    if n > s.slam_best { s.slam_best = n }
+    s.slam_high = fmax(s.slam_high, s.slam_h)
+    s.safe = fmax(s.safe, 0.22)
+    if n > 0u32 { renown(mut s, TRICK_SLAM, 10.0 + 4.0 * fmin(n.to_f32(), 12.0) + 3.0 * h) }
+    emit(mut s, Ev { k: EV_SLAM, x: s.px, z: s.pz, v: h, w: r })
+    let x = s.px
+    let z = s.pz
+    blast(mut s, x, z, r, (22.0 + 12.0 * h) * power(s) * (1.0 + worn(s, T_SLAM)), SRC_RAM, 10.0 + h, 1u8)
+}

@@ -62,6 +62,8 @@ pub struct App {
     card_at: u64 = 0u64
     dealt: u32 = 0u32
     fresh: Vec<u64> = []
+    /// Boasts that have been called out as nearly true this run.
+    close: Vec<u64> = []
     gain: u64 = 0u64
     end_t: f32 = 0.0
     banked: bool = false
@@ -96,7 +98,7 @@ pub fn App.go(mut a: App, sc: u64) {
     a.scroll = 0.0
     a.tab = 0u64
     a.bind = 0u64
-    a.u.focus = match sc { SC_HEROES => 200u64 + a.p.hero, SC_TITLE => 100u64, SC_CHART => 500u64 + a.sea_at, SC_HOARD => 600u64, _ => 0u64 }
+    a.u.focus = match sc { SC_HEROES => 200u64 + a.p.hero, SC_TITLE => 100u64, SC_CHART => 500u64 + a.sea_at, SC_HOARD => 600u64, SC_BOASTS => 930u64, SC_OATHS => 1100u64, _ => 0u64 }
     if sc == SC_CHART { let n = a.sea_at; a.pick_sea(n) }
 }
 /// Opens the landing place behind the menus.
@@ -127,6 +129,8 @@ pub fn App.begin(mut a: App, setup: Setup) {
     a.b = Bot {}
     a.go(SC_PLAY)
     a.fresh.clear()
+    a.close.clear()
+    for q in 0..QUESTS { if a.p.have[q] >= QUEST[q].need * 0.85 { a.close.push(q) } }
     a.gain = 0u64
     a.end_t = 0.0
     a.banked = false
@@ -162,6 +166,8 @@ pub fn App.step(mut a: App, inp: Input) needs { engine.Engine } {
     }
     if a.s.tick % 30u64 == 0u64 && a.s.mode == .Playing {
         for q in check_quests(mut a.p, a.s) { a.fresh.push(q); a.snd.flat("boast", 0.8, 0.0); a.v.say(QUEST[q].name, "Boast fulfilled, ${gift_name(q)}", 3.0, rgb(0.95, 0.78, 0.4), false) }
+        // Being told how close it is makes the last stretch the best one.
+        for q in 0..QUESTS { if a.p.done[q] == 0u64 && QUEST[q].need >= 5.0 && a.p.have[q] >= QUEST[q].need * 0.85 && !a.close.contains(q) { a.close.push(q); a.v.say(QUEST[q].line, "Nearly true, ${big_n(a.p.have[q])} of ${big_n(QUEST[q].need)}", 2.4, rgb(0.9, 0.88, 0.82), false); break } }
     }
 }
 
@@ -279,7 +285,7 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     a.cam = cam
     a.f.begin(cam, a.v.t)
     a.f.land = if sea { M_SEABED } else { M_TERRAIN }
-    if sea { draw_sea(mut a.f, mut a.v, a.s, a.q, a.p, dc, a.acc / DT); if a.q.talk == TK_FIND { draw_find(mut a.f, FIND[a.q.talk_id].look, cam.eye.add(cam.fw.scale(3.2)).add(cam.up.scale(0.28)), basis(a.v.yaw + a.u.t * 0.9), 0.62); a.f.light(cam.eye.add(cam.fw.scale(1.6)).add(cam.up.scale(1.3)), 5.0, rgb(1.0, 0.86, 0.66), 6.0) } }
+    if sea { draw_sea(mut a.f, mut a.v, a.s, a.q, a.p, dc, a.acc / DT); if a.q.talk == TK_FIND { a.f.obox(cam.eye.add(cam.fw.scale(4.6)), Basis { fw: cam.fw, up: cam.up, sd: cam.rt }, 0.05, 4.0, 7.0, rgb(0.035, 0.03, 0.03), 0.0, 0.0); draw_find(mut a.f, FIND[a.q.talk_id].look, cam.eye.add(cam.fw.scale(3.0)).add(cam.up.scale(0.42)), basis(a.v.yaw + a.u.t * 0.9), 0.85); a.f.light(cam.eye.add(cam.fw.scale(1.6)).add(cam.up.scale(1.3)).add(cam.rt.scale(0.8)), 6.0, rgb(1.0, 0.86, 0.66), 26.0); a.f.light(cam.eye.add(cam.fw.scale(2.0)).add(cam.up.scale(0.2)).add(cam.rt.scale(-1.4)), 6.0, rgb(0.6, 0.75, 1.0), 9.0) } }
     else if hoard { draw_hoard(mut a.f, a.u, cam, a.p, a.tab, a.shelf, a.v.t) }
     else if a.ashore() { draw_world(mut a.f, mut a.v, a.s, dc, a.acc / DT) } else { draw_hub(mut a.f, a.s, a.v, a.p, a.p.hero, a.screen == SC_HEROES) }
     let e = if sea { sea_env(a.q) } else { env_for(a.s.realm, a.s.rt, a.v.doom) }
@@ -317,6 +323,7 @@ fn App.screens(mut a: App, cam: Cam, dc: Rgb) {
         SC_SEA => a.sea_screen(cam, dc)
         SC_HOARD => hoard_ui(mut a)
         SC_HOME => home_ui(mut a)
+        SC_OATHS => oaths_ui(mut a)
         _ => {
             draw_hud(mut a.u, a.s, a.v, cam, a.p, dc)
             if a.s.mode == .Cards { cards_ui(mut a) } else if !a.bot { a.teach() }

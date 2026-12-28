@@ -261,7 +261,7 @@ pub const SEA: [SeaDef; 5] = [
     SeaDef { name: "The Edge", line: "Past this there is only the Serpent, and how it ends", wise: 34u64, realm: 1u8, swell: 1.55, warden: "Jormungandr", wline: "You have been sailing inside him" }
 ]
 pub const ISLE_NAME: [str; 35] = [
-    "Ymirs Knuckle", "Salt Lick", "Driftwood", "Squirrel Rock", "One Eye", "Windy Tree", "The Guest House"
+    "Ymir's Knuckle", "Salt Lick", "Driftwood", "Squirrel Rock", "One Eye", "Windy Tree", "The Guest House"
     "Ox Head", "Ale Kettle", "Ring Skerry", "Nine Sisters", "Pretty Feet", "The Pouch", "Heatherback"
     "The Altar Isle", "Eight Legs", "The Glove", "Cat Rock", "Apple Holm", "Whetstone", "Bad Verse"
     "Angrboda", "The Promise", "Twig Island", "Gold Roof", "Stumbling", "Snake Hall", "Long Nails"

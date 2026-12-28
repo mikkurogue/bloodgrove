@@ -104,6 +104,9 @@ pub fn refresh(mut s: Sim) {
     t.chill += worn(s, T_CHILL)
     t.bleed += worn(s, T_BLEED)
     t.burn += worn(s, T_BURN)
+    if sworn(s, O_SHIRT) { t.dmg *= 1.5 }
+    if sworn(s, O_BLADE) { t.slots = 1u64 }
+    if sworn(s, O_HURRY) { t.speed *= 1.1 }
     t.dmg = tame(t.dmg)
     s.st = t
     // New health arrives full; lost maximum never kills.
@@ -125,6 +128,7 @@ pub fn power(s: Sim) -> f32 {
     p *= 1.0 + fmin(s.silver.to_f32() * 0.001, 0.6) * relic_n(s, R_HOARD)
     p *= 1.0 + fmin(s.combo.to_f32() * 0.001, 0.6) * relic_n(s, R_TEA)
     p *= 1.0 + 0.03 * fmin((s.combo / 25u32).to_f32(), 8.0) * passive(s, P_FLOW)
+    p *= 1.0 + 0.03 * fame_rank(s).to_f32()
     tame(p)
 }
 
@@ -132,7 +136,7 @@ pub fn power(s: Sim) -> f32 {
 pub fn on_beat(s: Sim) -> bool { s.tick % 120u64 >= 90u64 && s.tick % 120u64 < 104u64 }
 
 /// How much tougher every minute makes them. The build grows by adding, the horde by multiplying: sooner or later it wins.
-pub const HARDER: f32 = 1.29
+pub const HARDER: f32 = 1.36
 
 /// How tough foes are by now: it climbs through the run and compounds with every wave of Ragnarok.
 pub fn foe_health(s: Sim) -> f32 {
@@ -143,7 +147,7 @@ pub fn foe_health(s: Sim) -> f32 {
 }
 pub fn foe_damage(s: Sim) -> f32 { (1.1 + 0.11 * s.time / 60.0) * std.f32.pow(1.08, s.time / 60.0) * (1.0 + 0.12 * s.setup.heat.to_f32()) * (if s.ragnarok { 1.0 + 0.16 * s.wave.to_f32() } else { 1.0 }) }
 pub fn foe_speed(s: Sim) -> f32 {
-    fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.05 } else { 1.0 })
+    fmin(0.92 + 0.012 * s.time / 60.0 + (if s.ragnarok { 0.02 * s.wave.to_f32() } else { 0.0 }), 1.5) * (if s.god_of == GOD_LOKI { 1.05 } else { 1.0 }) * (if sworn(s, O_HURRY) { 1.33 } else { 1.0 })
 }
 pub fn xp_for(level: u32) -> f32 {
     let l = level.to_f32()

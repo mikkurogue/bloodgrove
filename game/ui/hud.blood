@@ -43,17 +43,17 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
     let hp = clamp(s.hp / s.st.maxhp, 0.0, 1.0)
     let low = hp < 0.35
     u.shade(bx, by, bw, 34.0, 4.0, 14.0, 0.5)
-    u.edge(bx, by, bw, 34.0, 4.0, ink(0.05, 0.03, 0.035, 0.9), if low { RED_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 9.0)) } else { EDGE.dim(2.0) }, 1.4)
-    u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * hp, 28.0, ink(0.8, 0.17, 0.13, 1.0), ink(0.55, 0.08, 0.08, 1.0))
+    u.edge(bx, by, bw, 34.0, 4.0, ink(0.05, 0.03, 0.035, 0.9), if low && !sworn(s, O_BLIND) { RED_C.mix(BONE_C, 0.5 + 0.5 * sin(u.t * 9.0)) } else { EDGE.dim(2.0) }, 1.4)
+    u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * (if sworn(s, O_BLIND) { 1.0 } else { hp }), 28.0, ink(0.8, 0.17, 0.13, 1.0), ink(0.55, 0.08, 0.08, 1.0))
     if s.skin > 0.0 { u.fill(bx + 3.0, by + 3.0, (bw - 6.0) * clamp(s.skin / s.st.maxhp, 0.0, 1.0), 7.0, GOLD_C, GOLD_C) }
-    let _ = u.type_at(F_BOLD, 23.0, bx + 14.0, by + 25.0, "${std.f32.ceil(fmax(s.hp, 0.0)).to_u64()} / ${std.f32.ceil(s.st.maxhp).to_u64()}", BONE_C, 1.6)
+    if !sworn(s, O_BLIND) { let _ = u.type_at(F_BOLD, 23.0, bx + 14.0, by + 25.0, "${std.f32.ceil(fmax(s.hp, 0.0)).to_u64()} / ${std.f32.ceil(s.st.maxhp).to_u64()}", BONE_C, 1.6) }
     let lv = "Level ${s.level}"
     let _ = u.type_at(F_BOLD, 23.0, bx + bw - 14.0 - u.width(F_BOLD, 23.0, lv), by + 25.0, lv, BONE_C, 1.6)
     // Dash and thunder sit beside it.
     let dx = bx + bw + 34.0
     let dash = clamp(1.0 - s.dash_cd / DASH_CD, 0.0, 1.0)
     u.ring(dx, by + 17.0, 19.0, 0.0, 1.0, PLATE)
-    u.ring(dx, by + 17.0, 19.0, 0.8, dash, if dash >= 1.0 { BONE_C } else { DIM_C })
+    u.ring(dx, by + 17.0, 19.0, 0.8, dash, if s.edge_t > 0.0 { ICE_C } else if dash >= 1.0 { BONE_C } else { DIM_C })
     u.rune(18u64, dx, by + 17.0, 18.0, 2.0, if dash >= 1.0 { BONE_C } else { DIM_C.dim(0.6) })
     let tx = dx + 56.0
     let ready = s.bomb > 0u32
@@ -98,7 +98,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
     let mid = u.w * 0.5
     let left = if s.ragnarok { s.rt } else { fmax(RAGNAROK_AT - s.rt, 0.0) }
     let what = if s.ragnarok { "RAGNAROK ${roman(s.wave.to_u64())}" } else if s.boss_down { "THE BRIDGE IS OPEN" } else if s.boss_up { "THE GUARDIAN IS AWAKE" } else { "UNTIL RAGNAROK" }
-    u.rim(F_HEAD, 50.0, mid, 66.0, clock(left), if s.ragnarok { ink(1.0, 0.36, 0.28, 1.0) } else { BONE_C })
+    u.rim(F_HEAD, 50.0, mid, 66.0, if sworn(s, O_BLIND) { "" } else { clock(left) }, if s.ragnarok { ink(1.0, 0.36, 0.28, 1.0) } else { BONE_C })
     u.rim(F_BOLD, 17.0, mid, 88.0, what, if s.ragnarok { ink(1.0, 0.36, 0.28, 0.9) } else { BONE_C.dim(0.75) })
     if s.moon > 0.0 { let mw = 180.0 * s.moon / MOON_LEN; u.fill(mid - mw * 0.5, 96.0, mw, 4.0, RED_C, RED_C) }
     // Jarls and guardians get a proper bar.
@@ -117,7 +117,7 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
     let map_r: f32 = 92.0
     let cx = u.w - 40.0 - map_r
     let cy: f32 = 46.0 + map_r
-    draw_map(mut u, s, v, p, cx, cy, map_r, danger)
+    if !sworn(s, O_BLIND) { draw_map(mut u, s, v, p, cx, cy, map_r, danger) }
     let ty = cy + map_r + 38.0
     let kn = big_n(s.kills.to_f32())
     let _ = u.type_at(F_HEAD, 34.0, u.w - 40.0 - u.width(F_HEAD, 34.0, kn), ty, kn, BONE_C, 2.0)
@@ -133,7 +133,23 @@ pub fn draw_hud(mut u: Ui, s: Sim, v: View, c: Cam, p: Progress, danger: Rgb) {
         u.fill(u.w - 150.0, ty + 114.0, 110.0, 4.0, BLACK_C.dim(0.6), BLACK_C.dim(0.6))
         u.fill(u.w - 40.0 - 110.0 * k, ty + 114.0, 110.0 * k, 4.0, GOLD_C, GOLD_C)
     }
-    if p.halls[HALL_LEDGER] > 0u64 { draw_ledger(mut u, s, u.w - 300.0, ty + 150.0, 260.0) }
+    // Fame: earned by good footwork, gone when you stop.
+    let fr = fame_rank(s)
+    if s.fame > 12.0 {
+        let c = [DIM_C, BONE_C, BONE_C, ink(1.0, 0.9, 0.7, 1.0), GOLD_C, GOLD_C, ink(1.0, 0.62, 0.3, 1.0), ink(1.0, 0.42, 0.26, 1.0)][fr]
+        let size = 30.0 + 2.0 * fr.to_f32() + 14.0 * v.famed
+        let n = if fr == 0u64 { "Unknown" } else { FAME[fr].clone() }
+        let _ = u.type_at(F_HEAD, size, u.w - 40.0 - u.width(F_HEAD, size, n), ty + 164.0, n, c, 2.2)
+        u.fill(u.w - 210.0, ty + 176.0, 170.0, 6.0, BLACK_C.dim(0.65), BLACK_C.dim(0.65))
+        let k = clamp((s.fame - fr.to_f32() * FAME_STEP) / FAME_STEP, 0.0, 1.0)
+        u.fill(u.w - 40.0 - 170.0 * k, ty + 176.0, 170.0 * k, 6.0, c, c)
+    }
+    if v.word_t < 0.95 {
+        let (x, y, ok) = project(u, c, v3(s.px, v.hero_y + 2.9, s.pz))
+        let pop = 1.0 + 0.5 * (1.0 - smooth(0.0, 0.16, v.word_t))
+        if ok { u.rim(F_HEAD, 42.0 * pop, x, y - 26.0 * v.word_t, v.word, ink(v.word_c.r, v.word_c.g, v.word_c.b, 1.0 - smooth(0.6, 0.95, v.word_t))) }
+    }
+    if p.halls[HALL_LEDGER] > 0u64 { draw_ledger(mut u, s, u.w - 300.0, ty + 226.0, 260.0) }
 
     // Arrows to what matters and is out of sight.
     for a in s.sites { if a.k == SITE_GATE && (s.boss_down || (s.rt > 300.0 && !s.boss_up)) { point_to(mut u, s, c, a.x, a.z, if s.boss_down { ink(0.8, 0.72, 1.0, 1.0) } else { ink(0.6, 0.55, 0.75, 1.0) }, 22u64) } }
@@ -247,6 +263,8 @@ pub fn lesson(s: Sim, p: Progress, pad: bool) -> (u64, str) {
     if !bit(t, 4u64) && s.zones.len() > 0u64 { return (4u64, "Marked ground is about to be hit. Be somewhere else") }
     if !bit(t, 5u64) && s.time > 45.0 { return (5u64, if pad { "X to dash. Nothing can touch you while you do" } else { "Shift to dash. Nothing can touch you while you do" }) }
     if !bit(t, 6u64) && s.time > 60.0 && s.bomb > 0u32 && s.foes.len() > 24u64 { return (6u64, if pad { "Right trigger calls the thunder. You have one strike. Kills charge another" } else { "E calls the thunder. You have one strike. Kills charge another" }) }
+    if !bit(t, 8u64) && s.time > 75.0 && s.py > 1.4 { return (8u64, if pad { "Left trigger in the air to come down hard. Higher is worse, for them" } else { "Ctrl in the air to come down hard. Higher is worse, for them" }) }
+    if !bit(t, 9u64) && s.time > 95.0 && s.zones.len() > 0u64 { return (9u64, "Dash at the last moment, as the blow lands. Time slows and the dash comes back") }
     if !bit(t, 7u64) && s.rt > 330.0 { return (7u64, "The gate is stirring. Beat its guardian and the bridge opens") }
     (99u64, "")
 }
@@ -260,6 +278,8 @@ pub fn learned(s: Sim, k: u64, shown: f32) -> bool {
         4 => shown > 6.0
         5 => s.dash_t > 0.0 || shown > 12.0
         6 => s.bomb == 0u32 || shown > 14.0
+        8 => s.slams > 0u32 || shown > 9.0
+        9 => s.dodges > 0u32 || shown > 9.0
         _ => shown > 8.0
     }
 }

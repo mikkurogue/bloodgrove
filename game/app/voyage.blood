@@ -88,6 +88,10 @@ pub fn sea_bot(q: Sea, s: Sim) -> Input {
     let to = Pt { x: 0.0, z: 0.0 }
     let best: f32 = 1.0e9
     for o in q.isles { let d = dist2(o.x, o.z, q.x, q.z); if d < best && d > 3600.0 && !bit(q.tales, o.id) { best = d; to = Pt { x: o.x, z: o.z } } }
+    sea_steer(q, s, to)
+}
+/// Makes for a place, around whatever is in the way, using the waves.
+pub fn sea_steer(q: Sea, s: Sim, to: Pt) -> Input {
     let a = atan2(to.z - q.z, to.x - q.x)
     // Feel ahead for rock.
     for k in 0..10 {

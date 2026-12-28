@@ -1,0 +1,52 @@
+namespace bloodgame
+
+test "every stone has a tale, a source and one right answer" {
+    for i in 0..TALES {
+        let t = TALE[i].clone()
+        assert t.title != "" && t.src != "" && t.text.len() > 60u64 && t.ask != ""
+        assert t.yes != t.no1 && t.yes != t.no2 && t.no1 != t.no2
+    }
+    for i in 0..FINDS { assert FIND[i].name != "" && find_line(i, 1u64) != "" }
+}
+test "what was read stays read and a first treasure survives the wreck" {
+    let p = new_progress()
+    let q = Sea { n: 1u64 }
+    q.tales = 6u64
+    q.known = 2u64
+    q.haul.push(3u64)
+    q.kept = 0.0
+    let got = bank_voyage(mut p, q)
+    assert p.tales == 6u64 && p.known == 2u64 && p.voyages == 1u64
+    assert got.contains(3u64) && p.finds[3] == 1u64
+    let _ = bank_voyage(mut p, q)
+    assert p.finds[3] == 1u64
+    q.kept = 1.0
+    for _ in 0..9 { let _ = bank_voyage(mut p, q) }
+    assert p.finds[3] == FIND_MAX
+}
+test "the shipyard and the sea answer their boasts once" {
+    let p = new_progress()
+    assert !buy_yard(mut p, 0u64)
+    p.tales = 1u64
+    p.voyages = 1u64
+    let silver = p.silver
+    let won = sea_quests(mut p)
+    assert won.len() == 2u64 && p.silver > silver
+    assert sea_quests(mut p).len() == 0u64
+}
+test "a save keeps the hoard, the oaths and the feet" {
+    let p = new_progress()
+    p.tales = 5u64
+    p.known = 4u64
+    p.finds[7] = 3u64
+    p.worn.push(7u64)
+    p.yard[2] = 4u64
+    p.fish[1] = 5200u64
+    p.races[0] = 16500u64
+    p.oaths = 9u64
+    p.dodges = 77u64
+    if parse_save(save_text(p)) is .Some(q) {
+        assert q.tales == 5u64 && q.known == 4u64 && q.finds[7] == 3u64 && q.worn[0] == 7u64
+        assert q.yard[2] == 4u64 && q.fish[1] == 5200u64 && q.races[0] == 16500u64 && q.oaths == 9u64 && q.dodges == 77u64
+    } else { assert false }
+}

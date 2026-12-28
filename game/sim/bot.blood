@@ -55,7 +55,7 @@ pub fn bot_think(s: Sim, mut b: Bot) -> Input {
         mz: if rest { 0.0 } else { sin(ba) }
         jump: s.ground && (wave || best < -9.0)
         hold: true
-        slide: !rest && s.ground && hyp(s.vx, s.vz) > 9.0 && best > 0.0 && near > 12.0
+        slide: (!s.ground && !s.slide && s.py > 1.3 && packed > 4u64) || !rest && s.ground && hyp(s.vx, s.vz) > 9.0 && best > 0.0 && near > 12.0
         dash: best < -4.0
         power: packed > 24u64 || (s.hp < s.st.maxhp * 0.35 && packed > 6u64) || (boss && s.bomb > 2u32)
     }

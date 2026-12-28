@@ -37,7 +37,7 @@ fn title_ui(mut a: App) {
         102 => "Everyone gets the same hunt today, with $who. Everything is unlocked for it."
         103 => "${a.p.silver} silver to spend on new choices."
         104 => "${a.p.finds.count { n => n > 0u64 }} of 30 treasures found. Wear three into a hunt."
-        105 => "${a.p.done.count { q => q != 0u64 }} of ${QUESTS} done."
+        105 => { let n = a.p.done.count { q => q != 0u64 }; let (_, called) = TITLE[title_of(n)].clone(); "${called}. $n of ${QUESTS} boasts are true." }
         _ => if a.p.runs > 0u64 { "${a.p.runs} hunts, ${big_n(a.p.kills.to_f32())} slain, ${a.p.wins} bridges crossed." } else { "" }
     }
     a.u.text(F_TEXT, 23.0, x, h - 92.0, note, DIM_C)
@@ -112,11 +112,13 @@ fn heroes_ui(mut a: App) {
     if a.p.halls[HALL_HORN] > 0u64 { rows.push(1u64) }
     if a.p.halls[HALL_DYE] > 0u64 { rows.push(2u64) }
     if a.p.halls[HALL_MOOR] > 0u64 && a.p.deepest > 0u64 { rows.push(3u64) }
+    if oaths_open(a.p) { rows.push(4u64) }
     for q in rows {
         let (name, val) = match q {
             0 => ("First weapon", if a.p.first < WEAPONS { WEAPON[a.p.first].name.clone() } else { "Their own" })
             1 => ("Heavy Horn", if a.p.heat == 0u64 { "Silent" } else { "${a.p.heat} of ${NOTCHES}, +${a.p.heat * 30u64}% silver" })
             2 => ("Cloak", DYE_NAME[a.p.dye].clone())
+            4 => ("Oaths", if a.p.oaths == 0u64 { "None sworn" } else { "${ones(a.p.oaths)} sworn, +${pct(oath_worth(a.p.oaths))}" })
             _ => ("Landing in", REALM[a.p.realm].name.clone())
         }
         let k = a.row(220u64 + q, rx, ry, 430.0, name, val)
@@ -125,9 +127,20 @@ fn heroes_ui(mut a: App) {
         match q {
             0 => { let n = if a.p.first < WEAPONS { a.p.first + 1u64 } else { 0u64 }; for _ in 0..14 { n = if k > 0i32 { (n + 1u64) % 14u64 } else { (n + 13u64) % 14u64 }; if n == 0u64 || bit(a.p.weapons, n - 1u64) { break } }; a.p.first = if n == 0u64 { 255u64 } else { n - 1u64 } }
             1 => a.p.heat = if k > 0i32 { (a.p.heat + 1u64) % (NOTCHES + 1u64) } else { (a.p.heat + NOTCHES) % (NOTCHES + 1u64) }
+            4 => { a.go(SC_OATHS); return }
             2 => a.p.dye = if k > 0i32 { (a.p.dye + 1u64) % DYES } else { (a.p.dye + DYES - 1u64) % DYES }
             _ => { let m = a.p.deepest + 1u64; a.p.realm = if k > 0i32 { (a.p.realm + 1u64) % m } else { (a.p.realm + m - 1u64) % m } }
         }
+    }
+    // Three reasons to go.
+    ry += 14.0
+    a.u.plate(rx, ry, 430.0, 226.0, PLATE, EDGE)
+    a.u.text(F_HEAD, 28.0, rx + 22.0, ry + 40.0, "Within reach", GOLD_C)
+    for q in near_boasts(a.p, 3u64) {
+        a.u.text(F_BOLD, 20.0, rx + 22.0, ry + 74.0, QUEST[q].line, BONE_C)
+        a.u.fill(rx + 22.0, ry + 84.0, 386.0, 5.0, BLACK_C.dim(0.6), BLACK_C.dim(0.6))
+        a.u.fill(rx + 22.0, ry + 84.0, 386.0 * boast_part(a.p, q), 5.0, RED_C, RED_C)
+        ry += 52.0
     }
     let x = a.u.hint(90.0, if a.u.pad { "A" } else { "Enter" }, if have { "Go ashore" } else { "Not yet" })
     let _ = a.u.hint(x, if a.u.pad { "B" } else { "Esc" }, "Back")
@@ -185,39 +198,6 @@ fn App.follow(mut a: App, first: u64, n: u64, rh: f32, view: f32) {
     }
     a.scroll = clamp(a.scroll - a.pad.wheel * rh * 1.5, 0.0, fmax(n.to_f32() * rh - view, 0.0))
 }
-fn boasts_ui(mut a: App) {
-    let done = a.p.done.count { q => q != 0u64 }
-    a.u.header("Boasts", "$done of ${QUESTS}. Each one is true, or will be.")
-    let top: f32 = 226.0
-    let rh: f32 = 62.0
-    let view = a.u.h - top - 90.0
-    let order: Vec<u64> = []
-    for q in 0..QUESTS { if a.p.done[q] == 0u64 { order.push(q) } }
-    for q in 0..QUESTS { if a.p.done[q] != 0u64 { order.push(q) } }
-    a.follow(1000u64, QUESTS, rh, view)
-    let w = a.u.w - 192.0
-    a.u.clip = [0.0, top, a.u.w, view]
-    for i in 0..QUESTS {
-        let q = order[i]
-        let y = top + i.to_f32() * rh - a.scroll
-        if y < top - rh * 2.0 || y > top + view + rh { continue }
-        let ok = a.p.done[q] != 0u64
-        let (on, _) = a.u.spot(1000u64 + i, 96.0, y, w, rh - 8.0)
-        a.u.edge(96.0, y, w, rh - 8.0, 3.0, if on { ink(0.15, 0.14, 0.15, 0.96) } else { PLATE }, if on { BONE_C.dim(0.7) } else { EDGE }, 1.2)
-        let part = clamp(a.p.have[q] / QUEST[q].need, 0.0, 1.0)
-        if !ok { a.u.fill(97.0, y + rh - 13.0, (w - 2.0) * part, 4.0, RED_C, RED_C) }
-        a.u.text(F_BOLD, 24.0, 120.0, y + 35.0, QUEST[q].name, if ok { GOLD_C } else { BONE_C })
-        a.u.text(F_TEXT, 23.0, 440.0, y + 35.0, QUEST[q].line, if ok { DIM_C } else { BONE_C.dim(0.85) })
-        let kind = match QUEST[q].gift { GIFT_HERO => "Hero", GIFT_WEAPON => "Weapon", GIFT_PASSIVE => "Gift", GIFT_RELIC => "Relic", _ => "" }
-        a.u.right(F_BOLD, 22.0, 96.0 + w - 24.0, y + 35.0, if ok || QUEST[q].gift != GIFT_HERO { gift_name(q) } else { "Someone new" }, if ok { GOLD_C.dim(0.8) } else { BONE_C })
-        if kind != "" { a.u.right(F_TEXT, 19.0, 96.0 + w - 300.0, y + 35.0, kind, DIM_C) }
-        if !ok && QUEST[q].need > 1.0 { a.u.right(F_TEXT, 21.0, 96.0 + w - 380.0, y + 35.0, "${big_n(a.p.have[q])} / ${big_n(QUEST[q].need)}", DIM_C) }
-    }
-    a.u.clip = [0.0; 4]
-    let _ = a.u.hint(96.0, if a.u.pad { "B" } else { "Esc" }, "Back")
-    if a.back { a.go(SC_TITLE) }
-}
-
 fn App.tabs(mut a: App, names: [str], y: f32) {
     let x: f32 = 96.0
     for i in 0..names.len() {

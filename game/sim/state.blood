@@ -233,6 +233,9 @@ pub const EV_SLIDE: u8 = 33u8
 pub const EV_GATE: u8 = 34u8
 pub const EV_FREEZE: u8 = 35u8
 pub const EV_MOON: u8 = 37u8     // a 1 rises 0 sets
+pub const EV_PERFECT: u8 = 38u8
+pub const EV_SLAM: u8 = 39u8     // v height, w radius
+pub const EV_FAME: u8 = 40u8     // a the new rank, v 1 up 0 down
 pub const EV_SAY: u8 = 36u8      // a line for the banner, see `say_text`
 
 /// Whoever died on the last hunt, still out there with something of yours.
@@ -241,7 +244,7 @@ pub struct Ghost { hero: u8 = 255u8, relic: u8 = 0u8, level: u16 = 0u16, realm: 
 
 /// What the player brings to a run: chosen hero, seed, and what has been unlocked.
 @derive(Copy)
-pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = ALL_WEAPONS, passives: u64 = ALL_PASSIVES, relics: u64 = ALL_RELICS, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64, hall: [u8; 28] = [0u8; 28], mastery: u8 = 0u8, ghost: Ghost = Ghost {}, worn: [u8; 3] = [255u8; 3], worn_n: [u8; 3] = [0u8; 3] }
+pub struct Setup { seed: u64 = 1u64, hero: u8 = 0u8, weapons: u64 = ALL_WEAPONS, passives: u64 = ALL_PASSIVES, relics: u64 = ALL_RELICS, daily: bool = false, first: u8 = 255u8, realm: u8 = 0u8, heat: u8 = 0u8, rerolls: u32 = 0u32, gods: u64 = 3u64, hall: [u8; 28] = [0u8; 28], mastery: u8 = 0u8, ghost: Ghost = Ghost {}, worn: [u8; 3] = [255u8; 3], worn_n: [u8; 3] = [0u8; 3], oaths: u16 = 0u16 }
 
 /// The hero's strength after every passive, blessing, relic and god has had its say.
 @derive(Copy)
@@ -321,6 +324,20 @@ pub struct Sim {
     dash_cd: f32 = 0.0
     dash_x: f32 = 0.0
     dash_z: f32 = 0.0
+    /// The part of a dash that beats a blow, where it began and how long ago.
+    dash_w: f32 = 0.0
+    dash_ox: f32 = 0.0
+    dash_oz: f32 = 0.0
+    dash_age: f32 = 9.0
+    /// After a perfect dodge every blow is keener.
+    edge_t: f32 = 0.0
+    edge_cd: f32 = 0.0
+    /// The shield key was already down last tick; coming down on purpose, and from how high.
+    pressed: bool = false
+    slam: bool = false
+    slam_h: f32 = 0.0
+    fame: f32 = 0.0
+    stale: [f32; 6] = [0.0; 6]
     stride: f32 = 0.0
     still: f32 = 0.0
     chill: f32 = 0.0
@@ -436,6 +453,14 @@ pub struct Sim {
     trades: u32 = 0u32
     evolutions: u32 = 0u32
     unhurt_best: f32 = 0.0
+    dodges: u32 = 0u32
+    slams: u32 = 0u32
+    /// Most foes under one slam, and the highest one.
+    slam_best: u32 = 0u32
+    slam_high: f32 = 0.0
+    fame_best: u32 = 0u32
+    /// Seconds spent as a legend.
+    legend: f32 = 0.0
     silver_all: u32 = 0u32
 
     // the world

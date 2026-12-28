@@ -43,7 +43,7 @@ pub fn crowd(s: Sim) -> f32 {
     if s.stress > 0u64 { return s.stress.to_f32() }
     if s.ragnarok { return fmin(150.0 + 32.0 * s.wave.to_f32(), 470.0) }
     let m = s.rt / 60.0
-    let base = (18.0 + 21.0 * m + 1.6 * m * m + 30.0 * s.realm.to_f32()) * s.st.horde * (1.0 + 0.05 * s.setup.heat.to_f32()) * (if s.moon > 0.0 { 1.7 } else { 1.0 })
+    let base = (18.0 + 21.0 * m + 1.6 * m * m + 30.0 * s.realm.to_f32()) * s.st.horde * (1.0 + 0.05 * s.setup.heat.to_f32()) * (if s.moon > 0.0 { 1.7 } else { 1.0 }) * (if sworn(s, O_CROWD) { 1.5 } else { 1.0 })
     fmin(base, 400.0) * (if s.boss_up { 0.55 } else { 1.0 })
 }
 
@@ -123,7 +123,7 @@ fn direct(mut s: Sim) {
 fn rise(mut s: Sim) {
     if s.stress > 0u64 { return }
     if s.moon > 0.0 {
-        s.moon -= DT
+        if !sworn(s, O_MOON) { s.moon -= DT }
         if s.moon <= 0.0 { s.moon = 0.0; emit(mut s, Ev { k: EV_MOON }) }
     } else if s.time >= s.moon_at && !s.boss_up {
         s.moon = MOON_LEN
@@ -159,7 +159,7 @@ fn pack(mut s: Sim) {
     let roll = s.rng.below(100u64)
     if s.foes.len() + 24u64 > MAX_FOES { return }
     if roll < 26u64 && s.time > 60.0 {
-        champion(mut s)
+        for _ in 0..(if sworn(s, O_KINGS) { 3u64 } else { 1u64 }) { champion(mut s) }
         emit(mut s, Ev { k: EV_SAY, a: SAY_CHAMPION })
         return
     }

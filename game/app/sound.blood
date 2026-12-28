@@ -113,6 +113,9 @@ pub fn Snd.hear(mut q: Snd, s: Sim) needs { engine.Engine } {
             EV_JUMP => { let hop = 1.0 + 0.05 * fmin(s.hops.to_f32(), 8.0); q.cue("jump", if e.a == 1u8 { 0.8 } else { 0.6 }, 0.75, 0.75, hop * (if e.a == 1u8 { 1.25 } else { 1.0 })) }
             EV_LAND => q.flat("land", clamp(e.v * 0.06, 0.2, 1.0), 0.1)
             EV_DASH => q.flat("dash", 0.75, 0.08)
+            EV_PERFECT => { q.cue("say", 0.8, 0.75, 0.75, 1.5); q.flat("block", 0.9, 0.0); q.duck = fmax(q.duck, 0.5) }
+            EV_SLAM => { q.flat("boom", clamp(0.45 + e.v * 0.05, 0.4, 1.0), 0.08); q.flat("land", 0.9, 0.05) }
+            EV_FAME => if e.v > 0.5 { if e.a == 7u8 { q.flat("evolve", 0.9, 0.0); q.duck = 1.0 } else { q.cue("level", 0.4, 0.75, 0.75, 0.8 + 0.07 * e.a.to_f32()) } } else { q.cue("say", 0.35, 0.75, 0.75, 0.6) }
             EV_STEP => q.flat(match s.realm { 0 => "stepgrass", 1 => "stepsnow", _ => "stepstone" }, 0.8, 0.12)
             EV_SLIDE => q.flat("slide", 0.7, 0.08)
             EV_XP => { q.chain = if q.chain_t > 0.0 { fmin(q.chain + 1.0, 21.0) } else { 0.0 }; q.chain_t = 0.55; let step = [0.0f32, 2.0, 4.0, 7.0, 9.0][(q.chain.to_u64()) % 5u64] + 12.0 * std.f32.floor(q.chain / 5.0) * 0.5; q.cue("xp", 0.5, 0.75, 0.75, std.f32.pow(2.0, step / 12.0) * 0.8) }

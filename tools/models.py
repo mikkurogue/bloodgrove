@@ -1724,12 +1724,12 @@ def _(p):
 def _(p):
     """A picture stone like the ones on Gotland: foot at zero, 2.7 high, carved side along x."""
     s = p((0.6, 0.6, 0.6), STONE, k=0.05, tris=1.7, rough=0.035, freq=4, wear=0.4, vary=0.18)
-    s.box((0, 0.85, 0), (0.13, 1.0, 0.56), 0.06).ell((0, 2.05, 0), (0.14, 0.66, 0.78)).box((0, 1.72, 0), (0.13, 0.12, 0.66), 0.05)
+    s.box((0, 0.85, 0), (0.13, 1.0, 0.56), 0.05).cyl((-0.13, 2.05, 0), (0.13, 2.05, 0), 0.72, 0.72, 0.05).box((0, 1.6, 0), (0.13, 0.12, 0.6), 0.05)
     for i in range(6):
         a = i * math.tau / 6
         s.ell((math.cos(a) * 0.5, 0.02, math.sin(a) * 0.75), (0.26, 0.17, 0.22), (0, a * 57, 0))
-    r = p((0.62, 0.13, 0.09), STONE, k=0.006, tris=1.2, cell=0.016, wear=0.6, vary=0.25)
-    x = 0.135
+    r = p((0.72, 0.12, 0.08), STONE, k=0.006, tris=1.6, cell=0.016, wear=0.6, vary=0.25)
+    x = 0.16
     # The rider with eight legs under him, and the ship below.
     r.line([(x, 2.2, -0.34), (x, 2.24, 0.0), (x, 2.2, 0.26), (x, 2.36, 0.4), (x, 2.33, 0.52)], [0.05, 0.075, 0.07, 0.045, 0.03])
     for i in range(8):

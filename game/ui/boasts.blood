@@ -1,0 +1,111 @@
+namespace bloodgame
+
+// The boast hall and the oath ring: what there is to chase, and what you can promise to make it harder.
+
+pub const SC_OATHS: u64 = 13u64
+
+fn boast_part(p: Progress, q: u64) -> f32 { clamp(p.have[q] / QUEST[q].need, 0.0, 1.0) }
+/// Open boasts first, the nearly true ones on top.
+fn boast_key(p: Progress, q: u64) -> u64 { if p.done[q] != 0u64 { 0u64 } else { 1u64 + (boast_part(p, q) * 100000.0).to_u64() } }
+/// The open boasts that are closest to being true.
+pub fn near_boasts(p: Progress, n: u64) -> Vec<u64> {
+    let v: Vec<u64> = []
+    for q in 0..QUESTS { if p.done[q] == 0u64 && QUEST[q].stat != QS_MASTERY { v.push(q) } }
+    v.sort_by { x, y => boast_key(p, y).cmp(boast_key(p, x)) }
+    v.truncate(n)
+    v
+}
+
+fn boasts_ui(mut a: App) {
+    let done = a.p.done.count { q => q != 0u64 }
+    let t = title_of(done)
+    let (_, called) = TITLE[t].clone()
+    let sub = if t + 1u64 < TITLES { let (need, next) = TITLE[t + 1u64].clone(); "$done of ${QUESTS} are true. ${need - done} more and you are ${next}." } else { "All of them are true. Somebody should write this down." }
+    a.u.header(called, sub)
+    let top: f32 = 226.0
+    let view = a.u.h - top - 90.0
+    // The shelves down the left.
+    let lw: f32 = 330.0
+    for i in 0..SHELVES + 1u64 {
+        let y = top + i.to_f32() * 74.0
+        let (on, hit) = a.u.spot(930u64 + i, 96.0, y, lw, 64.0)
+        if hit || (on && !a.u.moved && a.tab != i) { a.tab = i; a.scroll = 0.0 }
+        let me = a.tab == i
+        a.u.edge(96.0, y, lw, 64.0, 3.0, if me { ink(0.2, 0.05, 0.05, 0.95) } else { PLATE }, if on || me { BONE_C.dim(0.8) } else { EDGE }, 1.2)
+        if i == 0u64 { a.u.text(F_BOLD, 26.0, 116.0, y + 40.0, "Within reach", BONE_C); continue }
+        let all: u64 = 0u64
+        let got: u64 = 0u64
+        for q in 0..QUESTS { if shelf_of(q) == i - 1u64 { all += 1u64; if a.p.done[q] != 0u64 { got += 1u64 } } }
+        a.u.text(F_BOLD, 26.0, 116.0, y + 36.0, SHELF_NAME[i - 1u64], BONE_C)
+        a.u.right(F_BOLD, 21.0, 96.0 + lw - 18.0, y + 35.0, "$got / $all", if got == all { GOLD_C } else { DIM_C })
+        a.u.fill(116.0, y + 49.0, lw - 40.0, 4.0, BLACK_C.dim(0.6), BLACK_C.dim(0.6))
+        a.u.fill(116.0, y + 49.0, (lw - 40.0) * got.to_f32() / all.to_f32(), 4.0, GOLD_C, GOLD_C)
+    }
+    let list: Vec<u64> = []
+    if a.tab == 0u64 { for q in near_boasts(a.p, 15u64) { list.push(q) } } else {
+        for q in 0..QUESTS { if shelf_of(q) == a.tab - 1u64 { list.push(q) } }
+        list.sort_by { x, y => boast_key(a.p, y).cmp(boast_key(a.p, x)) }
+    }
+    let x0 = 96.0 + lw + 24.0
+    let gap: f32 = 12.0
+    let cw = (a.u.w - 96.0 - x0 - gap * 2.0) / 3.0
+    let rh: f32 = 134.0
+    let first: u64 = 1000u64
+    let rows = (list.len() + 2u64) / 3u64
+    let turned = a.u.focus != a.seen
+    a.seen = a.u.focus
+    if turned && !a.u.moved && a.u.focus >= first && a.u.focus < first + list.len() {
+        let y = ((a.u.focus - first) / 3u64).to_f32() * rh
+        if y < a.scroll { a.scroll = y }
+        if y + rh > a.scroll + view { a.scroll = y + rh - view }
+    }
+    a.scroll = clamp(a.scroll - a.pad.wheel * rh, 0.0, fmax(rows.to_f32() * rh - view, 0.0))
+    a.u.clip = [0.0, top, a.u.w, view]
+    for i in 0..list.len() {
+        let q = list[i]
+        let x = x0 + (i % 3u64).to_f32() * (cw + gap)
+        let y = top + (i / 3u64).to_f32() * rh - a.scroll
+        if y < top - rh || y > top + view { continue }
+        let ok = a.p.done[q] != 0u64
+        let (on, _) = a.u.spot(first + i, x, y, cw, rh - gap)
+        a.u.edge(x, y, cw, rh - gap, 3.0, if on { ink(0.15, 0.14, 0.15, 0.96) } else { PLATE }, if ok { GOLD_C.dim(0.55) } else if on { BONE_C.dim(0.8) } else { EDGE }, 1.3)
+        a.u.text(F_BOLD, 24.0, x + 18.0, y + 34.0, QUEST[q].name, if ok { GOLD_C } else { BONE_C })
+        let _ = a.u.wrap(F_TEXT, 20.0, x + 18.0, y + 61.0, cw - 36.0, QUEST[q].line, if ok { DIM_C } else { BONE_C.dim(0.82) }, false)
+        a.u.text(F_BOLD, 19.0, x + 18.0, y + rh - 32.0, if ok || QUEST[q].gift != GIFT_HERO { gift_name(q) } else { "Someone new" }, if QUEST[q].gift == GIFT_SILVER { DIM_C } else { ICE_C })
+        if ok { a.u.right(F_BOLD, 19.0, x + cw - 18.0, y + rh - 32.0, "True", GOLD_C) }
+        else {
+            if QUEST[q].need > 1.0 { a.u.right(F_TEXT, 19.0, x + cw - 18.0, y + rh - 32.0, "${big_n(a.p.have[q])} / ${big_n(QUEST[q].need)}", DIM_C) }
+            a.u.fill(x + 1.0, y + rh - gap - 5.0, (cw - 2.0) * boast_part(a.p, q), 4.0, RED_C, RED_C)
+        }
+    }
+    a.u.clip = [0.0; 4]
+    let _ = a.u.hint(96.0, if a.u.pad { "B" } else { "Esc" }, "Back")
+    if a.back { a.go(SC_TITLE) }
+}
+
+fn oaths_ui(mut a: App) {
+    let n = ones(a.p.oaths)
+    let k = pct(oath_worth(a.p.oaths))
+    a.u.fill(0.0, 0.0, a.u.w, a.u.h, ink(0.02, 0.022, 0.03, 0.6), ink(0.02, 0.022, 0.03, 0.8))
+    a.u.header("The oath ring", if n == 0u64 { "Put your hand on it and promise something stupid. Every oath pays." } else { "$n sworn. +$k silver, and heroes learn as much faster." })
+    let gap: f32 = 14.0
+    let cw = (a.u.w - 192.0 - gap * 3.0) / 4.0
+    let ch = (a.u.h - 226.0 - 110.0 - gap * 2.0) / 3.0
+    for i in 0..OATHS {
+        let x = 96.0 + (i % 4u64).to_f32() * (cw + gap)
+        let y = 226.0 + (i / 4u64).to_f32() * (ch + gap)
+        let on = bit(a.p.oaths, i)
+        let (at, hit) = a.u.spot(1100u64 + i, x, y, cw, ch)
+        a.u.edge(x, y, cw, ch, 4.0, if on { ink(0.2, 0.05, 0.05, 0.96) } else { PLATE }, if at { BONE_C } else if on { RED_C } else { EDGE }, if on { 2.0 } else { 1.3 })
+        a.u.rune(OATH[i].rune, x + 38.0, y + 44.0, 40.0, 2.8, if on { GOLD_C } else { BONE_C })
+        a.u.text(F_HEAD, 30.0, x + 74.0, y + 54.0, OATH[i].name, BONE_C)
+        let e = a.u.wrap(F_TEXT, 22.0, x + 20.0, y + 96.0, cw - 40.0, OATH[i].line, BONE_C.dim(0.9), false)
+        let _ = a.u.wrap(F_TEXT, 19.0, x + 20.0, e + 10.0, cw - 40.0, OATH[i].flavour, DIM_C, false)
+        a.u.text(F_BOLD, 21.0, x + 20.0, y + ch - 20.0, "+${pct(OATH[i].worth)}", GOLD_C)
+        if on { a.u.right(F_BOLD, 21.0, x + cw - 20.0, y + ch - 20.0, "Sworn", GOLD_C) } else if a.p.done[OATH_BOAST + i] != 0u64 { a.u.right(F_BOLD, 19.0, x + cw - 20.0, y + ch - 20.0, "Kept once", DIM_C) }
+        if hit { a.p.oaths = a.p.oaths ^ (1u64 << i); a.dirty = true; a.say = SFX_PRESS }
+    }
+    let x = a.u.hint(96.0, if a.u.pad { "A" } else { "Enter" }, "Swear or take back")
+    let _ = a.u.hint(x, if a.u.pad { "B" } else { "Esc" }, "Back")
+    if a.back { a.go(SC_HEROES) }
+}

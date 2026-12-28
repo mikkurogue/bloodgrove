@@ -1,0 +1,35 @@
+namespace bloodgame
+
+// Oaths: rules a hunter swears to before going ashore. Each one changes how the hunt is played, not only how hard
+// it is, and each one pays.
+
+pub const OATHS: u64 = 12u64
+pub const O_MEAD: u64 = 0u64
+pub const O_FEET: u64 = 1u64
+pub const O_BLADE: u64 = 2u64
+pub const O_SHIRT: u64 = 3u64
+pub const O_REST: u64 = 4u64
+pub const O_MOON: u64 = 5u64
+pub const O_CROWD: u64 = 6u64
+pub const O_KINGS: u64 = 7u64
+pub const O_BLIND: u64 = 8u64
+pub const O_TABLE: u64 = 9u64
+pub const O_HURRY: u64 = 10u64
+pub const O_FAME: u64 = 11u64
+pub struct OathDef { name: str, line: str, flavour: str, worth: f32, rune: u64 }
+pub const OATH: [OathDef; 12] = [
+    OathDef { name: "No Mead", line: "Nothing heals you except crossing a bridge", flavour: "Sworn drunk, usually.", worth: 0.4, rune: 9u64 }
+    OathDef { name: "Bare Feet", line: "You cannot dash", flavour: "Your boots are by the fire. They look warm.", worth: 0.3, rune: 18u64 }
+    OathDef { name: "One Blade", line: "You carry one weapon, and only ever one", flavour: "It had better be a good one.", worth: 0.6, rune: 16u64 }
+    OathDef { name: "Paper Shirt", line: "You take twice the damage and deal half as much again", flavour: "Berserk means a shirt of bear. This is not that.", worth: 0.3, rune: 5u64 }
+    OathDef { name: "No Rest", line: "Stand still for two seconds and the hill starts eating you", flavour: "It has been so patient.", worth: 0.2, rune: 4u64 }
+    OathDef { name: "Red Year", line: "The blood moon rises early and never sets", flavour: "The dogs gave up howling in March.", worth: 0.4, rune: 13u64 }
+    OathDef { name: "Open Invitation", line: "Half as many again turn up", flavour: "You said to bring friends.", worth: 0.3, rune: 11u64 }
+    OathDef { name: "A Crowd of Kings", line: "Champions come three at a time", flavour: "They all think they are in charge.", worth: 0.35, rune: 6u64 }
+    OathDef { name: "Blindfold", line: "No map, no clock and no count of your own health", flavour: "You will know when it is gone.", worth: 0.2, rune: 2u64 }
+    OathDef { name: "Loki's Table", line: "A new level offers one thing. Take it or leave it", flavour: "He says it is the best one.", worth: 0.45, rune: 12u64 }
+    OathDef { name: "Hurry", line: "Everything that hunts you is a third faster", flavour: "You are a little faster too. It is not enough.", worth: 0.35, rune: 19u64 }
+    OathDef { name: "Famous or Dead", line: "After two minutes, having no fame costs you blood", flavour: "They will only sing about you if you make them.", worth: 0.5, rune: 23u64 }
+]
+/// What a set of oaths adds to the silver and to what a hero learns.
+pub fn oath_worth(m: u64) -> f32 { let w: f32 = 0.0; for k in 0..OATHS { if (m >> k) & 1u64 == 1u64 { w += OATH[k].worth } }; w }

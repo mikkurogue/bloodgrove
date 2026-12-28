@@ -21,12 +21,17 @@ fn update_hero(mut s: Sim, inp: Input) {
     let v = hyp(s.vx, s.vz)
     let (gx, gz) = slope(s, s.px, s.pz)
 
-    if inp.dash && s.dash_cd <= 0.0 {
+    if inp.dash && s.dash_cd <= 0.0 && !sworn(s, O_FEET) {
         let fx = if moving { wx / wish } else { cos(s.face) }
         let fz = if moving { wz / wish } else { sin(s.face) }
         s.dash_x = fx
         s.dash_z = fz
         s.dash_t = 0.17
+        s.dash_w = 0.15
+        s.dash_age = 0.0
+        s.dash_ox = s.px
+        s.dash_oz = s.pz
+        s.slam = false
         s.dash_cd = DASH_CD
         s.safe = fmax(s.safe, 0.26)
         emit(mut s, Ev { k: EV_DASH, x: s.px, y: s.py, z: s.pz, u: std.f32.atan2(fz, fx) })
@@ -34,6 +39,9 @@ fn update_hero(mut s: Sim, inp: Input) {
     }
 
     let was = s.slide
+    // Pressed in the air, the shield goes under your feet and you go down with it.
+    if inp.slide && !s.pressed && !s.ground && !was && !s.slam && s.py > 1.2 && s.dash_t <= 0.0 { s.slam = true; s.slam_h = fmax(s.py, s.fall_from); s.vy = fmin(s.vy, -22.0); emit(mut s, Ev { k: EV_SLIDE, x: s.px, z: s.pz }) }
+    s.pressed = inp.slide
     s.slide = inp.slide && s.dash_t <= 0.0 && (s.ground || was) && (was || v > 2.5)
     if s.slide && !was {
         if s.slide_cd <= 0.0 && s.ground {
@@ -113,8 +121,10 @@ fn update_hero(mut s: Sim, inp: Input) {
         s.buffer = 0.0
         s.air_left = s.st.air
         s.jumps += 1u32
+        if s.hops > 3u32 { renown(mut s, TRICK_HOP, 8.0) }
         emit(mut s, Ev { k: EV_JUMP, a: if s.hops > 1u32 { 2u8 } else { 0u8 }, x: s.px, z: s.pz })
     } else if inp.jump && !s.ground && s.air_left > 0u32 {
+        s.slam = false
         s.air_left -= 1u32
         s.vy = lift * 0.92
         s.buffer = 0.0
@@ -145,9 +155,9 @@ fn update_hero(mut s: Sim, inp: Input) {
         } else { s.vg = ease(s.vg, climb, 14.0, DT); s.py = 0.0 }
     }
     if !s.ground {
-        let glide = inp.hold && s.vy < 0.0 && (has(s, R_FEATHER) || is_hero(s, H_ROOSTER))
+        let glide = inp.hold && !s.slam && s.vy < 0.0 && (has(s, R_FEATHER) || is_hero(s, H_ROOSTER))
         let g = if s.vy > 0.0 { if inp.hold { GRAV * 0.86 } else { GRAV * 1.5 } } else { GRAV * 1.25 }
-        s.vy -= g * DT
+        s.vy -= (if s.slam { 90.0 } else { g }) * DT
         if glide { s.vy = fmax(s.vy, -2.6) }
         s.py += s.vy * DT + y0 - y1
         s.flight += DT
@@ -187,6 +197,8 @@ fn land(mut s: Sim, gx: f32, gz: f32) {
     }
     s.vy = 0.0
     s.vg = 0.0
+    if s.flight > 1.2 { renown(mut s, TRICK_FLY, 14.0 * fmin(s.flight, 4.0)) }
+    if s.slam { s.slam = false; slam(mut s) }
     emit(mut s, Ev { k: EV_LAND, x: s.px, z: s.pz, v: hard })
     if has(s, R_ANTLER) && s.fall_from > 2.2 { blast(mut s, s.px, s.pz, 3.0 + 0.5 * fmin(s.fall_from, 10.0), 16.0 * relic_n(s, R_ANTLER) * fmin(s.fall_from, 14.0) * power(s), SRC_RELIC, 12.0, 1u8) }
 }
@@ -202,6 +214,7 @@ fn boot(mut s: Sim, a: f32) {
 /// Timers, wards, healing and everything a relic does on its own clock.
 fn upkeep(mut s: Sim, inp: Input, sp: f32, wet: u8) {
     s.safe = fmax(s.safe - DT, 0.0)
+    update_skill(mut s)
     s.poor_t = fmax(s.poor_t - DT, 0.0)
     s.unhurt += DT
     s.unhurt_best = fmax(s.unhurt_best, s.unhurt)
@@ -209,7 +222,7 @@ fn upkeep(mut s: Sim, inp: Input, sp: f32, wet: u8) {
     s.slow_cd = fmax(s.slow_cd - DT, 0.0)
     s.combo_t -= DT
     if s.combo_t <= 0.0 { s.combo = 0u32 }
-    if s.hp < s.st.maxhp {
+    if s.hp < s.st.maxhp && !sworn(s, O_MEAD) {
         let r = s.st.regen + (if s.unhurt > 5.0 { 3.0 * relic_n(s, R_IDUNN) } else { 0.0 })
         s.hp = fmin(s.hp + r * DT, s.st.maxhp)
     }
@@ -264,12 +277,13 @@ pub fn hurt_hero(mut s: Sim, dmg0: f32, by: u8) {
         if is_hero(s, H_SHIELD) { blast(mut s, s.px, s.pz, 6.0, 40.0 * power(s), SRC_THORNS, 20.0, 1u8) }
         return
     }
-    let d = fmax(dmg0 * (1.0 + 0.25 * relic_n(s, R_ANDVARI)) - s.st.armor, dmg0 * 0.25)
+    let d = fmax(dmg0 * (1.0 + 0.25 * relic_n(s, R_ANDVARI)) - s.st.armor, dmg0 * 0.25) * (if sworn(s, O_SHIRT) && by != BY_OATH { 2.0 } else { 1.0 })
     let soak = fmin(s.skin, d)
     s.skin -= soak
     s.hp -= d - soak
     s.taken += d
     s.unhurt = 0.0
+    disgrace(mut s)
     s.safe = 0.55
     s.last_by = by
     s.last_dmg = d

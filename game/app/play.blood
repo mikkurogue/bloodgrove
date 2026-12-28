@@ -30,6 +30,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
     set.hero = (hero % HEROES).to_u8()
     if arg(args, "--first") is .Some(_) { set.first = arg_n(args, "--first", 0u64).to_u8() }
     set.heat = arg_n(args, "--heat", set.heat.to_u64()).to_u8()
+    set.oaths = arg_n(args, "--oaths", set.oaths.to_u64()).to_u16()
     if flag(args, "--all") { set.weapons = ALL_WEAPONS; set.passives = ALL_PASSIVES; set.relics = ALL_RELICS }
     a.begin(set)
     let realm = arg_n(args, "--realm", 0u64)
@@ -54,6 +55,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
         else { tick(mut a.s, inp); if a.s.realm.to_u64() != a.built { a.built = 99u64 } }
         if trace && i % 600u64 == 599u64 { say(trace_line(a.s)) }
     }
+    a.s.fame = arg_n(args, "--fame", a.s.fame.to_u64()).to_f32()
     a.v.intro = 0.0
     a.v.stop = 0.0
     if trace && ticks > 0u64 { say("warp ${ticks} ticks, ${(std.perf.now_ns() - t0) / 1000u64 / ticks} us each with the bot") }
@@ -90,6 +92,7 @@ fn App.phase(mut a: App, name: str) {
         "tales" => { a.harbour(); a.go(SC_HOARD); a.tab = 1u64; a.u.focus = 700u64 }
         "catch" => { a.harbour(); a.go(SC_HOARD); a.tab = 2u64; a.u.focus = 800u64 }
         "boasts" => { a.harbour(); a.go(SC_BOASTS) }
+        "oaths" => { a.harbour(); a.go(SC_OATHS) }
         "codex" => { a.harbour(); a.go(SC_CODEX) }
         "settings" => { a.harbour(); a.go(SC_SET) }
         "controls" => { a.harbour(); a.go(SC_SET); a.tab = 2u64; a.u.focus = 902u64 }
@@ -348,7 +351,7 @@ fn run_live(args: [str]) needs { std.sys.Stdio, std.sys.Fs, engine.Engine } {
     engine.Engine.quality(q.msaa, q.shadow, q.scale, if set.vsync { 1u32 } else { 0u32 })
     if set.mode == 2u64 { engine.Engine.window(2u32, size[0], size[1]) }
     a.harbour()
-    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero", "--seed", "--first", "--heat", "--daily", "--all", "--showcase", "--sea"].any { k => flag(args, k) }
+    let asked = ["--warp", "--phase", "--give", "--realm", "--stress", "--god", "--hero", "--seed", "--first", "--heat", "--daily", "--all", "--showcase", "--sea", "--oaths"].any { k => flag(args, k) }
     if a.bot || asked { a.prepare(args) }
     a.hub_camera(0.0)
     let until = arg_n(args, "--exit-after", 0u64).to_f32()
@@ -418,6 +421,7 @@ pub fn run_app(args: [str]) needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks, 
     else if flag(args, "--listen") { run_listen(args) }
     else if flag(args, "--verify") { run_verify(args) }
     else if flag(args, "--sim") { run_sim(args) }
+    else if flag(args, "--voyages") { run_voyages(args) }
     else { run_live(args) }
     engine.Engine.close()
 }

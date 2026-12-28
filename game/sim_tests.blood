@@ -148,3 +148,63 @@ test "numbers stay readable however silly they get" {
     assert big_n(9999.0) == "9999" && big_n(15300.0) == "15.3K" && big_n(2500000.0) == "2.5M" && big_n(7.1e12) == "7.0T" || big_n(7.1e12) == "7.1T"
     assert big_n(3.2e20).len() > 3u64
 }
+
+fn ready(oaths: u16) -> Sim {
+    let s = Sim {}
+    start_run(mut s, Setup { seed: 3u64, oaths })
+    s.mode = .Playing
+    s.cards.clear()
+    s.safe = 0.0
+    s
+}
+test "a dash through a blow is a gift, and a late one is not" {
+    let s = ready(0u16)
+    let hp = s.hp
+    s.dash_w = 0.1
+    s.dash_cd = 1.0
+    strike_hero(mut s, 30.0, K_JOTUN)
+    assert s.hp == hp && s.dodges == 1u32 && s.dash_cd == 0.0 && s.edge_t > 0.0 && s.fame > 0.0
+    s.dash_w = 0.0
+    s.safe = 0.0
+    let fame = s.fame
+    strike_hero(mut s, 30.0, K_JOTUN)
+    assert s.hp < hp && s.dodges == 1u32 && s.fame < fame
+}
+test "the shield pressed in the air comes down as a slam" {
+    let s = ready(0u16)
+    s.ground = false
+    s.py = 6.0
+    let i = spawn_foe(mut s, K_DRAUGR, s.px + 1.5, s.pz, false)
+    s.foes[i].spawn = 0.0
+    index_foes(mut s)
+    for _ in 0..60 { tick(mut s, Input { slide: true }) }
+    assert s.slams == 1u32 && s.slam_high > 5.0 && s.slam_best >= 1u32
+}
+test "no mead means no healing" {
+    let s = ready(1u16)
+    s.hp = 10.0
+    heal(mut s, 50.0)
+    assert s.hp == 10.0
+}
+test "bare feet do not dash and one blade is one blade" {
+    let t = ready(2u16)
+    tick(mut t, Input { dash: true })
+    assert t.dash_t == 0.0
+    let u = ready(4u16)
+    assert u.st.slots == 1u64
+}
+test "no rest for whoever swore to it" {
+    let w = ready(16u16)
+    let hp = w.hp
+    for _ in 0..200 { w.safe = 0.0; tick(mut w, Input {}) }
+    assert w.hp < hp
+}
+test "oaths add up" {
+    assert oath_worth(0u64) == 0.0 && oath_worth(4095u64) > 4.0
+}
+test "every boast has a shelf and every title can be earned" {
+    let n: [u64; 7] = [0u64; 7]
+    for q in 0..QUESTS { n[shelf_of(q)] = n[shelf_of(q)] + 1u64 }
+    for k in n { assert k > 0u64 }
+    assert title_of(0u64) == 0u64 && title_of(QUESTS) == TITLES - 1u64
+}

@@ -3,15 +3,16 @@ namespace bloodgame
 // Hundreds of unattended runs at once, to see what is too strong, too weak or too cruel.
 
 @derive(Copy)
-pub struct Trial { hero: u8, seed: u64, first: u8, limit: f32, new: bool }
+pub struct Trial { hero: u8, seed: u64, first: u8, limit: f32, new: bool, oaths: u16 = 0u16 }
 /// What one unattended run came to.
 @derive(Copy)
-pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, silver: u64, boasts: [f32; 160] }
+pub struct Outcome { hero: u8, god: u8, seed: u64, time: f32, realm: u8, wave: u32, level: u32, kills: u32, by: u8, evolved: u32, jarl: f32, felled: u32, dealt: [f32; 21], weapons: [u32; 13], held: [f32; 13], relics: u64, passives: u64, won: bool, dodges: u32, fame: u32, silver: u64, boasts: [f32; 238] }
 
 pub fn run_one(t: Trial) -> Outcome {
     let s = Sim {}
     let b = Bot {}
-    let set = if t.new { Setup { hero: t.hero, seed: t.seed, first: t.first, ..setup_for(new_progress(), t.seed, false) } } else { Setup { seed: t.seed, hero: t.hero, first: t.first } }
+    let set0 = if t.new { Setup { hero: t.hero, seed: t.seed, first: t.first, ..setup_for(new_progress(), t.seed, false) } } else { Setup { seed: t.seed, hero: t.hero, first: t.first } }
+    let set = Setup { oaths: t.oaths, ..set0 }
     start_run(mut s, set)
     let jarl: f32 = 0.0
     let held: [f32; 13] = [0.0; 13]
@@ -21,7 +22,7 @@ pub fn run_one(t: Trial) -> Outcome {
         if jarl == 0.0 && s.jarls > 0u32 { jarl = s.time }
         for w in s.order { held[w] = held[w] + DT }
     }
-    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, silver: silver_home(s), boasts: [0.0; 160] }
+    let o = Outcome { hero: t.hero, god: s.god_of, seed: t.seed, time: s.time, realm: s.realm, wave: s.wave, level: s.level, kills: s.kills, by: s.last_by, evolved: s.evolutions, jarl, felled: s.jarls, dealt: [0.0; 21], weapons: [0u32; 13], held, relics: 0u64, passives: 0u64, won: s.mode == .Won, dodges: s.dodges, fame: s.fame_best, silver: silver_home(s), boasts: [0.0; 238] }
     let fresh = new_progress()
     for q in 0..QUESTS { o.boasts[q] = quest_now(fresh, s, q) }
     for k in 0..21 { o.dealt[k] = s.dealt[k] }
@@ -52,7 +53,7 @@ fn run_sim(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
     let only = arg_n(args, "--hero", 99u64)
     let spread = flag(args, "--weapons")
     let jobs: Vec<Trial> = []
-    for i in 0..n { jobs.push(Trial { hero: if only < HEROES { only.to_u8() } else { (i % HEROES).to_u8() }, seed: 1000u64 + i, first: if spread { ((i / HEROES) % WEAPONS).to_u8() } else { arg_n(args, "--first", 255u64).to_u8() }, limit, new: flag(args, "--new") }) }
+    for i in 0..n { jobs.push(Trial { hero: if only < HEROES { only.to_u8() } else { (i % HEROES).to_u8() }, seed: 1000u64 + i, first: if spread { ((i / HEROES) % WEAPONS).to_u8() } else { arg_n(args, "--first", 255u64).to_u8() }, limit, new: flag(args, "--new"), oaths: arg_n(args, "--oaths", 0u64).to_u16() }) }
     let t0 = std.perf.now_ns()
     let out = std.tasks.par_map_dynamic(jobs.view_of(), 1u64, run_one)
     let secs: f32 = 0.0
@@ -68,8 +69,11 @@ fn run_sim(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
     let ev: u64 = 0u64
     let ki: u64 = 0u64
     let si: u64 = 0u64
+    let dg: u64 = 0u64
+    let fm: u64 = 0u64
+    for o in out { dg += o.dodges.to_u64(); fm += o.fame.to_u64() }
     for o in out { lv += o.level.to_u64(); ev += o.evolved.to_u64(); ki += o.kills.to_u64(); si += o.silver }
-    say("on average level ${lv / n}, ${ev * 10u64 / n} tenths of an evolution, ${ki / n} slain, ${si / n} silver")
+    say("on average level ${lv / n}, ${dg * 10u64 / n} tenths of a perfect dodge, best fame ${fm * 10u64 / n} tenths, ${ev * 10u64 / n} tenths of an evolution, ${ki / n} slain, ${si / n} silver")
     let rows: Vec<(str, Vec<f32>)> = []
     for h in 0..HEROES { let v: Vec<f32> = []; for o in out { if o.hero.to_u64() == h { v.push(o.time) } }; rows.push((HERO[h].name.clone(), v)) }
     table("hero", rows, all)
@@ -94,6 +98,50 @@ fn run_sim(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
     for k in 0..256 { let c = out.count { o => o.by.to_u64() == k && !o.won && o.time < limit }; if c > 0u64 { say("${pad_to(cause_name(k.to_u8()), 24u64)} ${c}") } }
 }
 
+@derive(Copy)
+pub struct Leg { n: u64, seed: u64, yard: u8, ticks: i32 = 36000i32 }
+@derive(Copy)
+pub struct Log { n: u64, race: f32, hold: f32, top: f32, chain: u32, sunk: u32, wyrms: u32, down: f32, level: u64, mark: u64 }
+/// Ten minutes at sea: the race first, then from isle to isle.
+pub fn run_leg(j: Leg) -> Log {
+    let s = Sim {}
+    let q = Sea {}
+    let yard: [u8; 8] = [j.yard; 8]
+    let finds: Vec<u64> = Vec.filled(FINDS, 0u64)
+    launch(mut s, mut q, j.n, j.seed, Setup { seed: j.seed }, yard, 0u64, 0u64, finds)
+    let down: f32 = 0.0
+    for t in 0i32..j.ticks {
+        let to = if q.race_best == 0.0 && t < 12000i32 && q.gates.len() > 3u64 { q.gates[if q.gate == 99u64 { 0u64 } else { q.gate }] } else { let o = q.isles[(t / 3600i32).to_u64() % q.isles.len()]; Pt { x: o.x, z: o.z } }
+        let i = sea_steer(q, s, to)
+        sea_step(mut q, mut s, i)
+        q.talk = TK_NONE
+        if q.mode == SM_HOME || q.mode == SM_SINK { down = q.t; break }
+    }
+    Log { n: j.n, race: q.race_best, hold: q.hold, top: q.top, chain: q.best_chain, sunk: q.sunk.to_u32(), wyrms: q.wyrms.to_u32(), down, level: q.level, mark: digest(s) }
+}
+/// --voyages N: sails every sea N times and says what it paid and how it went. Balance for the ship.
+fn run_voyages(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks } {
+    let n = arg_n(args, "--voyages", 8u64)
+    let yard = arg_n(args, "--yard", 0u64).to_u8()
+    let jobs: Vec<Leg> = []
+    for i in 0..n * SEAS { jobs.push(Leg { n: i / n, seed: 70u64 + i % n, yard }) }
+    let out = std.tasks.par_map_dynamic(jobs.view_of(), 1u64, run_leg)
+    for k in 0..SEAS {
+        let races: Vec<u64> = []
+        let hold: f32 = 0.0
+        let top: f32 = 0.0
+        let chain: u32 = 0u32
+        let sunk: u32 = 0u32
+        let wyrms: u32 = 0u32
+        let lost: u64 = 0u64
+        let when: f32 = 0.0
+        for o in out { if o.n == k { if o.race > 0.0 { races.push((o.race * 10.0).to_u64()) }; hold += o.hold; top = fmax(top, o.top); if o.chain > chain { chain = o.chain }; sunk += o.sunk; wyrms += o.wyrms; if o.down > 0.0 { lost += 1u64; when += o.down } } }
+        races.sort_by { a, b => a.cmp(b) }
+        let race = if races.len() == 0u64 { "no race" } else { "race best ${races[0]} middle ${races[races.len() / 2u64]} tenths" }
+        say("${pad_to(SEA[k].name, 14u64)} ${pad_to(race, 38u64)} silver ${(hold / n.to_f32()).to_u64()}, top ${(top * 1.1).to_u64()} knots, chain $chain, ${sunk} ships and ${wyrms} serpents, sunk $lost of $n after ${(when / fmax(lost.to_f32(), 1.0)).to_u64()} s")
+    }
+}
+
 /// Plays a run and answers its fingerprint.
 fn replay(t: Trial) -> u64 {
     let s = Sim {}
@@ -110,6 +158,10 @@ fn run_verify(args: [str]) needs { std.sys.Stdio, std.tasks.Tasks, std.sys.Proce
     let out = std.tasks.par_map_dynamic(jobs.view_of(), 1u64, replay)
     let bad: u64 = 0u64
     for k in 0..n { if out[k] != out[k + n] { bad += 1u64 } }
-    say("$n runs played twice, $bad differed, first fingerprint ${out[0]}")
+    let legs: Vec<Leg> = []
+    for i in 0..SEAS * 2u64 { legs.push(Leg { n: i % SEAS, seed: 7u64, yard: 2u8, ticks: 12000i32 }) }
+    let sea = std.tasks.par_map_dynamic(legs.view_of(), 1u64, run_leg)
+    for k in 0..SEAS { if sea[k].mark != sea[k + SEAS].mark || sea[k].hold != sea[k + SEAS].hold { bad += 1u64 } }
+    say("$n runs and ${SEAS} voyages played twice, $bad differed, first fingerprint ${out[0]}")
     if bad > 0u64 { std.sys.Process.exit(1u8) }
 }

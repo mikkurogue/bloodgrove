@@ -137,7 +137,7 @@ fn melee(mut s: Sim, mut f: Foe, v: f32, dmg: f32, reach: f32, wind: f32) {
     }
 }
 fn strike(mut s: Sim, mut f: Foe, dmg: f32) {
-    hurt_hero(mut s, dmg, f.k)
+    if is_big(f.k) || f.champion { strike_hero(mut s, dmg, f.k) } else { hurt_hero(mut s, dmg, f.k) }
     if s.st.thorns > 0.0 && !f.dead {
         f.hp -= dmg * 1.5 * s.st.thorns * s.st.dmg
         f.flash = 0.14
@@ -395,6 +395,20 @@ fn nisse_think(mut s: Sim, mut f: Foe, v: f32, d: f32, a: f32) {
     }
 }
 
+/// Whether a spot is inside marked ground.
+pub fn in_zone(z: Zone, x: f32, y: f32) -> bool {
+    match z.shape {
+        0 => dist2(x, y, z.x, z.z) < sq(z.r + 0.2)
+        1 => dist2(x, y, z.x, z.z) < sq(z.r + 0.2) && std.f32.abs(turn(z.rot, angle_to(z.x, z.z, x, y))) < z.p + 0.05
+        _ => {
+            let dx = x - z.x
+            let dz = y - z.z
+            let along = dx * cos(z.rot) + dz * sin(z.rot)
+            along > 0.0 && along < z.r && std.f32.abs(dz * cos(z.rot) - dx * sin(z.rot)) < z.p + 0.3
+        }
+    }
+}
+
 /// Lands every blow whose time has come, and moves whatever was thrown.
 fn update_threats(mut s: Sim) {
     let slow: f32 = if s.slow_t > 0.0 { 0.3 } else { 1.0 }
@@ -406,19 +420,9 @@ fn update_threats(mut s: Sim) {
         s.zones[i].t = z.t
         if z.shape == Z_WAVE {
             let r = z.r * fmin(z.t / z.dur, 1.0)
-            if !z.hit && z.t > 0.0 && std.f32.abs(hyp(s.px - z.x, s.pz - z.z) - r) < 0.7 && s.py < 0.7 { s.zones[i].hit = true; hurt_hero(mut s, z.dmg, z.by) }
+            if !z.hit && z.t > 0.0 && std.f32.abs(hyp(s.px - z.x, s.pz - z.z) - r) < 0.7 && s.py < 0.7 { s.zones[i].hit = true; strike_hero(mut s, z.dmg, z.by) }
         } else if z.t >= z.dur && z.dmg > 0.0 {
-            let inside = match z.shape {
-                0 => dist2(s.px, s.pz, z.x, z.z) < sq(z.r + 0.2)
-                1 => dist2(s.px, s.pz, z.x, z.z) < sq(z.r + 0.2) && std.f32.abs(turn(z.rot, angle_to(z.x, z.z, s.px, s.pz))) < z.p + 0.05
-                _ => {
-                    let dx = s.px - z.x
-                    let dz = s.pz - z.z
-                    let along = dx * cos(z.rot) + dz * sin(z.rot)
-                    along > 0.0 && along < z.r && std.f32.abs(dz * cos(z.rot) - dx * sin(z.rot)) < z.p + 0.3
-                }
-            }
-            if inside && s.py < 1.7 { hurt_hero(mut s, z.dmg, z.by); if z.after == POOL_ICE { s.chill = 1.6 } }
+            if in_zone(z, s.px, s.pz) && s.py < 1.7 { let was = s.dodges; strike_hero(mut s, z.dmg, z.by); if z.after == POOL_ICE && s.dodges == was { s.chill = 1.6 } } else { near_miss(mut s, z) }
             if z.shape == Z_CIRCLE { emit(mut s, Ev { k: EV_BLAST, a: if z.after == POOL_FIRE { 0u8 } else if z.after == POOL_ICE { 3u8 } else { 1u8 }, x: z.x, z: z.z, v: 1.0, w: z.r }) }
             if z.after != 0u8 {
                 let ox = if z.shape == Z_WEDGE { cos(z.rot) * z.r * 0.6 } else { 0.0 }
@@ -444,7 +448,7 @@ fn update_threats(mut s: Sim) {
         d.z += d.vz * DT * slow
         if d.r <= 0.0 { d.vy -= 18.0 * DT * slow; d.y += d.vy * DT * slow }
         else {
-            if dist2(d.x, d.z, s.px, s.pz) < sq(d.r + 0.42) && std.f32.abs(s.py + 0.9 - d.y) < 1.15 { d.life = 0.0; hurt_hero(mut s, d.dmg, d.by) }
+            if dist2(d.x, d.z, s.px, s.pz) < sq(d.r + 0.42) && std.f32.abs(s.py + 0.9 - d.y) < 1.15 { d.life = 0.0; strike_hero(mut s, d.dmg, d.by) }
             for j in s.pgrid_hits(d.x, d.z) { let o = s.props[j.to_u64()]; if o.solid && d.y < o.h && dist2(o.x, o.z, d.x, d.z) < o.r * o.r { d.life = 0.0 } }
         }
         s.darts[i] = d
