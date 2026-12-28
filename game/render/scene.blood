@@ -130,6 +130,9 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
     for e in s.foes {
         let x = e.x - (e.vx + e.kx) * back
         let z = e.z - (e.vz + e.kz) * back
+        // Nothing big ever swallows the lens.
+        let gap = hyp(x - f.cam.eye.x, z - f.cam.eye.z) - e.r * 1.9 - 0.3
+        f.fade = if gap < 1.6 && ground_h(s, x, z) + e.r * 4.0 > f.cam.eye.y - 0.6 { clamp(gap / 1.6, 0.06, 1.0) } else { 1.0 }
         if e.rank == RANK_GHOST && e.spawn < 0.5 {
             // The last one to fall, the way they fell, with the colour gone out of them.
             let foot = v3(x, ground_h(s, x, z), z)
@@ -146,6 +149,7 @@ pub fn draw_world(mut f: Frame, mut v: View, s: Sim, danger: Rgb, a: f32) {
         if e.burn_t > 0.0 { f.light(v3(x, ground_h(s, x, z) + 1.0, z), 4.0, rgb(1.0, 0.45, 0.12), 0.7) }
         if e.k == K_LINDWORM && e.st == 0u8 { f.decal(x, z, 1.1, 0.0, rgb(0.1, 0.07, 0.05), 0.8, 5.0, 0.0, 0.0, 0.0) }
     }
+    f.fade = 1.0
     for b in v.bodies {
         if !f.visible(b.p, b.f.r * 2.0) { continue }
         let q = basis(b.f.face).tilt(-b.tip)

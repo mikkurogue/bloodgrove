@@ -58,6 +58,7 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
     a.v.stop = 0.0
     if trace && ticks > 0u64 { say("warp ${ticks} ticks, ${(std.perf.now_ns() - t0) / 1000u64 / ticks} us each with the bot") }
     a.name = arg(args, "--name") ?? ""
+    a.clean = flag(args, "--clean")
     // One creature alone in the clearing: 0 to 23 are foes, 24 to 31 heroes.
     if flag(args, "--showcase") {
         let k = arg_n(args, "--showcase", 0u64) % 32u64
@@ -97,7 +98,7 @@ fn App.phase(mut a: App, name: str) {
         "ragnarok" => { a.s.rt = RAGNAROK_AT - 0.1 }
         "anvil" => { deal(mut a.s, WHY_ANVIL); a.card_t = 1.0 }
         "moon" => { a.s.moon_at = 0.0 }
-        "ghost" => { a.s.setup.ghost = Ghost { hero: 1u8, relic: 3u8, level: 40u16, realm: a.s.realm }; a.s.ghost_up = false; a.s.rt = fmax(a.s.rt, 111.0); a.s.moon_at = 9999.0 }
+        "ghost" => { a.s.setup.ghost = Ghost { hero: 1u8, relic: 3u8, level: 40u16, realm: a.s.realm }; a.s.ghost_up = false; a.s.rt = fmax(a.s.rt, 111.0); a.s.moon_at = 9999.0; for _ in 0..30 { tick(mut a.s, Input {}) }; for f in mut a.s.foes { if f.rank == RANK_GHOST { f.x = a.s.px + cos(a.v.yaw) * 6.5; f.z = a.s.pz + sin(a.v.yaw) * 6.5 } } }
         "at" => for q in a.s.sites { if q.k.to_u64() == a.tab { a.s.px = q.x - 2.6; a.s.pz = q.z - 0.6; for _ in 0..90 { a.v.update(a.s, DT, 1.0) } } }
         "guardian" => { a.s.rt = GUARDIAN_AT - 0.1 }
         _ => {}

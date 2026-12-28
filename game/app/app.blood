@@ -33,6 +33,8 @@ pub struct App {
     seen: u64 = 0u64
     cam: Cam = Cam { eye: V3 { x: 0.0, y: 0.0, z: 0.0 }, fw: V3 { x: 1.0, y: 0.0, z: 0.0 }, rt: V3 { x: 0.0, y: 0.0, z: 1.0 }, up: V3 { x: 0.0, y: 1.0, z: 0.0 }, tan: 0.5, aspect: 1.7, near: 0.12 }
     screen: u64 = SC_TITLE
+    /// No interface at all, for filming.
+    clean: bool = false
     /// Where settings go back to.
     from: u64 = SC_TITLE
     tab: u64 = 0u64
@@ -263,7 +265,7 @@ pub fn App.draw(mut a: App, w: f32, h: f32) -> i32 needs { engine.Engine } {
     let (sx, sy, sk) = fill_frame(mut a.o, a.v, a.s, a.f, e, w, h, q.shadow.to_f32(), true)
     a.f.finish(a.o[168], a.o[169])
     a.u.begin(w, h, set.scale)
-    a.screens(cam, dc)
+    if !a.clean { a.screens(cam, dc) }
     let back = a.u.beep
     if back > a.say { a.say = back }
     engine.Engine.emit(a.v.parts.view_of(), 0u32)

@@ -3,9 +3,13 @@
 ## Done
 
 - Engine: SDL3 and wgpu, Vulkan and Direct3D 12, one C file. Cascaded shadows, HDR, bloom, ambient occlusion, fog, light shafts, clustered lights, GPU particles, distortion.
-- Models: 181 parts carved as distance fields in code and thinned by Blender, three levels of detail each: every foe, hero, weapon, spell, tree, rock and standing stone.
+- Models: 189 parts carved as distance fields in code and thinned by Blender, three levels of detail each: every foe, hero, weapon, spell, tree, rock, standing stone, chest, anvil and the longship. People are built like people: about six heads tall, long legs, real calves.
 - Simulation at a fixed 60 ticks with interpolated drawing, separate from rendering and input.
-- Content: 8 heroes, 13 weapons with an evolution each, 24 gifts, 43 relics, 7 gods, 4 realms, 18 kinds of foe, 6 bosses, altars, trader, chests, urns, 100 boasts, 8 longship upgrades, daily hunt.
+- Content: 8 heroes, 13 weapons with an evolution each, 32 gifts, 63 relics, 7 gods, 4 realms, 18 kinds of foe, 6 bosses, altars, trader, locked chests, anvil, urns, 160 boasts, 25 longship upgrades in seven ranks you can see on the ship, hero mastery to 50, a twelve notch difficulty horn, daily hunt.
+- Nothing runs out. Weapon and gift levels have no end (weapons wake at 20, 40, 70 and 110), relics stack, cards come in five rarities that follow luck, and unwanted cards can be banished for the run.
+- Blood moons, champions, and the ghost: the hero of your last failed hunt walks the realm where they fell, carrying a relic you can win back.
+- The camera backs away by itself as weapons grow.
+- The results screen writes a three line verse about the run and can start the same land again.
 - Screens: title, heroes, longship, boasts, codex, settings with rebinding, cards, pause, results. Mouse, keyboard and controller.
 - Saves: versioned, checksummed, written atomically, with a backup.
 - Sound: 183 baked one-shots and 30 loops, music in six layers and a weather bed per realm, mixed live by what is happening.
@@ -15,13 +19,18 @@
 
 - Hidden caves. A mound with a door is scenery.
 - Online co-op, out of scope from the start.
+- Letting stream chat vote on cards. It needs a network connection in the engine and an account to test it with.
+- Steam achievements. The 160 boasts are ready to become them once there is an app id.
 
 ## Decisions
 
 - The old renderer and the vendored `ui` package are gone. The new engine replaced both.
 - `sound.pack` is baked, not committed. It is 83 MB because it is plain samples. Compressing it would cost a decoder and save about 20 MB of download.
 - A run lasts eight minutes a realm. Staying for Ragnarok is allowed and gets 30% harder with every wave, so leaving is right sooner or later.
-- Silver buys choices and never strength.
+- Silver used to buy only choices. It now buys small strength too, because the first players asked for more to work towards. The finished ship is worth about 70% more damage and about twice the health of a new hero, and the horde was hardened to match.
+- Every multiplier multiplies every other, so past twenty times the starting damage the total bends (`tame` in `stats.blood`), and after minute twelve the horde grows faster every minute. Without those two a finished build stopped being a fight.
+- Weapon width, count and speed settle at a limit while damage keeps growing, so the screen and the frame rate survive any build.
+- Escape closes the pause screen and opens it, so whoever handles a press eats it (`Pad.eat`). Two screens answering the same press is what made pausing look broken.
 - The same seed gives the same run, and CI has seen Windows and Linux end on the same fingerprint. Another compiler version may round differently, so the daily hunt is only sure to match between people on the same build.
 - The exe gets its icon and windowed flag after linking (`tools/brand.ps1`), because Blood 0.0.25 has no setting for either.
 - `models.pack` is committed (12 MB) so that nobody needs Blender to build the game.
@@ -31,18 +40,11 @@
 
 Laptop: i7-10750H, RTX 2060, Vulkan, High quality, 2560x1440, offscreen.
 
-Three runs of `--bench 6 --stress 500 --warp 30 --god`, 402 foes alive on average because the bot keeps killing them. Right before, the same laptop ran the build without the sculpted models, to tell a slower game from a warmer laptop:
+On 27 December, with 402 foes on screen and nothing else running: tick p99 0.3 ms, CPU frame p99 2.7 ms, GPU frame p50 7.2 to 8.6 ms and p99 10.3 to 13.4 ms. The target was a p99 frame under 8.3 ms with 500 foes. The tick meets it easily, the GPU on High does not. Medium was closer, p50 6.3 ms and p99 8.9 ms.
 
-| | p50 | p99 | without the models, p99 |
-|---|---|---|---|
-| Simulation tick | 0.13 to 0.14 ms | 0.26 to 0.31 ms | 0.27 to 0.29 ms |
-| CPU frame | 1.5 ms | 2.2 to 2.7 ms | 2.9 to 3.0 ms |
-| GPU frame | 7.2 to 8.6 ms | 10.3 to 13.4 ms | 9.8 to 10.9 ms |
+The build after that has not had a quiet machine. On 28 December another game was using the same graphics card, so only the comparison means anything: run back to back in that state, the build of the day before took 24.6 ms of GPU time at p50 and this one 15.8 ms. Measure again on an idle machine before quoting a number.
 
-The target was a p99 frame under 8.3 ms with 500 foes. The simulation target (2 ms) is met with a lot to spare. The frame target is missed on High: the GPU's p99 is 2 to 5 ms over, and a hot laptop has been seen at 17.7 ms. Medium is closer: GPU p50 6.3 ms, p99 8.9 ms, on a warm laptop.
-The old renderer took 13 ms for its scene at 1280x800 on the same machine.
-
-208 balance runs: all see the first jarl fall, 62% leave the first realm, 35% reach Muspelheim, 12% Helheim, 9% win. Every starting weapon lands between 82% and 114% of the average.
+Balance, played by the bot. Everything unlocked, 60 runs: half are over by 10:41, 33% leave the first realm, 23% reach Muspelheim, 6% Helheim, 3% win. A fresh save, 40 runs, measured just before the last damage limits went in: half are over by 11:18, 37% leave the first realm, none win. Before this pass the bot won 9%, and people found the game far too easy.
 
 ## Not tested
 
@@ -50,6 +52,7 @@ The old renderer took 13 ms for its scene at 1280x800 on the same machine.
 - No physical controller has been used on it.
 - Nobody has listened to the sound yet. It was checked by loudness, spectrum, clicks and loop seams.
 - No AMD or Intel graphics card.
+- The new difficulty has only been played by the bot. How hard it feels to a person is open.
 
 ## Next
 

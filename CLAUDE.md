@@ -11,6 +11,7 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 - `out/bloodgrove --bench 5 --stress 500 --warp 30 --god`: frame and tick times at 2560x1440.
 - `out/bloodgrove --shot x.png`: a picture of any state, offscreen. Combine with `--seed --warp SECS --phase NAME --realm --hero --give 0,1,100,200 --showcase 0..31 --rich --quality --yaw --pitch --turn DEG --dist --w --h`. `--showcase` frames the creature (0 to 23 foes, 24 to 31 heroes) and there `--dist` counts tenths of its height; `--wide` keeps the normal camera. `--burst N --every K` writes a run of pictures, and `tools/sheet.py` tiles them.
 - `blender -b --factory-startup --python-exit-code 3 --python tools/models.py -- [regex | i/n | -]`: carves the parts whose name matches (or shard i of n, which does not pack; `-` packs what is cached), then writes `pkg/engine/models.pack` and `game/render/parts.blood`. Everything takes about five minutes in six shards. Only needed after a change to the models.
+- For filming: `--clean` hides the interface, `--ship N` sets every longship upgrade to level N, `--phase at --site K` stands next to a chest, trader or anvil, `--phase moon` and `--phase ghost` stage those moments. `tools/shorts.py` cuts vertical frames in `out/vid` into captioned clips.
 - Live flags: `--autopilot --trace --save DIR/ --windowed --novsync --mute --no-input --exit-after SECS --loop --name`.
 
 ## Layout
@@ -27,6 +28,7 @@ A viking horde survivor in Blood with a small C engine. Read this, `docs/PROGRES
 
 - Untyped number literals inside `if` and `match` arms need a suffix or an annotated `let`.
 - A trailing closure cannot sit in a condition. Bind it to a `let` first.
+- Running `blood check` while the tests run cancels some of them. One at a time.
 - Integer overflow and bad indexes stop the program. Never remove from a list that a caller further up may be walking: mark the item and `retain` it after the loop.
 - `std.os.args()` does not include the program's own name.
 - `Vec.remove` can fail, `Vec.insert` too. `sort_by` wants an ordering, not a bool.
