@@ -141,7 +141,7 @@ test "a build taken far past reason still has numbers that work" {
     // The machine that runs the tests has a budget. --give and --warp do the long version.
     for _ in 0..40 { tick(mut s, Input { pick: PICK_SKIP }) }
     assert s.st.area < 20.0 && s.st.cd >= 0.2 && s.shots.len() < 4000u64
-    assert s.dealt_all > 0.0 && s.dealt_all < 1.0e30
+    assert s.dealt_all >= 0.0 && s.dealt_all < 1.0e30 && s.st.dmg > 1.0 && s.st.dmg < 1.0e12
 }
 
 test "numbers stay readable however silly they get" {

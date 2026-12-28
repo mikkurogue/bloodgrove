@@ -70,6 +70,8 @@ fn App.prepare(mut a: App, args: [str]) needs { std.sys.Stdio, engine.Engine } {
             a.s.foes[i].face = PI
         }
     }
+    if arg(args, "--site") is .Some(_) { a.tab = arg_n(args, "--site", 0u64) }
+    if arg(args, "--ship") is .Some(_) { let r = arg_n(args, "--ship", 0u64); for h in 0..HALLS { a.p.halls[h] = fmin(HALL[h].max.to_f32(), r.to_f32()).to_u64() } }
     if flag(args, "--phase") { a.phase(arg(args, "--phase") ?? "") }
 }
 pub fn trace_line(s: Sim) -> str { "t=${s.time.to_u64()} realm=${s.realm} kills=${s.kills} lvl=${s.level} hp=${s.hp.to_u64()} foes=${s.foes.len()} jarls=${s.jarls} evo=${s.evolutions} dealt=${s.dealt_all.to_u64()} wave=${s.wave} digest=${digest(s)}" }
@@ -93,6 +95,10 @@ fn App.phase(mut a: App, name: str) {
         "trader" => { a.s.silver = 90u32; deal(mut a.s, WHY_TRADE); a.card_t = 1.0 }
         "god" => a.card_t = 1.0
         "ragnarok" => { a.s.rt = RAGNAROK_AT - 0.1 }
+        "anvil" => { deal(mut a.s, WHY_ANVIL); a.card_t = 1.0 }
+        "moon" => { a.s.moon_at = 0.0 }
+        "ghost" => { a.s.setup.ghost = Ghost { hero: 1u8, relic: 3u8, level: 40u16, realm: a.s.realm }; a.s.ghost_up = false; a.s.rt = fmax(a.s.rt, 111.0); a.s.moon_at = 9999.0 }
+        "at" => for q in a.s.sites { if q.k.to_u64() == a.tab { a.s.px = q.x - 2.6; a.s.pz = q.z - 0.6; for _ in 0..90 { a.v.update(a.s, DT, 1.0) } } }
         "guardian" => { a.s.rt = GUARDIAN_AT - 0.1 }
         _ => {}
     }

@@ -2,6 +2,9 @@ namespace bloodgame
 
 // The landing place behind the menus: a beached longship, a fire, and whoever has joined the crew so far.
 
+const SHIP_X: f32 = 7.5
+const SHIP_Z: f32 = 8.0
+
 pub fn seat(h: u64) -> (f32, f32, f32) {
     let a = 0.35 + h.to_f32() * 0.62
     let r: f32 = 3.5
@@ -20,8 +23,13 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64, all: bo
     f.glowball(c.add(v3(0.0, 0.3, 0.0)), 0.24, rgb(1.0, 0.45, 0.12), 2.6)
     f.light(c.add(v3(0.0, 1.5, 0.0)), 16.0, rgb(1.0, 0.52, 0.2), 5.0 + 0.6 * sin(t * 11.0) + 0.4 * sin(t * 17.0))
     f.decal(0.0, 0.0, 2.6, 0.0, rgb(1.2, 0.4, 0.1), 0.35, 5.0, 0.0, 0.0, 1.0)
+    let (r, _) = ship_rank(p)
     // The hero camera swings round the fire, and on that side it would stand inside the hull.
-    if hyp(v.eye.x + 7.6, v.eye.z + 4.0) > 6.8 { draw_ship(mut f, v3(-7.6, ground_h(s, -7.6, -4.0) + 0.1, -4.0), basis(0.75).roll(0.1), t) }
+    if hyp(v.eye.x + SHIP_X, v.eye.z + SHIP_Z) > 7.0 {
+        draw_ship(mut f, v3(-SHIP_X, ground_h(s, -SHIP_X, -SHIP_Z) - 0.05, -SHIP_Z), basis(-0.35).roll(0.07), t, r)
+        // Moonlight on her near side, so she reads against the trees.
+        f.light(v3(-SHIP_X + 4.0, g + 5.5, -SHIP_Z + 5.0), 15.0, rgb(0.75, 0.85, 1.0), 3.2)
+    }
     for h in 0..HEROES {
         let (x, z, face) = seat(h)
         let have = bit(p.heroes, h)
@@ -35,49 +43,49 @@ pub fn draw_hub(mut f: Frame, s: Sim, v: View, p: Progress, chosen: u64, all: bo
         if pick { f.decal(x, z, 1.15, t * 0.2, if have { rgb(1.1, 0.7, 0.3) } else { rgb(0.4, 0.6, 0.8) }, 0.7, 2.0, 0.0, 0.0, 1.0); f.light(foot.add(v3(cos(face + 2.6) * -2.0, 2.4, sin(face + 2.6) * -2.0)), 6.0, rgb(1.0, 0.8, 0.6), 1.2) }
     }
 }
-fn draw_ship(mut f: Frame, p: V3, b: Basis, t: f32) {
+/// The ship grows with every rank she earns: a bare boat, then shields, a dragon, lanterns, gold, a second sail's worth of pennants.
+fn draw_ship(mut f: Frame, p: V3, b0: Basis, t: f32, rank: u64) {
     let wood = rgb(0.4, 0.26, 0.16)
-    let n: u64 = 12u64
-    // Five strakes a side, bent from stem to stern.
+    let big = 0.7 + 0.075 * rank.to_f32()
+    let b = Basis { fw: b0.fw.scale(big), up: b0.up.scale(big), sd: b0.sd.scale(big) }
+    let rope = rgb(0.5, 0.42, 0.3)
+    f.part(P_SHIP_HULL, p, b, 1.0, 0.0)
+    f.part(if rank >= 2u64 { P_SHIP_PROW } else { P_SHIP_STEM }, b.at(p, 4.75, 0.35, 0.0), b, 1.0, 0.0)
+    f.part(P_SHIP_STEM, b.at(p, -4.75, 0.35, 0.0), Basis { fw: b.fw.scale(-1.0), up: b.up, sd: b.sd.scale(-1.0) }, 1.0, 0.0)
+    let shields = [0u64, 3u64, 5u64, 7u64, 9u64, 9u64, 9u64][rank]
     for side in 0..2 {
-        let sg: f32 = if side == 0u64 { 1.0 } else { -1.0 }
-        for r in 0..5 {
-            let h = r.to_f32() / 4.0
-            let prev = V3 { x: 0.0, y: 0.0, z: 0.0 }
-            for i in 0..=n {
-                let u = i.to_f32() / n.to_f32() * 2.0 - 1.0
-                let wide = (1.0 - u * u * u * u) * (0.35 + 0.95 * std.f32.sqrt(h)) 
-                let q = b.at(p, u * 5.4, 0.12 + h * 1.0 + sq(u * u) * (0.7 + 0.5 * h), wide * sg)
-                if i > 0u64 { let d = q.sub(prev); let l = d.len(); let x = d.scale(1.0 / l); let up = b.up.sub(x.scale(b.up.dot(x))).norm(); f.obox(prev.add(q).scale(0.5), Basis { fw: x, up, sd: x.cross(up) }, l * 0.52, 0.17, 0.045, wood.mul(0.82 + 0.09 * ((r + i) % 3u64).to_f32()), 0.0, 0.0) }
-                prev = q
-            }
+        let sg = side_of(side)
+        for i in 0..shields {
+            let u = (i.to_f32() - (shields - 1u64).to_f32() * 0.5) * 0.17
+            let c = b.at(p, u * 5.3, 1.1 + sq(u * u) * 1.1, (std.f32.sqrt(1.0 - std.f32.pow(std.f32.abs(u), 3.2)) * 1.38 + 0.12) * sg)
+            let out = b.sd.scale(sg)
+            f.painted(P_SHIELD, c, Basis { fw: b.fw, up: out, sd: b.up.scale(-sg) }, 0.72, if rank >= 4u64 && i % 2u64 == 1u64 { rgb(0.95, 0.72, 0.28) } else if i % 2u64 == 0u64 { rgb(0.8, 0.16, 0.12) } else { rgb(0.9, 0.84, 0.7) }, 0.0)
         }
-        for i in 0..7 { let u = -0.66 + i.to_f32() * 0.22; let c = b.at(p, u * 5.4, 1.16 + sq(u * u) * 1.1, (1.0 - u * u * u * u) * 1.36 * sg); f.tube(c, c.add(b.sd.scale(0.06 * sg)), 0.36, 0.36, if i % 2u64 == 0u64 { rgb(0.66, 0.13, 0.1) } else { rgb(0.86, 0.72, 0.34) }, 0.0, 0.0, 0.0); f.ball(c.add(b.sd.scale(0.08 * sg)), 0.1, IRON, 0.0, 1.0) }
+        // Oars, run out once there is a crew to pull them.
+        if rank >= 1u64 { for i in 0..rank + 2u64 { let x = (i.to_f32() - (rank + 1u64).to_f32() * 0.5) * 0.95; f.tube(b.at(p, x, 1.0, 0.7 * sg), b.at(p, x - 0.5, 0.05, 3.1 * sg), 0.045 * big, 0.04 * big, wood.mul(1.3), 0.0, 0.0, 0.0); f.obox(b.at(p, x - 0.52, -0.02, 3.2 * sg), b.roll(-0.37 * sg), 0.12, 0.03, 0.36, wood.mul(1.2), 0.0, 0.0) } }
+        if rank >= 3u64 { let l = b.at(p, (if side == 0u64 { 4.3 } else { -4.3 }), 2.5, 0.0); f.tube(b.at(l, 0.0, -1.0, 0.0), b.at(l, 0.0, 0.35, 0.0), 0.05, 0.04, IRON, 0.0, 0.0, 0.0); f.glowball(l, 0.14 * big, rgb(1.0, 0.62, 0.24), 2.4); if side == 0u64 { f.light(l, 9.0, rgb(1.0, 0.6, 0.25), 2.2) } }
     }
-    for i in 0..8 { let u = -0.7 + i.to_f32() * 0.2; f.obox(b.at(p, u * 5.4, 0.62, 0.0), b, 0.14, 0.04, 1.0, wood.mul(1.15), 0.0, 0.0) }
-    // Prow and tail, both of them watching.
-    for e in 0..2 {
-        let sg: f32 = if e == 0u64 { 1.0 } else { -1.0 }
-        let q0 = b.at(p, 5.2 * sg, 1.5, 0.0)
-        let q1 = b.at(p, 6.0 * sg, 2.7, 0.0)
-        let q2 = b.at(p, 5.75 * sg, 3.7, 0.0)
-        f.limb(b.at(p, 4.6 * sg, 0.7, 0.0), q0, 0.22, 0.2, wood.mul(0.8), 0.0)
-        f.limb(q0, q1, 0.2, 0.17, wood.mul(0.8), 0.0)
-        f.limb(q1, q2, 0.17, 0.14, wood.mul(0.8), 0.0)
-        if e == 0u64 { let hb = b.tilt(-0.1); f.ell(q2, hb, 0.36, 0.2, 0.18, wood.mul(0.9), 0.0, 0.0); f.tube(hb.at(q2, 0.2, 0.02, 0.0), hb.at(q2, 0.8, -0.08, 0.0), 0.15, 0.08, wood.mul(0.9), 0.0, 0.0, 0.0); for k in 0..2 { let z: f32 = if k == 0u64 { 0.14 } else { -0.14 }; f.glowball(hb.at(q2, 0.24, 0.1, z), 0.045, rgb(1.0, 0.55, 0.2), 2.0); f.spike(hb.at(q2, -0.1, 0.14, z), hb.at(q2, -0.55, 0.5, z * 1.6), 0.06, BONE, 0.0, 0.0, 0.0) } }
-        else { f.ring_tail(q2, b, wood.mul(0.8)) }
-    }
-    let foot = b.at(p, 0.2, 0.5, 0.0)
+    // Loot, stacked amidships. It has to go somewhere.
+    if rank >= 2u64 { f.part(P_CHEST, b.at(p, -1.9, 0.75, 0.1), b.spin(0.3), 0.85, 0.0); f.part(P_CHEST_LID, b.spin(0.3).at(b.at(p, -1.9, 0.75, 0.1), -0.357, 0.527, 0.0), b.spin(0.3).tilt(-1.1), 0.85, 0.0) }
+    if rank >= 4u64 { for k in 0..3 { f.part(P_URN, b.at(p, -2.9 - 0.45 * k.to_f32(), 0.75, 0.35 - 0.5 * (k % 2u64).to_f32()), b, 0.8, 0.0) } }
+    if rank >= 5u64 { f.part(P_ANVIL, b.at(p, 2.3, 0.78, 0.0), b.spin(0.4), 0.62, 0.0) }
+    let foot = b.at(p, 0.2, 0.4, 0.0)
     let top = b.at(p, 0.2, 7.0, 0.0)
-    f.tube(foot, top, 0.14, 0.09, wood.mul(0.9), 0.0, 0.0, 0.0)
-    f.tube(b.at(p, 0.2, 6.2, -2.7), b.at(p, 0.2, 6.2, 2.7), 0.08, 0.08, wood, 0.0, 0.0, 0.0)
+    f.tube(foot, top, 0.14 * big, 0.09 * big, wood.mul(0.9), 0.0, 0.0, 0.0)
+    f.tube(b.at(p, 0.2, 6.2, -2.7), b.at(p, 0.2, 6.2, 2.7), 0.08 * big, 0.08 * big, wood, 0.0, 0.0, 0.0)
+    if rank >= 1u64 {
+        // A pennant at the masthead, longer with every rank.
+        f.vw.clear()
+        let long = 0.9 + 0.35 * rank.to_f32()
+        for r in 0..2 { for c in 0..7 { let u = c.to_f32() / 6.0; f.vw.push(b.at(p, 0.2 - u * long, 7.0 - r.to_f32() * 0.42 * (1.0 - u * 0.8) + 0.14 * sin(t * 4.0 - u * 6.0) * u, 0.22 * sin(t * 3.1 - u * 5.0) * u)) } }
+        f.cloth(7u64, 2u64, rgb(0.95, 0.7, 0.24), rgb(0.72, 0.12, 0.1), 1u64, 0.0)
+    }
+    if rank >= 6u64 { for k in 0..5 { f.glyph(k, b.at(p, -2.4 + 1.2 * k.to_f32(), 0.75, 1.47), b.fw, b.up, 0.34, 0.03, rgb(0.4, 0.9, 1.0), 2.2) } }
     // The sail, half furled and restless.
     f.vw.clear()
     for r in 0..6 { for c in 0..9 { let u = c.to_f32() / 8.0 * 2.0 - 1.0; let w = r.to_f32() / 5.0; let belly = sin(w * PI) * (0.7 + 0.14 * sin(t * 1.3 + u * 2.0)) * (1.0 - u * u * 0.6); f.vw.push(b.at(p, 0.3 + belly, 6.15 - w * 3.3 + 0.1 * sin(t * 2.0 + u * 3.0) * w, u * (2.6 - 0.25 * w))) } }
-    f.cloth(9u64, 6u64, rgb(0.74, 0.14, 0.11), rgb(0.88, 0.82, 0.7), 99u64, 0.0)
-    for k in 0..2 { let z: f32 = if k == 0u64 { 2.6 } else { -2.6 }; f.tube(b.at(p, 0.2, 6.2, z), b.at(p, -3.4, 1.2, z * 0.42), 0.02, 0.02, rgb(0.5, 0.42, 0.3), 0.0, 0.0, 0.0) }
-}
-fn Frame.ring_tail(mut f: Frame, p: V3, b: Basis, c: Rgb) {
-    let prev = p
-    for k in 1..8 { let a = k.to_f32() * 0.75; let r = 0.5 - 0.055 * k.to_f32(); let q = b.at(p, -0.0 + (1.0 - cos(a)) * r, sin(a) * r, 0.0); f.limb(prev, q, 0.13 - 0.012 * k.to_f32(), 0.12 - 0.012 * k.to_f32(), c, 0.0); prev = q }
+    f.cloth(9u64, 6u64, if rank == 0u64 { rgb(0.72, 0.66, 0.54) } else if rank >= 6u64 { rgb(0.16, 0.13, 0.2) } else { rgb(0.74, 0.14, 0.11) }, if rank >= 4u64 { rgb(0.95, 0.72, 0.3) } else { rgb(0.88, 0.82, 0.7) }, 99u64, 0.0)
+    for k in 0..2 { let z: f32 = if k == 0u64 { 2.6 } else { -2.6 }; f.tube(b.at(p, 0.2, 6.2, z), b.at(p, -3.4, 1.4, z * 0.42), 0.02, 0.02, rope, 0.0, 0.0, 0.0) }
+    f.tube(top, b.at(p, 4.9, 2.6, 0.0), 0.02, 0.02, rope, 0.0, 0.0, 0.0)
+    f.tube(top, b.at(p, -4.9, 2.4, 0.0), 0.02, 0.02, rope, 0.0, 0.0, 0.0)
 }

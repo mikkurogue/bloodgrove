@@ -140,8 +140,7 @@ fn draw_site(mut f: Frame, s: Sim, a: Site, i: u64, t: f32) {
             if !a.done { f.light(c.add(v3(0.0, 1.8, 0.0)), 7.0, col, 1.8); f.decal(a.x, a.z, 2.8, 0.0, col, 0.7, 6.0, a.t, 0.0, 1.0); f.pillar(c.add(v3(0.0, 1.4, 0.0)), 16.0, 0.3, col, 0.28) }
         }
         6 => if !a.done {
-            let u = rgb(0.6, 0.36, 0.22).mix(rgb(0.45, 0.42, 0.4), hash01(i))
-            f.painted(P_URN, c, b, 1.0, u.mul(1.5), 0.0)
+            f.part(P_URN, c, b.spin(hash01(i) * 6.0), 0.85 + 0.3 * hash01(i + 9u64), 0.0)
         }
         _ => {
             // Loose earth and a crooked stick. That is all the help there is.

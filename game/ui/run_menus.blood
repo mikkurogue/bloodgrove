@@ -183,6 +183,8 @@ fn end_ui(mut a: App) {
     let who = if a.name != "" { a.name.clone() } else { HERO[s0.hero.to_u64()].name.clone() }
     let how = if won { "$who walked out of Helheim with the door still swinging." } else if a.s.mode == .Playing || a.s.mode == .Cards { "$who went home. The hill will remember." } else { "$who was killed by ${cause_name(a.s.last_by)} in ${REALM[a.s.realm.to_u64()].name}." }
     a.u.text(F_TEXT, 29.0, 98.0, 196.0, how, BONE_C.dim(0.85))
+    let verse = saga(a.s, who)
+    for i in 0..3 { a.u.right(F_TEXT, 27.0, a.u.w - 96.0, 104.0 + i.to_f32() * 40.0, verse[i], GOLD_C.dim(0.95)) }
     let top: f32 = 236.0
     let ph = h - top - 150.0
     let w1: f32 = 430.0
@@ -222,5 +224,6 @@ fn end_ui(mut a: App) {
     let ready = a.end_t > 0.6
     if a.u.button(1u64, 96.0, h - 116.0, 300.0, 58.0, "Go again", true) && ready { if s0.daily { a.daily = true }; a.start(); return }
     if a.u.button(2u64, 416.0, h - 116.0, 300.0, 58.0, "Back to the ship", true) && ready { a.harbour(); return }
+    if !s0.daily && a.u.button(3u64, 736.0, h - 116.0, 300.0, 58.0, "Same land again", true) && ready { let seed = s0.seed; a.begin(setup_for(a.p, seed, false)); return }
     a.u.right(F_TEXT, 22.0, a.u.w - 96.0, h - 78.0, if s0.daily { "Daily hunt" } else { "Seed ${s0.seed % 1000000u64}" }, DIM_C.dim(0.7))
 }

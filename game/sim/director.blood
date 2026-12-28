@@ -43,7 +43,7 @@ pub fn crowd(s: Sim) -> f32 {
     if s.stress > 0u64 { return s.stress.to_f32() }
     if s.ragnarok { return fmin(150.0 + 32.0 * s.wave.to_f32(), 470.0) }
     let m = s.rt / 60.0
-    let base = (18.0 + 17.0 * m + 1.6 * m * m + 30.0 * s.realm.to_f32()) * s.st.horde * (1.0 + 0.05 * s.setup.heat.to_f32()) * (if s.moon > 0.0 { 1.7 } else { 1.0 })
+    let base = (18.0 + 21.0 * m + 1.6 * m * m + 30.0 * s.realm.to_f32()) * s.st.horde * (1.0 + 0.05 * s.setup.heat.to_f32()) * (if s.moon > 0.0 { 1.7 } else { 1.0 })
     fmin(base, 400.0) * (if s.boss_up { 0.55 } else { 1.0 })
 }
 

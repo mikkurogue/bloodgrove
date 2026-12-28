@@ -1,0 +1,27 @@
+namespace bloodgame
+
+// The skald's verse at the end of a hunt: three lines about what really happened, so no two results screens read the same.
+
+/// The weapon or trick that did the most.
+fn best_source(s: Sim) -> u64 { let best: u64 = 0u64; for k in 0..SRC_COUNT { if s.dealt[k] > s.dealt[best] { best = k } }; best }
+
+pub fn saga(s: Sim, who: str) -> [str; 3] {
+    let pick = s.setup.seed % 3u64
+    let deed = if s.kills < 100u32 { "$who came, and the hill hardly noticed." }
+        else if s.kills < 2500u32 { ["$who fed the ravens ${s.kills} times.", "${s.kills} lay down again for $who.", "$who cut ${s.kills} notches and ran out of handle."][pick].clone() }
+        else if s.kills < 20000u32 { ["${big_n(s.kills.to_f32())} fell. The ravens asked $who to slow down.", "$who left ${big_n(s.kills.to_f32())} of them lying in rows.", "Against $who came ${big_n(s.kills.to_f32())}. None went home."][pick].clone() }
+        else { ["${big_n(s.kills.to_f32())} fell. Hel has filed a complaint about $who.", "$who emptied the hill, and ${big_n(s.kills.to_f32())} of them had been in it.", "They stopped counting $who at ${big_n(s.kills.to_f32())}."][pick].clone() }
+    let src = source_name(s, best_source(s))
+    let tool = ["$src did most of the talking.", "$src was the last thing most of them saw.", "Ask the dead about $src. They will change the subject."][(s.setup.seed / 3u64) % 3u64].clone()
+    let odd = if s.ghost_down { "The one who came before is at rest, and wants the relic back." }
+        else if s.wave >= 5u32 { "Ragnarok came ${s.wave} times. It has started bringing a cushion." }
+        else if s.curse > 1.4 { "Every bargain was a bad idea. Every bargain was taken." }
+        else if s.moons >= 3u32 { "${s.moons} red moons rose, and every one of them regretted it." }
+        else if s.surfed > 1500.0 { "${s.surfed.to_u64()} metres were crossed standing on a perfectly good shield." }
+        else if s.best_combo >= 1000u32 { "${s.best_combo} without stopping for breath. Or manners." }
+        else if s.bosses >= 4u32 { "${s.bosses} jarls had plans for the evening." }
+        else if s.silver >= 300u32 { "${s.silver} silver was carried to the end and spent on nothing." }
+        else if s.time < 180.0 { "The boat was still warm." }
+        else { "The skald was paid by the line." }
+    [deed, tool, odd]
+}
